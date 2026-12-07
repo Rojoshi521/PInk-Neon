@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/lamp_colors.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/props/tripline_colors/tripline_pink.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/props/tripline_colors/beam_pink.png" id="3"]
+
+[sub_resource type="CanvasItemMaterial" id="add_light"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="glow_gradient"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="glow_texture"]
+gradient = SubResource("glow_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="Tripline" type="StaticBody2D"]
+y_sort_enabled = true
+script = ExtResource("1")
+art_path = "res://art/props/tripline_colors/tripline_%s.png"
+beam_path = "res://art/props/tripline_colors/beam_%s.png"
+beam_strength = 0.7
+light_energy = 0.9
+
+[node name="Light" type="PointLight2D" parent="."]
+position = Vector2(172.26, 114.12)
+rotation = 0.56
+scale = Vector2(2.38, 0.43)
+color = Color(1, 0.15, 0.6, 1)
+energy = 0.9
+texture = SubResource("glow_texture")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.9, 0.6)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(-236, -488)
+
+[node name="Beam" type="Sprite2D" parent="."]
+material = SubResource("add_light")
+modulate = Color(1, 1, 1, 0.7)
+scale = Vector2(0.9, 0.6)
+texture = ExtResource("3")
+centered = false
+offset = Vector2(-236, -488)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-14, -2, 4, 8, 14, 0, -89.5, -55.6, -109.5, -61.6)

@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/levels/transit_yard/background.png" id="bg"]
+[ext_resource type="Script" path="res://scripts/game.gd" id="game"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
+[ext_resource type="Script" path="res://scripts/debug_hud.gd" id="hud"]
+[ext_resource type="Script" path="res://scripts/crosshair.gd" id="crosshair"]
+
+[node name="transit_yard" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("game")
+level_size = Vector2(3840, 3840)
+
+[node name="Background" type="Sprite2D" parent="."]
+z_index = -10
+texture_filter = 2
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+centered = false
+
+[node name="Walls" type="StaticBody2D" parent="."]
+collision_layer = 3
+collision_mask = 0
+
+[node name="WalkableEdge" type="CollisionPolygon2D" parent="Walls"]
+build_mode = 1
+polygon = PackedVector2Array(232.5, 1920, 1237.5, 1605, 1931.25, 1627.5, 2287.5, 1755, 2850, 1586.25, 3187.5, 1710, 2868.75, 1863.75, 2643.75, 1901.25, 2625, 2118.75, 2400, 2107.5, 2025, 2107.5, 2025, 2250, 2231.25, 2295, 2625, 2730, 2643.75, 2962.5, 2587.5, 3000, 2587.5, 3112.5, 2820, 3097.5, 2917.5, 3056.25, 3011.25, 3037.5, 3045, 2887.5, 3570, 2805, 3600, 3206.25, 3667.5, 3232.5, 3431.25, 3330, 3187.5, 3375, 2775, 3588.75, 2493.75, 3731.25, 2295, 3840, 675, 3840, 600, 3693.75, 862.5, 3607.5, 1012.5, 3562.5, 1125, 3375, 1875, 3157.5, 1893.75, 3337.5, 2205, 3318.75, 2212.5, 3018.75, 2220, 2707.5, 1845, 2250, 1593.75, 2280, 1237.5, 2362.5, 993.75, 2407.5, 937.5, 2493.75, 93.75, 2651.25, 0, 2670, 0, 2250, 393.75, 2231.25, 393.75, 2025, 232.5, 2025)
+
+[node name="Obstacle1" type="CollisionPolygon2D" parent="Walls"]
+polygon = PackedVector2Array(566.25, 2505, 607.5, 2482.5, 648.75, 2505, 607.5, 2527.5)
+
+[node name="Obstacle2" type="CollisionPolygon2D" parent="Walls"]
+polygon = PackedVector2Array(1890, 2186.25, 1935, 2163.75, 1980, 2186.25, 1935, 2208.75)
+
+[node name="Obstacle3" type="CollisionPolygon2D" parent="Walls"]
+polygon = PackedVector2Array(3116.25, 1713.75, 3157.5, 1691.25, 3198.75, 1713.75, 3157.5, 1736.25)
+
+[node name="Obstacle4" type="CollisionPolygon2D" parent="Walls"]
+polygon = PackedVector2Array(2073.75, 1755, 2145, 1713.75, 2223.75, 1743.75, 2223.75, 1803.75, 2152.5, 1837.5, 2073.75, 1803.75)
+
+[node name="LampPost1" type="Polygon2D" parent="."]
+texture_filter = 2
+position = Vector2(665.966, 2523.75)
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(-26.591, 0, -26.591, -17, -21.591, -27, -21.591, -143, -17.591, -156, -7.591, -164, 5.409, -163, 14.409, -155, 18.409, -143, 18.409, -133, 33.409, -117, 33.409, -106, 5.409, -106, 5.409, -117, 10.409, -131, 10.409, -143, 5.409, -152, -5.591, -154, -11.591, -146, -11.591, -27, -5.591, -17, -4.591, 0)
+uv = PackedVector2Array(151, 673, 151, 656, 156, 646, 156, 530, 160, 517, 170, 509, 183, 510, 192, 518, 196, 530, 196, 540, 211, 556, 211, 567, 183, 567, 183, 556, 188, 542, 188, 530, 183, 521, 172, 519, 166, 527, 166, 646, 172, 656, 173, 673)
+
+[node name="LampPost2" type="Polygon2D" parent="."]
+texture_filter = 2
+position = Vector2(1886.607, 2201.25)
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(0.905, 0, 0.905, -21, 6.905, -31, 6.905, -135, 2.905, -140, -5.095, -140, -9.095, -134, -9.095, -127, 2.905, -115, 3.905, -102, -27.095, -102, -26.095, -115, -17.095, -128, -17.095, -141, -11.095, -149, -0.095, -152, 11.905, -150, 17.905, -141, 17.905, -31, 23.905, -21, 24.905, 0)
+uv = PackedVector2Array(504, 587, 504, 566, 510, 556, 510, 452, 506, 447, 498, 447, 494, 453, 494, 460, 506, 472, 507, 485, 476, 485, 477, 472, 486, 459, 486, 446, 492, 438, 503, 435, 515, 437, 521, 446, 521, 556, 527, 566, 528, 587)
+
+[node name="LampPost3" type="Polygon2D" parent="."]
+texture_filter = 2
+position = Vector2(3105.714, 1728.75)
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(2.81, 0, 2.81, -12, 7.81, -21, 7.81, -116, 1.81, -123, -6.19, -121, -10.19, -114, -10.19, -109, 1.81, -100, 2.81, -88, -28.19, -88, -27.19, -99, -18.19, -111, -17.19, -123, -10.19, -131, 1.81, -134, 13.81, -130, 18.81, -121, 18.81, -21, 22.81, -12, 23.81, 0)
+uv = PackedVector2Array(831, 461, 831, 449, 836, 440, 836, 345, 830, 338, 822, 340, 818, 347, 818, 352, 830, 361, 831, 373, 800, 373, 801, 362, 810, 350, 811, 338, 818, 330, 830, 327, 842, 331, 847, 340, 847, 440, 851, 449, 852, 461)
+
+[node name="TunnelLeftPillar" type="Polygon2D" parent="."]
+texture_filter = 2
+position = Vector2(2967.321, 3045)
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(-17.286, 0, -17.286, -112, -9.286, -130, 3.714, -140, 14.714, -132, 12.714, -112, 12.714, 0)
+uv = PackedVector2Array(774, 812, 774, 700, 782, 682, 795, 672, 806, 680, 804, 700, 804, 812)
+
+[node name="TunnelRightPillar" type="Polygon2D" parent="."]
+texture_filter = 2
+position = Vector2(3600, 3225)
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(-3, 0, -2, -120, -12, -142, -25, -162, -12, -176, 2, -160, 14, -138, 19, -110, 19, 0)
+uv = PackedVector2Array(957, 860, 958, 740, 948, 718, 935, 698, 948, 684, 962, 700, 974, 722, 979, 750, 979, 860)
+
+[node name="PitRailing" type="Polygon2D" parent="."]
+z_index = 5
+texture_filter = 2
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(330, 650, 425, 612, 497, 601, 497, 568, 425, 578, 330, 616)
+uv = PackedVector2Array(330, 650, 425, 612, 497, 601, 497, 568, 425, 578, 330, 616)
+
+[node name="LeftRailing" type="Polygon2D" parent="."]
+z_index = 5
+texture_filter = 2
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(25, 711, 250, 669, 250, 638, 25, 680)
+uv = PackedVector2Array(25, 711, 250, 669, 250, 638, 25, 680)
+
+[node name="StairsRightRailing" type="Polygon2D" parent="."]
+z_index = 5
+texture_filter = 2
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(592, 604, 707, 730, 707, 698, 592, 572)
+uv = PackedVector2Array(592, 604, 707, 730, 707, 698, 592, 572)
+
+[node name="FrontWalls" type="Polygon2D" parent="."]
+z_index = 5
+texture_filter = 2
+scale = Vector2(3.75, 3.75)
+texture = ExtResource("bg")
+polygon = PackedVector2Array(612, 1024, 665, 995, 740, 957, 850, 900, 915, 886, 922, 858, 938, 858, 942, 880, 982, 868, 1024, 846, 1024, 1024)
+uv = PackedVector2Array(612, 1024, 665, 995, 740, 957, 850, 900, 915, 886, 922, 858, 938, 858, 942, 880, 982, 868, 1024, 846, 1024, 1024)
+
+[node name="Player" parent="." instance=ExtResource("player")]
+position = Vector2(1500, 1950)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="DebugInfo" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 18.0
+offset_right = 1400.0
+offset_bottom = 90.0
+theme_override_colors/font_color = Color(1, 0.75, 0.9, 1)
+theme_override_font_sizes/font_size = 22
+script = ExtResource("hud")
+
+[node name="Crosshair" type="Node2D" parent="HUD"]
+script = ExtResource("crosshair")

@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/props/streetlamp.png" id="1"]
+
+[ext_resource type="Script" path="res://scripts/lamp_colors.gd" id="2"]
+
+[ext_resource type="Texture2D" path="res://art/props/lamp_colors/beam_pink.png" id="3"]
+
+[sub_resource type="CanvasItemMaterial" id="add_light"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="glow_gradient"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.45, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="glow_texture"]
+gradient = SubResource("glow_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="StreetLamp" type="StaticBody2D"]
+y_sort_enabled = true
+script = ExtResource("2")
+
+[node name="Shadow" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-66.3, -4.9, -0.4, 41.2, 66.3, 4.9, 0.4, -41.2)
+
+[node name="Light" type="PointLight2D" parent="."]
+position = Vector2(124, -16.8)
+scale = Vector2(1, 0.55)
+color = Color(1, 0.14, 0.6, 1)
+energy = 1.1
+texture = SubResource("glow_texture")
+texture_scale = 2.4
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.4, 0.4)
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-154, -1086)
+
+[node name="Beam" type="Sprite2D" parent="."]
+material = SubResource("add_light")
+modulate = Color(1, 1, 1, 0.55)
+position = Vector2(0, 24)
+scale = Vector2(0.9796875, 0.653125)
+texture = ExtResource("3")
+centered = false
+offset = Vector2(-228.6, -712.9)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-32.6, -2.4, -0.2, 20.2, 32.6, 2.4, 0.2, -20.2)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Hitbox"]
+polygon = PackedVector2Array(-36, -4.4, -0.4, 17.6, 36, -4.4, 36, -50.4, 14.4, -74.4, 14.4, -418.4, -15.6, -418.4, -17.6, -74.4, -36, -50.4)

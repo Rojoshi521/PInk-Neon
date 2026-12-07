@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/lamp_colors.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/props/floor_light_colors/floorlight_pink.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/props/floor_light_colors/glow_pink.png" id="3"]
+
+[sub_resource type="CanvasItemMaterial" id="add_light"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="glow_gradient"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="glow_texture"]
+gradient = SubResource("glow_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="FloorLight" type="StaticBody2D"]
+y_sort_enabled = true
+script = ExtResource("1")
+art_path = "res://art/props/floor_light_colors/floorlight_%s.png"
+beam_path = "res://art/props/floor_light_colors/glow_%s.png"
+beam_strength = 0.5
+light_energy = 0.8
+
+[node name="Light" type="PointLight2D" parent="."]
+position = Vector2(50.96, 32.37)
+rotation = -0.47
+scale = Vector2(1.28, 0.43)
+color = Color(1, 0.15, 0.6, 1)
+energy = 0.8
+texture = SubResource("glow_texture")
+
+[node name="Beam" type="Sprite2D" parent="."]
+z_index = -1
+material = SubResource("add_light")
+modulate = Color(1, 1, 1, 0.5)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("3")
+centered = false
+offset = Vector2(-437.5, -417.5)
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-132.12, 54.75)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -601.53)
+region_enabled = true
+region_rect = Rect2(60, 0, 95, 864)
+
+[node name="Sprite2" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-98.88, 60.05)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -619.36)
+region_enabled = true
+region_rect = Rect2(155, 0, 95, 864)
+
+[node name="Sprite3" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-65.62, 43.14)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -562.51)
+region_enabled = true
+region_rect = Rect2(250, 0, 95, 864)
+
+[node name="Sprite4" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-32.38, 26.23)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -505.66)
+region_enabled = true
+region_rect = Rect2(345, 0, 95, 864)
+
+[node name="Sprite5" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(0.88, 9.31)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -448.81)
+region_enabled = true
+region_rect = Rect2(440, 0, 95, 864)
+
+[node name="Sprite6" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(34.12, -7.6)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -391.96)
+region_enabled = true
+region_rect = Rect2(535, 0, 95, 864)
+
+[node name="Sprite7" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(67.38, -24.51)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -335.1)
+region_enabled = true
+region_rect = Rect2(630, 0, 95, 864)
+
+[node name="Sprite8" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(100.62, -41.43)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -278.25)
+region_enabled = true
+region_rect = Rect2(725, 0, 95, 864)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-121.53, 44.51, -91.27, 63.73, 121.53, -44.51, 91.27, -63.73)

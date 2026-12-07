@@ -1,0 +1,1012 @@
+extends CharacterBody2D
+## A henchman.
+##  - Wanders around near where they started, walking or running (Wander Running).
+##  - If they SEE the player (in front of them, in range, not hidden behind a prop) they shout
+##    "!", then hunt: run after the player, and once close, pull their pistol and close in
+##    while aiming.
+##  - If they lose sight of the player they go to where they last saw them, look around ("?"),
+##    then give up and go back to wandering.
+##  - With the pistol out and a clear view, they shoot at the player.
+##  - Getting shot makes them hunt too, and gunshots nearby make them come and look.
+##  - Crouching (sneaking) makes the player harder to spot.
+## Paths around props come from the level's EnemyNavigation node.
+## Has a name tag and health bar; bullets do damage, and at zero health they go down, then come
+## back after a few seconds (handy while testing).
+
+const Nameplate = preload("res://scripts/nameplate.gd")
+const DamageNumber = preload("res://scripts/effects/damage_number.gd")
+const Bullet = preload("res://scripts/effects/bullet.gd")
+const MuzzleFlash = preload("res://scripts/effects/muzzle_flash.gd")
+const FloatText = preload("res://scripts/effects/float_text.gd")
+const Walkable = preload("res://scripts/walkable.gd")
+
+# Where the pistol's barrel tip is in each aiming pose, in pixels on the art's canvas
+# (480 x 680, feet at x=240, y=550). Facing north the gun is hidden in front of him.
+const MUZZLE := {"e": Vector2(422, 124), "ne": Vector2(377, 111), "se": Vector2(396, 165),
+	"w": Vector2(67, 134), "nw": Vector2(100, 117), "sw": Vector2(115, 138),
+	"s": Vector2(232, 185), "n": Vector2(240, 150)}
+const ART_FEET := Vector2(240, 550)
+
+@export var display_name: String = "Henchman"    ## Shown above their head.
+@export var max_health: float = 120.0
+@export var respawn_time: float = 4.0            ## Seconds before coming back (0 = stay down).
+@export var nameplate_height: float = 212.0      ## How high above the feet the name tag sits.
+
+@export_group("Wandering")
+@export var wander_running: bool = false       ## Run instead of walk while wandering.
+@export var walk_speed: float = 90.0
+@export var wander_run_speed: float = 220.0
+@export var wander_radius: float = 450.0       ## How far from the starting spot they roam.
+@export var pause_time_min: float = 1.0        ## Seconds to stand still between walks.
+@export var pause_time_max: float = 3.5
+
+@export_group("Hunting")
+@export var sight_range: float = 650.0         ## How far they can see.
+@export var sight_angle: float = 120.0         ## How wide their view is, in degrees.
+@export var hearing_range: float = 140.0       ## They notice you this close even from behind.
+@export var gunshot_hearing: float = 700.0     ## Gunshots this close make them come and look.
+@export var reaction_time: float = 0.45        ## Pause after spotting you (the "!") before they move.
+@export var chase_speed: float = 260.0         ## Running after you. (Your sprint is 320.)
+@export var aim_range: float = 340.0           ## Closer than this they pull the pistol.
+@export var aim_walk_speed: float = 85.0
+@export var keep_distance: float = 230.0       ## They stop and aim from about this far.
+@export var search_time: float = 4.0           ## Seconds spent looking around after losing you.
+
+@export_group("Shooting")
+@export var shoot_damage: float = 10.0         ## Damage per hit on the player.
+@export var draw_time: float = 0.5             ## Seconds after pulling the pistol before the first shot.
+@export var fire_interval_min: float = 0.8     ## Seconds between shots (random between min and max).
+@export var fire_interval_max: float = 1.4
+@export var burst_size: int = 1                ## Shots per trigger pull (an Uzi fires bursts).
+@export var burst_gap: float = 0.1             ## Seconds between the shots of one burst.
+@export var aim_anim := "aim_pistol"           ## Animation for standing and aiming (aim_<gun>).
+@export var aim_walk_anim := "aim_pistol_walk" ## Walking while aiming. Empty: he runs in without shooting, then stands and fires.
+@export var muzzle_px: Dictionary = {}         ## Where the gun barrel is in each aim pose (pixels in the art). Empty = the pistol table.
+@export var inaccuracy: float = 6.0            ## How far off a shot can go, in degrees either side.
+@export var moving_target_miss: float = 10.0   ## Extra inaccuracy when you move fast (sprinting/dashing), in degrees.
+@export var bullet_speed: float = 1260.0       ## Slower than yours, so you can see them coming (and dodge).
+@export var bullet_range: float = 1000.0
+@export var bullet_color: Color = Color(1.0, 0.45, 0.2)
+
+@export_group("Animation Speed")
+## The speeds the animations were made for: moving faster or slower speeds the steps up or
+## down so the feet don't slide.
+@export var walk_anim_match_speed: float = 90.0
+@export var run_anim_match_speed: float = 250.0
+@export var aim_walk_anim_match_speed: float = 85.0
+
+@export_group("Light Buffs")
+## What standing in a coloured light does for them (see scripts/light_effects.gd).
+@export var light_empower: float = 1.75        ## Pink: their NEXT light buff is this many times stronger.
+@export var light_damage_boost: float = 0.5    ## Red: their shots do this much more damage (0.5 = +50%)...
+@export var light_damage_time: float = 8.0     ## ...for this many seconds.
+@export var light_speed_boost: float = 0.35    ## Orange: they move this much faster (0.35 = +35%)...
+@export var light_speed_time: float = 8.0      ## ...for this many seconds.
+@export var light_shield: float = 30.0         ## Blue: a shield that soaks this much damage.
+@export var ability_shots: int = 4             ## Purple ability (Rush): they sense where you are, charge, and fire this many quick shots.
+@export var ability_rush_time: float = 1.5     ## Seconds they charge at double speed.
+## Green: they teleport into another light somewhere on the map.
+
+@export_group("Getting Hit")
+@export var hit_blink_time: float = 0.12       ## How long they blink red when shot.
+@export var hit_blink_strength: float = 0.8    ## 0 = no red, 1 = solid red.
+@export var hit_shake_time: float = 0.2        ## How long they shake when shot.
+@export var hit_shake_strength: float = 6.0    ## How far they shake, in pixels.
+@export var armor: float = 0.0                 ## Cuts the damage they take (0.2 = 20% less).
+
+@export_group("Run")
+@export var is_elite: bool = false             ## Elites (Light Addict, Overseer) count for chips like Guardian and Harvest.
+@export var drop_chance: float = 0.08          ## Chance to drop a health pack when eliminated.
+@export var bullet_bleed: float = 0.0          ## Their bullets make you bleed (damage per second for a few seconds).
+@export var bullet_knockback: float = 0.0      ## Their bullets push you back this hard.
+@export_group("")
+
+const Explosion = preload("res://scripts/effects/explosion.gd")
+var stagger_timer := 0.0         # knocked off balance: can't act
+var _knock := Vector2.ZERO       # being pushed back
+var _slow := 0.0                 # Suppression: how much slower (0-0.4)
+var _slow_timer := 0.0
+var weak_timer := 0.0            # Disruptor: takes more damage while > 0
+var mark_timer := 0.0            # Parasite: hitting him heals you while > 0
+var _death_info := {}
+# Neural Augments used on him
+var confuse_timer := 0.0         # False Reality / Neural Hijack: fights other enemies instead of you
+var _hijacked := false
+var infect_timer := 0.0          # Contagion: a parasite eating at him
+var infect_dps := 0.0
+var _infect_tick := 0.0
+var deathmark_timer := 0.0       # Deathmark: takes 35% more damage, explodes if he dies marked
+var armor_break_timer := 0.0     # Rupture: his armor does nothing for a while
+# Equipment used on him
+var root_timer := 0.0            # Tether Mine: can't move (can still shoot)
+var stasis_timer := 0.0          # Stasis Projector: everything he does is slowed right down
+var scramble_timer := 0.0        # Signal Scrambler: shoots wildly, doesn't answer gunshots
+var emp_timer := 0.0             # EMP Grenade: light buffs don't work on him
+
+## Paints the sprite toward a solid color (used for the red blink when hit).
+const HIT_SHADER := """
+shader_type canvas_item;
+uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
+uniform float flash_amount = 0.0;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
+	COLOR = c;
+}
+"""
+
+const DIRECTIONS := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
+enum State { WANDER, ALERT, CHASE, SEARCH, DOWN }
+
+var state := State.WANDER
+var home := Vector2.ZERO
+var target := Vector2.ZERO
+var walking := false
+var pause_timer := 0.0
+var stuck_timer := 0.0
+var state_timer := 0.0
+var look_timer := 0.0
+var last_seen := Vector2.ZERO
+var lost_timer := 0.0
+var anim_action := "idle"        # idle, walk, run, aim_pistol, aim_pistol_walk
+var facing := "s"
+var blink_timer := 0.0
+var shake_timer := 0.0
+var health := 0.0
+var dead := false
+var nameplate: Node2D
+var hit_material: ShaderMaterial
+var agent: NavigationAgent2D
+var player: Node2D
+var fire_timer := 0.0
+var _burst_n := 0                # shots fired so far in this burst
+var recoil_offset := Vector2.ZERO  # pushes the sprite back for a moment after a heavy shot (sniper)
+# light buffs (from standing in coloured lights; see scripts/light_effects.gd)
+var buffs := {}                  # gun (damage up), speed, light (empowered) -> seconds left
+var shield := 0.0
+var empowered := false           # pink: the next light buff is stronger
+var height := 0.0                # how far up they stand (on stairs or a landing), screen pixels
+var on_piece: Node = null        # the stairs/landing they're on (null = the ground)
+var last_seen_piece: Node = null # the stairs/landing the player was on when last seen
+var _climbing: Node = null        # stairs they've reached the bottom of and are walking up
+var _damage_boost := 0.0
+var _speed_boost := 0.0
+var _burst_left := 0
+var _burst_timer := 0.0
+var _rush_timer := 0.0
+
+@onready var sprite: AnimatedSprite2D = $Sprite
+
+
+func _ready() -> void:
+	add_to_group("npc")
+	home = global_position
+	pause_timer = randf_range(0.3, 1.5)
+	facing = DIRECTIONS.pick_random()
+	health = max_health
+	nameplate = Nameplate.new()
+	nameplate.name_text = display_name
+	nameplate.max_health = max_health
+	nameplate.health = health
+	nameplate.position = Vector2(0, -nameplate_height)
+	add_child(nameplate)
+	var shader := Shader.new()
+	shader.code = HIT_SHADER
+	hit_material = ShaderMaterial.new()
+	hit_material.shader = shader
+	sprite.material = hit_material
+	agent = NavigationAgent2D.new()
+	agent.path_desired_distance = 24.0
+	agent.target_desired_distance = 14.0
+	agent.radius = 30.0
+	add_child(agent)
+	var aura := preload("res://scripts/effects/buff_aura.gd").new()
+	aura.player = self
+	add_child(aura)
+
+
+func _physics_process(delta: float) -> void:
+	delta *= Run.enemy_time           # Time Fracture slows enemies down
+	root_timer = maxf(root_timer - delta, 0.0)
+	stasis_timer = maxf(stasis_timer - delta, 0.0)
+	scramble_timer = maxf(scramble_timer - delta, 0.0)
+	emp_timer = maxf(emp_timer - delta, 0.0)
+	if stasis_timer > 0.0:
+		delta *= 0.25                  # Stasis Projector
+	_update_augment_marks(delta)
+	if player == null or not is_instance_valid(player):
+		player = get_tree().get_first_node_in_group("player")
+	state_timer += delta
+	weak_timer = maxf(weak_timer - delta, 0.0)
+	mark_timer = maxf(mark_timer - delta, 0.0)
+	_slow_timer -= delta
+	if _slow_timer <= 0.0:
+		_slow = move_toward(_slow, 0.0, delta * 0.5)
+	if stagger_timer > 0.0 and not dead:
+		# knocked off balance (a blast, Shockwave): pushed back, can't do anything for a moment
+		stagger_timer -= delta
+		velocity = _knock
+		_knock = _knock.move_toward(Vector2.ZERO, 900.0 * delta)
+		_keep_off_ledges(delta)
+		move_and_slide()
+		_update_height()
+		_update_light_buffs(delta)
+		_update_animation(delta)
+		return
+	match state:
+		State.WANDER: _wander(delta)
+		State.ALERT: _alert(delta)
+		State.CHASE: _chase(delta)
+		State.SEARCH: _search(delta)
+		State.DOWN: velocity = Vector2.ZERO
+	_update_light_buffs(delta)
+	_update_animation(delta)
+
+
+# ---------------------------------------------------------------- states
+
+func _wander(delta: float) -> void:
+	nameplate.status = ""
+	if _can_see_player(false):
+		_spot_player()
+		return
+	if walking:
+		var speed := wander_run_speed if wander_running else walk_speed
+		if _move_to(target, speed, delta):
+			_stop()
+		anim_action = "run" if wander_running else "walk"
+	else:
+		velocity = Vector2.ZERO
+		anim_action = "idle"
+		pause_timer -= delta
+		if pause_timer <= 0.0:
+			_pick_new_spot()
+
+
+func _alert(_delta: float) -> void:
+	# Just spotted the player: freeze for a moment, facing them, with a "!" overhead.
+	velocity = Vector2.ZERO
+	anim_action = "idle"
+	nameplate.status = "!"
+	if player:
+		_face(player.global_position - global_position)
+	if state_timer >= reaction_time:
+		_set_state(State.CHASE)
+
+
+func _chase(delta: float) -> void:
+	nameplate.status = "!"
+	if _can_see_player(true):
+		_see_player_at()
+		lost_timer = 0.0
+		var to_player := player.global_position - global_position
+		var dist := to_player.length()
+		if dist > aim_range:
+			# Far away: run after them (around props).
+			_move_to(last_seen, chase_speed, delta, last_seen_piece)
+			anim_action = "run"
+		else:
+			if not anim_action.begins_with("aim"):
+				fire_timer = draw_time   # just pulled the pistol
+			# he's up on stairs/a landing they're not on: keep coming (up the stairs) while shooting
+			var elevated: bool = last_seen_piece != null and (on_piece != last_seen_piece or absf(height - float(player.get("height"))) > 40.0)
+			if (dist > keep_distance or elevated) and not _can_aim_walk():
+				# no walking-while-aiming pose: run in, gun down, then stand and fire
+				_move_to(last_seen, chase_speed, delta, last_seen_piece)
+				anim_action = "run"
+				_burst_n = 0
+				return
+			if dist > keep_distance or elevated:
+				# Close: pistol out, closing in while aiming.
+				_move_to(last_seen, aim_walk_speed, delta, last_seen_piece)
+				anim_action = aim_walk_anim
+			else:
+				# Close enough: stand and aim.
+				velocity = Vector2.ZERO
+				anim_action = aim_anim
+			_face(to_player)
+			fire_timer -= delta
+			if fire_timer <= 0.0:
+				_shoot()
+				_burst_n += 1
+				if _burst_n < burst_size:
+					fire_timer = burst_gap            # the rest of the burst
+				else:
+					_burst_n = 0
+					fire_timer = randf_range(fire_interval_min, fire_interval_max)
+	else:
+		# Lost sight: head to where they were last seen.
+		lost_timer += delta
+		var arrived := _move_to(last_seen, chase_speed, delta, last_seen_piece)
+		anim_action = "run"
+		if arrived or (lost_timer > 0.6 and stuck_timer > 0.4):
+			_set_state(State.SEARCH)
+
+
+func _search(delta: float) -> void:
+	# Stand where the player was last seen and look around.
+	nameplate.status = "?"
+	velocity = Vector2.ZERO
+	anim_action = "idle"
+	if _can_see_player(false):
+		_spot_player()
+		return
+	look_timer -= delta
+	if look_timer <= 0.0:
+		look_timer = randf_range(0.6, 1.1)
+		var i := DIRECTIONS.find(facing)
+		facing = DIRECTIONS[wrapi(i + [-2, -1, 1, 2, 3].pick_random(), 0, 8)]
+	if state_timer >= search_time:
+		_set_state(State.WANDER)
+		_stop()
+
+
+func _set_state(s: State) -> void:
+	state = s
+	state_timer = 0.0
+	stuck_timer = 0.0
+
+
+func _spot_player() -> void:
+	_see_player_at()
+	_set_state(State.ALERT)
+
+
+## Called by the player's gun: go and look where the shot came from.
+func heard_gunshot(from: Vector2) -> void:
+	if scramble_timer > 0.0:
+		return                         # Signal Scrambler: not listening
+	if dead or state == State.CHASE or state == State.ALERT:
+		return
+	if global_position.distance_to(from) <= gunshot_hearing:
+		last_seen = from
+		last_seen_piece = player.get("on_piece") if player and from.distance_to(player.global_position) < 8.0 else null
+		_set_state(State.CHASE)   # runs to the spot; if they don't see anyone there they search
+
+
+func _shoot() -> void:
+	var muzzle_art: Vector2 = muzzle_px.get(facing, MUZZLE[facing]) if not muzzle_px.is_empty() else MUZZLE[facing]
+	var muzzle: Vector2 = (muzzle_art - ART_FEET) * sprite.scale
+	var from := global_position + muzzle + Vector2(0, -height)
+	# Bullets fly at gun height and hit what's on their path along the floor (see bullet.gd), so
+	# aim so that path runs through his feet. If one of them is up on stairs or a landing, the
+	# bullet climbs or drops on the way so it reaches his chest.
+	var gun_height := -muzzle.y
+	var start_height := gun_height + height
+	var player_height: float = player.get("height") if player.get("height") != null else 0.0
+	var target_height := gun_height + player_height
+	var start_floor := global_position + Vector2(muzzle.x, 0)
+	var to_player := player.global_position - start_floor
+	# Harder to hit you while you move: the faster, the more they miss.
+	var speed_now: float = (player as CharacterBody2D).velocity.length() if player is CharacterBody2D else 0.0
+	var spread := inaccuracy + moving_target_miss * clampf(speed_now / 320.0, 0.0, 1.0) + (20.0 if scramble_timer > 0.0 else 0.0)
+	var dir := to_player.normalized().rotated(deg_to_rad(randf_range(-spread, spread)))
+	var bullet := Bullet.new()
+	bullet.direction = dir
+	bullet.speed = bullet_speed
+	bullet.max_distance = bullet_range
+	bullet.damage = shoot_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
+	bullet.info = {"kind": "bullet", "attacker": self, "bleed": bullet_bleed, "knockback": bullet_knockback}
+	bullet.color = bullet_color
+	bullet.height = start_height
+	bullet.height_rate = (target_height - start_height) / maxf(to_player.length(), 60.0)
+	# No friendly fire: their bullets pass through other henchmen.
+	var skip: Array[RID] = [get_rid()]
+	for h in get_tree().get_nodes_in_group("npc"):
+		if confuse_timer > 0.0 and h != self:
+			continue               # confused / hijacked: his shots can hit other enemies
+		skip.append(h.get_rid())
+		skip.append(h.get_node("Hitbox").get_rid())
+		skip.append(h.get_node("FeetHitbox").get_rid())
+	bullet.exclude = skip
+	get_parent().add_child(bullet)
+	bullet.global_position = from
+	var flash := MuzzleFlash.new()
+	flash.size = 0.8
+	flash.color = bullet_color
+	flash.position = muzzle + Vector2(0, -height)
+	flash.rotation = dir.angle()
+	flash.z_index = -1 if facing == "n" else 1
+	add_child(flash)
+	# Their shots are loud too: other henchmen nearby come over.
+	for h in get_tree().get_nodes_in_group("npc"):
+		if h != self:
+			h.heard_gunshot(player.global_position)
+
+
+# ---------------------------------------------------------------- senses
+
+## True if the player is in view. 'tracking' = already hunting them: no need to be facing them,
+## and they can follow a little further than they first notice.
+func _can_see_player(tracking: bool) -> bool:
+	if player == null or dead or player.get("dead") == true or player.get("invisible") == true:
+		return false
+	var to := player.global_position - global_position
+	var dist := to.length()
+	var sneaking: bool = player.get("state") == "crouch"
+	var see := sight_range * (1.3 if tracking else 1.0) * (0.6 if sneaking and not tracking else 1.0)
+	if dist > see:
+		return false
+	var hear := 0.0 if sneaking else hearing_range
+	if not tracking and dist > hear:
+		var facing_vec := Vector2.RIGHT.rotated(DIRECTIONS.find(facing) * PI / 4.0)
+		if absf(rad_to_deg(facing_vec.angle_to(to))) > sight_angle / 2.0:
+			return false
+	# Line of sight: a prop in between hides the player.
+	var query := PhysicsRayQueryParameters2D.create(global_position, player.global_position, 1, [get_rid()])
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or hit.collider == player or (hit.collider as Node).is_in_group("npc")
+
+
+# ---------------------------------------------------------------- moving
+
+## Moves toward a point (finding a way around props). Returns true once there.
+## 'piece' = the stairs/landing that point is up on (null = the ground): to get there they walk
+## to the bottom of those stairs and up; to come down they walk back down the stairs first.
+func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) -> bool:
+	if piece != null and not is_instance_valid(piece):
+		piece = null
+	if on_piece == piece and global_position.distance_to(point) < 14.0:
+		velocity = Vector2.ZERO
+		return true
+	var goal := point
+	var straight := false          # up on stairs there's no pathfinding: walk straight
+	if on_piece != piece:
+		if on_piece != null:
+			# get off this piece: back to the top of the stairs, then down them
+			straight = true
+			goal = on_piece.high_global() if on_piece.on_landing(global_position) else on_piece.entry_point()
+		else:
+			# walk to the bottom of the stairs, then (once there) up them
+			var at_entry := global_position.distance_to(piece.entry_point())
+			if _climbing != piece and at_entry <= 26.0:
+				_climbing = piece
+			elif _climbing == piece and at_entry > 160.0:
+				_climbing = null                # wandered off: walk back to the bottom
+			if _climbing == piece:
+				straight = true
+				goal = piece.high_global()
+			else:
+				goal = piece.entry_point()
+	elif on_piece != null:
+		straight = true
+		if not on_piece.on_landing(global_position) and on_piece.on_landing(point):
+			goal = on_piece.high_global()       # up the stairs first, then across the landing
+	var dir := goal - global_position
+	if not straight:
+		agent.target_position = goal
+		var next := agent.get_next_path_position()
+		dir = next - global_position
+		if dir.length() < 1.0:
+			dir = goal - global_position
+	velocity = dir.normalized() * speed * _speed_mult()
+	_keep_off_ledges(delta)
+	var before := global_position
+	move_and_slide()
+	_update_height()
+	# Bumped into something and not getting anywhere?
+	if global_position.distance_to(before) < speed * delta * 0.25:
+		stuck_timer += delta
+		if state == State.WANDER and stuck_timer > 0.4:
+			velocity = Vector2.ZERO
+			return true   # give up on this spot
+	else:
+		stuck_timer = 0.0
+	_face(velocity)
+	return false
+
+
+# Stairs rise gradually; a sudden jump in height is a ledge (the side of the stairs or a
+# landing) - don't step off it (slide along instead), same rule as the player.
+func _keep_off_ledges(delta: float) -> void:
+	var step := velocity * delta
+	if step.length() < 0.01 or _can_step(step):
+		return
+	if _can_step(Vector2(step.x, 0.0)):
+		velocity.y = 0.0
+	elif _can_step(Vector2(0.0, step.y)):
+		velocity.x = 0.0
+	else:
+		velocity = Vector2.ZERO
+
+
+func _can_step(step: Vector2) -> bool:
+	var ahead := global_position + step + step.normalized() * 6.0
+	var h: float = Walkable.level_height(get_tree(), ahead, on_piece)[0]
+	return absf(h - height) <= 12.0 + 8.0 * (step.length() + 6.0)
+
+
+## Up on stairs or a landing (or back down on the ground).
+func _update_height() -> void:
+	var r := Walkable.level_height(get_tree(), global_position, on_piece)
+	on_piece = r[1]
+	z_index = 1 if on_piece != null else 0
+	# up on a piece its edges keep them on it; walking up from the bottom on purpose, the wall
+	# under the stairs/platform doesn't stop them either
+	if on_piece != null:
+		_climbing = null
+	collision_mask = 0 if on_piece != null else (1 if _climbing != null else 1 | Walkable.GROUND_BLOCK_LAYER)
+	if not is_equal_approx(r[0], height):
+		height = r[0]
+		$Hitbox.position.y = -height
+		nameplate.position.y = -nameplate_height - height
+		queue_redraw()
+
+
+## Where the player is now, and whether he's up on stairs/a landing.
+func _see_player_at() -> void:
+	last_seen = player.global_position
+	last_seen_piece = player.get("on_piece")
+
+
+func _pick_new_spot() -> void:
+	var angle := randf() * TAU
+	var dist := randf_range(wander_radius * 0.3, wander_radius)
+	# Squash the circle vertically so it matches the isometric floor.
+	target = home + Vector2(cos(angle), sin(angle) * 0.5) * dist
+	walking = true
+	stuck_timer = 0.0
+
+
+func _stop() -> void:
+	walking = false
+	pause_timer = randf_range(pause_time_min, pause_time_max)
+
+
+func _face(dir: Vector2) -> void:
+	if dir.length() < 1.0:
+		return
+	facing = DIRECTIONS[wrapi(roundi(dir.angle() / (PI / 4.0)), 0, 8)]
+
+
+# ---------------------------------------------------------------- looks
+
+func _update_animation(delta: float) -> void:
+	var action := anim_action
+	if velocity.length() < 1.0 and action in ["walk", "run", aim_walk_anim]:
+		action = aim_anim if action == aim_walk_anim else "idle"
+	var anim := action + "_" + facing
+	if not sprite.sprite_frames.has_animation(anim):
+		anim = "idle_" + facing
+	if sprite.animation != anim:
+		var same_kind := String(sprite.animation).begins_with(action + "_") and sprite.sprite_frames.get_frame_count(anim) > 1
+		var frame := sprite.frame
+		sprite.play(anim)
+		if same_kind:
+			sprite.frame = frame % sprite.sprite_frames.get_frame_count(anim)
+	var match_speed := walk_anim_match_speed
+	if action == "run":
+		match_speed = run_anim_match_speed
+	elif action == aim_walk_anim and _can_aim_walk():
+		match_speed = aim_walk_anim_match_speed
+	sprite.speed_scale = (clampf(velocity.length() / match_speed, 0.5, 2.0) if velocity.length() > 1.0 else 1.0) * Run.enemy_time
+
+	# Getting shot: blink red for an instant and shake.
+	blink_timer = maxf(blink_timer - delta, 0.0)
+	hit_material.set_shader_parameter("flash_amount", hit_blink_strength if blink_timer > 0.0 else 0.0)
+	shake_timer = maxf(shake_timer - delta, 0.0)
+	if shake_timer > 0.0:
+		var fade := shake_timer / hit_shake_time
+		sprite.position = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * fade + Vector2(0, -height) + recoil_offset
+	else:
+		sprite.position = Vector2(0, -height) + recoil_offset
+
+
+# ---------------------------------------------------------------- light buffs
+
+const LIGHT_COLORS := {
+	"pink": Color(1.0, 0.35, 0.75), "red": Color(1.0, 0.25, 0.25), "orange": Color(1.0, 0.6, 0.2),
+	"blue": Color(0.4, 0.75, 1.0), "purple": Color(0.8, 0.4, 1.0), "green": Color(0.4, 1.0, 0.45),
+}
+
+
+## Called by scripts/light_effects.gd when they stand in a coloured light. Returns the light they
+## teleported into (green), so that one doesn't hit them straight away.
+func light_hit(colour: String, light: Node) -> Variant:
+	if dead:
+		return null
+	if emp_timer > 0.0:
+		return null                    # EMP: his light buffs are fried
+	if light != null and light.has_method("is_friendly") and light.is_friendly():
+		return null                    # the player took this light over (Chromatic Override)
+	if colour == "pink":
+		empowered = true
+		buffs["light"] = 9999.0          # shown as a pink ring until used
+		_say("EMPOWERED", colour)
+		return null
+	var m := light_empower if empowered else 1.0
+	empowered = false
+	buffs.erase("light")
+	match colour:
+		"red":
+			_damage_boost = light_damage_boost * m
+			buffs["gun"] = light_damage_time
+			_say("DAMAGE UP", colour)
+		"orange":
+			_speed_boost = light_speed_boost * m
+			buffs["speed"] = light_speed_time
+			_say("SPEED UP", colour)
+		"blue":
+			shield = light_shield * m
+			_say("SHIELD %d" % int(shield), colour)
+		"purple":
+			_use_ability(m)
+		"green":
+			return _teleport(light)
+	return null
+
+
+## Purple: Rush. They sense where you are, charge at you, and fire a quick burst when they can see you.
+func _use_ability(m: float) -> void:
+	_say("RUSH!", "purple")
+	if player == null or player.get("dead") == true:
+		return
+	_see_player_at()
+	_set_state(State.CHASE)
+	_rush_timer = ability_rush_time
+	_burst_left = int(round(ability_shots * m))
+	_burst_timer = 0.25
+
+
+## Green: vanish and come out in another light somewhere on the map.
+func _teleport(from_light: Node) -> Node:
+	var lights := []
+	var nav_map0 := get_world_2d().navigation_map
+	for l in get_tree().get_nodes_in_group("light_fixture"):
+		# only lights in the open part of the map (not a locked area)
+		var c: Vector2 = l.zone_center()
+		if NavigationServer2D.map_get_closest_point(nav_map0, c).distance_to(c) > 120.0:
+			continue
+		if l != from_light and l.is_lit() and l.global_position.distance_to(global_position) > 600.0:
+			lights.append(l)
+	if lights.is_empty():
+		return null
+	var to: Node = lights.pick_random()
+	# a walkable spot inside that light (its middle may be the light itself, e.g. a betty)
+	var nav_map := get_world_2d().navigation_map
+	var spot := NavigationServer2D.map_get_closest_point(nav_map, to.zone_center())
+	for p in to.zone_points():
+		var s := NavigationServer2D.map_get_closest_point(nav_map, p)
+		if to.covers(s):
+			spot = s
+			break
+	_flash(global_position)
+	global_position = spot
+	on_piece = null
+	_update_height()
+	velocity = Vector2.ZERO
+	_stop()
+	_flash(spot)
+	_say("TELEPORT", "green")
+	if state == State.CHASE or state == State.ALERT:
+		_set_state(State.SEARCH)       # lost track of you after the jump
+	return to
+
+
+func _flash(at: Vector2) -> void:
+	var f := TeleportFlash.new()
+	get_parent().add_child(f)
+	f.global_position = at
+
+
+func _say(text: String, colour: String) -> void:
+	FloatText.show_at(get_parent(), global_position + Vector2(0, -nameplate_height - 30), text, LIGHT_COLORS.get(colour, Color.WHITE), 18)
+
+
+func _speed_mult() -> float:
+	var s := 1.0
+	if buffs.has("speed"):
+		s += _speed_boost
+	if _rush_timer > 0.0:
+		s *= 2.0
+	if root_timer > 0.0:
+		return 0.0                     # Tether Mine
+	return s * (1.0 - _slow) * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0)
+
+
+func _update_light_buffs(delta: float) -> void:
+	for kind in buffs.keys():
+		buffs[kind] -= delta
+		if buffs[kind] <= 0.0:
+			buffs.erase(kind)
+	_rush_timer = maxf(_rush_timer - delta, 0.0)
+	# Rush burst: quick shots whenever they can see you
+	if _burst_left > 0 and not dead:
+		_burst_timer -= delta
+		if _burst_timer <= 0.0 and _can_see_player(true):
+			_face(player.global_position - global_position)
+			anim_action = aim_anim
+			_shoot()
+			_burst_left -= 1
+			_burst_timer = 0.15
+
+
+## A quick green ring where a henchman teleports out of / into.
+class TeleportFlash extends Node2D:
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t > 0.5:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := _t / 0.5
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
+		draw_arc(Vector2.ZERO, 30.0 + 90.0 * k, 0.0, TAU, 40, Color(0.4, 1.0, 0.45, 1.0 - k), 6.0 * (1.0 - k) + 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_rect(Rect2(-18 * (1.0 - k), -200, 36 * (1.0 - k), 200), Color(0.5, 1.0, 0.55, 0.5 * (1.0 - k)))
+
+
+# ---------------------------------------------------------------- health
+
+## Called by bullets (and blasts, abilities...) that hit this character.
+## info: what hit him - {"player": true} for the player's shots, "crit", "ability", "from" (where
+## the shot came from), "kind"... Chips that change damage against him are worked out here.
+func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void:
+	if dead:
+		return
+	var from_player: bool = info.get("player", false)
+	var real_player := get_tree().get_first_node_in_group("player")
+	if from_player:
+		damage *= _player_damage_mult(info)
+	var shatter := 1.25 if from_player and Run.has("shatterpoint") else 1.0
+	# A blue light's shield soaks damage first.
+	if shield > 0.0:
+		var soaked := minf(shield, damage * shatter)
+		shield -= soaked
+		damage = maxf(damage - soaked / shatter, 0.0)
+		var blue := DamageNumber.new()
+		blue.amount = int(round(soaked))
+		blue.color = Color(0.4, 0.75, 1.0)
+		get_parent().add_child(blue)
+		blue.global_position = point + Vector2(0, -10)
+		if damage <= 0.0:
+			if player and state != State.CHASE:
+				_see_player_at()
+				_set_state(State.CHASE)
+			return
+	if deathmark_timer > 0.0:
+		damage *= 1.35
+	if info.get("rupture", false):
+		armor_break_timer = 6.0
+		weak_timer = maxf(weak_timer, 6.0)
+	if armor > 0.0 and armor_break_timer <= 0.0:
+		damage *= 1.0 - armor / shatter
+	health = maxf(health - damage, 0.0)
+	nameplate.health = health
+	blink_timer = hit_blink_time
+	shake_timer = hit_shake_time
+	var number := DamageNumber.new()
+	number.amount = int(round(damage))
+	if info.get("crit", false):
+		number.color = Color(1.0, 1.0, 0.35)
+		number.scale_up = 1.4
+		number.suffix = "!"
+	elif info.get("ability", false):
+		number.color = Color(0.85, 0.55, 1.0)
+	get_parent().add_child(number)
+	number.global_position = point + Vector2(0, -10)
+	if from_player:
+		_after_player_hit(damage, info, real_player)
+	if health <= 0.0:
+		_death_info = info
+		_go_down()
+	elif player and state != State.CHASE:
+		# Shot: they know where you are now.
+		_see_player_at()
+		_set_state(State.CHASE)
+
+
+# Chips that make the player's hits on him stronger.
+func _player_damage_mult(info: Dictionary) -> float:
+	var m := 1.0
+	if Run.has("executioner") and health < max_health * 0.2:
+		m *= 1.25
+	if info.has("from"):
+		var d: float = (info.from as Vector2).distance_to(global_position)
+		if Run.has("longshot") and d > 500.0:
+			m *= 1.0 + clampf((d - 500.0) / 600.0, 0.0, 1.0) * 0.35     # up to +35% far away
+		if Run.has("point_blank") and d < 230.0:
+			m *= 1.2
+	if Run.has("prism") and _in_light():
+		m *= 1.2
+	if weak_timer > 0.0:
+		m *= 1.2
+	return m
+
+
+# What the player's chips do after a hit lands on him.
+func _after_player_hit(damage: float, info: Dictionary, p: Node) -> void:
+	if p == null:
+		return
+	if p.has_method("on_damage_dealt"):
+		p.on_damage_dealt(damage)
+	if info.get("kind", "") == "bullet" and p.has_method("on_weapon_hit"):
+		p.on_weapon_hit(self, damage)
+	if info.get("crit", false) and p.has_method("on_crit"):
+		p.on_crit(self)
+	if Run.has("parasite") and mark_timer > 0.0 and p.has_method("heal"):
+		p.heal(damage * 0.08)
+	if Run.has("reclamation") and p.has_method("reclaim"):
+		p.reclaim(damage)
+	if Run.has("suppression") and not info.get("ability", false):
+		_slow = minf(_slow + 0.06, 0.4)
+		_slow_timer = 1.5
+	if info.get("ability", false):
+		if Run.has("disruptor"):
+			weak_timer = 4.0
+		if Run.has("parasite"):
+			mark_timer = 6.0
+
+
+func _in_light() -> bool:
+	for l in get_tree().get_nodes_in_group("light_fixture"):
+		if l.is_lit() and l.covers(global_position):
+			return true
+	return false
+
+
+## Knocked off balance for a moment, pushed along `push` (pixels per second).
+func stagger(seconds: float, push := Vector2.ZERO) -> void:
+	if dead:
+		return
+	stagger_timer = maxf(stagger_timer, seconds if seconds > 0.0 else 0.2)
+	_knock = push
+
+
+func _go_down() -> void:
+	dead = true
+	walking = false
+	_set_state(State.DOWN)
+	nameplate.status = ""
+	# Stop blocking movement and bullets while down.
+	$FeetCollision.set_deferred("disabled", true)
+	$Hitbox/Shape.set_deferred("disabled", true)
+	$FeetHitbox/Shape.set_deferred("disabled", true)
+	var tween := create_tween()
+	tween.tween_property(self, "modulate", Color(1, 0.3, 0.4, 0.0), 0.6)
+	_on_eliminated()
+	if respawn_time > 0.0:
+		tween.tween_interval(respawn_time)
+		tween.tween_callback(_come_back)
+
+
+func _come_back() -> void:
+	confuse_timer = 0.0
+	_hijacked = false
+	infect_timer = 0.0
+	deathmark_timer = 0.0
+	global_position = home
+	on_piece = null
+	_update_height()
+	health = max_health
+	buffs.clear()
+	shield = 0.0
+	empowered = false
+	_burst_left = 0
+	_rush_timer = 0.0
+	nameplate.health = health
+	dead = false
+	_set_state(State.WANDER)
+	_stop()
+	$FeetCollision.set_deferred("disabled", false)
+	$Hitbox/Shape.set_deferred("disabled", false)
+	$FeetHitbox/Shape.set_deferred("disabled", false)
+	create_tween().tween_property(self, "modulate", Color(1, 1, 1, 1), 0.5)
+
+
+func _draw() -> void:
+	# A soft oval shadow under the feet.
+	draw_set_transform(Vector2(0, -height), 0.0, Vector2(1.0, 0.4))
+	draw_circle(Vector2.ZERO, 40.0, Color(0, 0, 0, 0.45))
+
+
+## True if he has a walking-while-aiming animation to play (otherwise he runs in, then stands and fires).
+func _can_aim_walk() -> bool:
+	return aim_walk_anim != "" and sprite.sprite_frames.has_animation(aim_walk_anim + "_" + facing)
+
+
+# ---------------------------------------------------------------- the run (roguelike)
+
+## He's down for good: tell the player (kill chips), the round director, and maybe drop a
+## health pack or blow up (Chain Reaction / Catalyst).
+func _on_eliminated() -> void:
+	var info := _death_info
+	_death_info = {}
+	var p := get_tree().get_first_node_in_group("player")
+	if p and p.has_method("on_kill"):
+		p.on_kill(self, info)
+	get_tree().call_group("run_director", "on_enemy_down", self)
+	# Deathmark: blows up; Contagion: the parasite spreads and releases healing energy
+	if deathmark_timer > 0.0:
+		Explosion.blast(get_parent(), global_position, 170.0, 50.0 * Run.mult("ability_dmg"), Color(1.0, 0.2, 0.3),
+			{"player": true, "ability": true, "kind": "ability", "exclude": self, "stagger": 0.4, "knockback": 250.0})
+	if infect_timer > 0.0:
+		var near := []
+		for n in get_tree().get_nodes_in_group("npc"):
+			if n != self and n.get("dead") != true and n.global_position.distance_to(global_position) < 380.0:
+				near.append(n)
+		near.sort_custom(func(a, b): return a.global_position.distance_to(global_position) < b.global_position.distance_to(global_position))
+		for k in mini(2, near.size()):
+			near[k].infect(infect_dps, 6.0)
+		if p and p.has_method("heal"):
+			p.heal(p.max_health * 0.08)
+	var boom := 0.0
+	if Run.has("chain_reaction") and randf() < 0.25:
+		boom = 35.0
+	if Run.has("catalyst") and info.get("ability", false):
+		boom = maxf(boom, 45.0)
+	if boom > 0.0:
+		Explosion.blast(get_parent(), global_position, 150.0, boom, Color(1.0, 0.45, 0.2),
+			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
+	var chance := drop_chance + Run.add("drop")
+	if randf() < chance:
+		var pack = load("res://scenes/pickups/buff.tscn").instantiate()
+		pack.kind = "health"
+		pack.respawn_time = 0.0
+		pack.lifetime = 20.0
+		get_parent().call_deferred("add_child", pack)
+		pack.position = global_position
+
+
+# ---------------------------------------------------------------- Neural Augments used on him
+
+func _update_augment_marks(delta: float) -> void:
+	deathmark_timer = maxf(deathmark_timer - delta, 0.0)
+	armor_break_timer = maxf(armor_break_timer - delta, 0.0)
+	# Contagion: damage over time (counts as the player's ability)
+	if infect_timer > 0.0 and not dead:
+		infect_timer -= delta
+		_infect_tick += delta
+		if _infect_tick >= 0.5:
+			_infect_tick -= 0.5
+			hit(infect_dps * 0.5, global_position - Vector2(0, 110), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability", "infect": true})
+	# confused / hijacked: his target is another enemy (or an illusion) instead of you
+	if confuse_timer > 0.0 and not dead:
+		confuse_timer -= delta
+		if confuse_timer <= 0.0:
+			_hijacked = false
+			player = get_tree().get_first_node_in_group("player")
+			modulate = Color(1, 1, 1, modulate.a)
+		else:
+			var best: Node2D = null
+			var best_d := 900.0
+			for n in get_tree().get_nodes_in_group("npc") + get_tree().get_nodes_in_group("decoy"):
+				if n == self or n.get("dead") == true:
+					continue
+				var d: float = n.global_position.distance_to(global_position)
+				if d < best_d:
+					best_d = d
+					best = n
+			if best:
+				if player != best:
+					player = best
+					if state != State.CHASE:
+						_see_player_at()
+						_set_state(State.CHASE)
+			modulate = Color(0.85, 0.5, 1.0, modulate.a) if _hijacked else Color(1.0, 0.6, 0.85, modulate.a)
+
+
+## False Reality: confused for this long (keeps refreshing while he's in the field).
+func confuse(seconds: float) -> void:
+	if dead:
+		return
+	confuse_timer = maxf(confuse_timer, seconds)
+
+
+## Neural Hijack: fights on your side for a while.
+func hijack(seconds: float) -> void:
+	if dead:
+		return
+	_hijacked = true
+	confuse_timer = maxf(confuse_timer, seconds)
+
+
+## Contagion: a parasite that hurts him over time.
+func infect(dps: float, seconds: float) -> void:
+	if dead:
+		return
+	infect_dps = maxf(infect_dps, dps)
+	infect_timer = maxf(infect_timer, seconds)

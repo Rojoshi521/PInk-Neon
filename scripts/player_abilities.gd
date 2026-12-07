@@ -1,0 +1,871 @@
+extends Node
+## The player's 4 Neural Augments (chosen on the loadout screen before each run) on Q F C V.
+## Each has its own cooldown; purple chips and synergies change cooldowns, damage, area, duration.
+## The augments themselves are listed in scripts/run/augment_db.gd; what each does is below
+## (look for its id in _activate).
+
+const AugDB = preload("res://scripts/run/augment_db.gd")
+const ChipDB = preload("res://scripts/run/chip_db.gd")
+const Explosion = preload("res://scripts/effects/explosion.gd")
+const DamageField = preload("res://scripts/effects/damage_field.gd")
+const Walkable = preload("res://scripts/walkable.gd")
+const Bullet = preload("res://scripts/effects/bullet.gd")
+
+const KEYS := ["Q", "F", "C", "V", "1"]
+const ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4", "equipment"]
+const PINK := Color(1.0, 0.3, 0.8)
+const LIGHT_TINT := {"pink": Color(1.0, 0.3, 0.8), "red": Color(1.0, 0.25, 0.25), "orange": Color(1.0, 0.6, 0.2),
+	"blue": Color(0.3, 0.7, 1.0), "purple": Color(0.8, 0.4, 1.0), "green": Color(0.4, 1.0, 0.45)}
+const EqDB = preload("res://scripts/run/equipment_db.gd")
+const EQ := 4                            # the equipment slot (key 1)
+
+var player: Node
+var slots: Array = ["", "", "", "", ""]  # augment ids on Q F C V, then the equipment on 1
+var charges := [1, 1, 1, 1, 1]
+var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes back
+var last_id := ""                        # Neural Echo repeats this augment
+var _used_at := [-99.0, -99.0, -99.0, -99.0]
+var _activations := 0                    # purple Major: every 4th one repeats
+var _od_used := [false, false, false, false]   # purple Ascension: which you've used toward Neural Overdrive
+var overdrive_ready := false
+var overdrive_time := 0.0
+var _fracture_time := 0.0
+var _beacon: Node2D = null               # Extraction Beacon that's been dropped
+
+
+func _ready() -> void:
+	refresh()
+
+
+## Takes the loadout (Run.augments + Run.equipment, from the loadout screen) and fills every charge.
+func refresh() -> void:
+	slots = Run.augments.duplicate()
+	while slots.size() < 4:
+		slots.append("")
+	slots.resize(4)
+	slots.append(Run.equipment)
+	for i in 5:
+		charges[i] = max_charges(i)
+		cd_left[i] = 0.0
+
+
+func aug(i: int) -> Dictionary:
+	return EqDB.get_eq(slots[i]) if i == EQ else AugDB.get_aug(slots[i])
+
+
+func slot_name(i: int) -> String:
+	return aug(i).get("name", "-")
+
+
+func slot_color(i: int) -> Color:
+	return ChipDB.COLORS.get(aug(i).get("color", "purple"), Color(0.8, 0.4, 1.0))
+
+
+func max_charges(i: int) -> int:
+	return 2 if Run.capacitor_slot == i else 1
+
+
+func length(i: int) -> float:
+	var a := aug(i)
+	if i == EQ:
+		return a.get("cd", 20.0) * Run.mult("equip_cd")        # Technician
+	return a.get("cd", 10.0) * Run.mult("ability_cd")
+
+
+func dmg_mult() -> float:
+	var m := Run.mult("ability_dmg")
+	if Run.has("overcharge") and player.health >= player.max_health:
+		m *= 1.3
+	if overdrive_time > 0.0:
+		m *= 1.3
+	return m
+
+
+func area_mult() -> float:
+	return Run.mult("ability_area") * (1.25 if overdrive_time > 0.0 else 1.0)
+
+
+func dur() -> float:
+	return Run.mult("ability_dur")
+
+
+func rng() -> float:
+	return Run.mult("ability_range")
+
+
+func _physics_process(delta: float) -> void:
+	if player == null or player.dead:
+		return
+	if _fracture_time > 0.0:
+		_fracture_time -= delta
+		if _fracture_time <= 0.0:
+			Run.enemy_time = 1.0
+	# how fast cooldowns run right now
+	var rate := 1.0
+	if Run.has("desperation") and player.health < player.max_health * 0.25:
+		rate *= 1.5
+	if Run.has("temporal_shift") and player.velocity.length() < 5.0:
+		rate *= 1.4
+	if Run.has("photonic_charge"):
+		rate *= 1.0 + player.exposure / 100.0 * 0.6
+	if player.debuffs.has("slow_dash"):
+		rate /= player.debuff_strength["slow_dash"]
+	var aug_rate := rate                 # augments only:
+	if overdrive_time > 0.0:
+		overdrive_time -= delta
+		aug_rate *= 3.0                  # Neural Overdrive
+	if player.in_overclock > 0.0:
+		aug_rate *= 2.0                  # Overclock Station
+	# Extraction Beacon: its cooldown waits until you've used (or lost) the beacon
+	if _beacon != null and not is_instance_valid(_beacon):
+		_beacon = null
+	for i in 5:
+		if charges[i] > max_charges(i):
+			charges[i] = max_charges(i)
+		if i == EQ and _beacon != null:
+			cd_left[i] = length(i)
+			if Input.is_action_just_pressed(ACTIONS[i]):
+				_beacon_return()
+			continue
+		if charges[i] < max_charges(i):
+			cd_left[i] -= delta * (aug_rate if i < EQ else rate)
+			if cd_left[i] <= 0.0:
+				charges[i] += 1
+				cd_left[i] = length(i) if charges[i] < max_charges(i) else 0.0
+		else:
+			cd_left[i] = 0.0
+		if Input.is_action_just_pressed(ACTIONS[i]) and charges[i] > 0 and not player._vaulting and slots[i] != "":
+			if i == EQ:
+				use_equipment()
+			else:
+				use(i)
+
+
+func use(i: int) -> void:
+	var a := aug(i)
+	var id: String = a.id
+	# things that need a target: nothing there = not used up
+	var target = null
+	if a.target == "enemy":
+		target = target_enemy()
+		if target == null:
+			player._say("NO TARGET", "purple")
+			return
+	elif a.target == "light":
+		target = target_light()
+		if target == null:
+			player._say("NO LIGHT THERE", "pink")
+			return
+	if id == "execution" and _nearest_enemy(170.0 * rng()) == null:
+		player._say("TOO FAR", "red")
+		return
+	if id == "neural_echo" and last_id == "":
+		player._say("NOTHING TO ECHO", "purple")
+		return
+	charges[i] -= 1
+	if cd_left[i] <= 0.0:
+		cd_left[i] = length(i)
+	if Run.has("neural_burn"):
+		player.take_status_damage(minf(player.max_health * 0.06, player.health - 1.0), "neural")
+	if id == "reboot_aug":
+		for j in 4:
+			if j != i:
+				charges[j] = max_charges(j)
+				cd_left[j] = 0.0
+		player._say("REBOOT", "purple")
+	else:
+		_activate(id, 1.0, target)
+		var twice := Run.has("unstable_core") or (Run.has("echo") and randf() < 0.05)
+		if twice:
+			_repeat(id, 1.0)
+			player._say("ECHO" if not Run.has("unstable_core") else "x2", "purple")
+		# purple Major: every 4th use repeats at 60%
+		_activations += 1
+		if Run.syn("purple", 3) and _activations % 4 == 0:
+			_repeat(id, 0.6)
+		# purple Ascension, Neural Overdrive: everything echoes at 50%
+		if overdrive_time > 0.0:
+			_repeat(id, 0.5)
+	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
+		last_id = id
+	if Run.has("synchronizer"):
+		for j in 4:
+			if j != i:
+				_reduce(j, 1.0)
+	if Run.syn("purple", 2):
+		for j in 4:
+			if j != i:
+				_reduce(j, 1.5)
+	# purple Ascension: using all four charges Neural Overdrive
+	if Run.syn("purple", 4) and overdrive_time <= 0.0 and not overdrive_ready:
+		_od_used[i] = true
+		if not _od_used.has(false):
+			overdrive_ready = true
+			player._say("NEURAL OVERDRIVE READY - G", "purple")
+	# Neural Fusion chip: all four within 8 seconds gives one back
+	var now := Time.get_ticks_msec() / 1000.0
+	_used_at[i] = now
+	if Run.has("neural_fusion"):
+		var all_used := true
+		for t in _used_at:
+			if now - t > 8.0:
+				all_used = false
+		if all_used:
+			_used_at = [-99.0, -99.0, -99.0, -99.0]
+			reset_random()
+			player._say("NEURAL FUSION", "purple")
+
+
+# The same augment again a moment later at some strength (Echo, purple Major, Overdrive).
+func _repeat(id: String, eff: float) -> void:
+	get_tree().create_timer(0.35).timeout.connect(func():
+		if player and not player.dead:
+			var a := AugDB.get_aug(id)
+			var t = null
+			if a.target == "enemy":
+				t = target_enemy()
+				if t == null:
+					return
+			elif a.target == "light":
+				t = target_light()
+				if t == null:
+					return
+			_activate(id, eff, t))
+
+
+## G: start Neural Overdrive if it's charged (purple Ascension).
+func try_overdrive() -> void:
+	if not overdrive_ready:
+		return
+	overdrive_ready = false
+	_od_used = [false, false, false, false]
+	overdrive_time = 8.0
+	for i in 4:
+		charges[i] = max_charges(i)
+		cd_left[i] = 0.0
+	player._say("NEURAL OVERDRIVE", "purple")
+
+
+# ---------------------------------------------------------------- targeting
+
+func _info() -> Dictionary:
+	return {"player": true, "ability": true, "kind": "ability"}
+
+
+## Where the mouse points, on the floor.
+func mouse_floor() -> Vector2:
+	return player.aim_point() + Vector2(0, 80.0 + player.height)
+
+
+## The enemy under the mouse (or the nearest one in that direction).
+func target_enemy() -> Node:
+	var m: Vector2 = player.aim_point()
+	var best: Node = null
+	var best_d := 230.0
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n.get("dead") == true:
+			continue
+		var d: float = (n.global_position - Vector2(0, 100.0 + n.height)).distance_to(m)
+		if d < best_d:
+			best_d = d
+			best = n
+	if best:
+		return best
+	# nothing under the mouse: the nearest enemy roughly that way
+	var dir: Vector2 = (mouse_floor() - player.global_position).normalized()
+	var best_far := 750.0
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n.get("dead") == true:
+			continue
+		var to: Vector2 = n.global_position - player.global_position
+		if to.length() < best_far and dir.dot(to.normalized()) > 0.85:
+			best_far = to.length()
+			best = n
+	return best
+
+
+func target_light() -> Node:
+	var m := mouse_floor()
+	var best: Node = null
+	var best_d := 320.0
+	for l in get_tree().get_nodes_in_group("light_fixture"):
+		if not l.has_method("force_colour") or l.is_broken():
+			continue
+		var d: float = l.zone_center().distance_to(m)
+		if d < best_d and l.global_position.distance_to(player.global_position) < 1000.0:
+			best_d = d
+			best = l
+	return best
+
+
+func _nearest_enemy(within: float) -> Node:
+	var best: Node = null
+	var best_d := within
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n.get("dead") == true:
+			continue
+		var d: float = n.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+
+func _residual(at: Vector2, r: float) -> void:
+	if not Run.has("residual_energy"):
+		return
+	var f := DamageField.new()
+	f.radius = r
+	f.dps = 12.0 * dmg_mult()
+	f.duration = 3.0 * dur()
+	f.color = Color(0.8, 0.4, 1.0)
+	f.info = _info()
+	player.get_parent().add_child(f)
+	f.global_position = at
+
+
+func _world() -> Node:
+	return player.get_parent()
+
+
+# ---------------------------------------------------------------- the augments
+
+func _activate(id: String, eff: float, target) -> void:
+	var p = player
+	var info := _info()
+	match id:
+		# ---- pink
+		"blackout":
+			var r := 900.0 * area_mult()
+			for l in get_tree().get_nodes_in_group("light_fixture"):
+				if l.has_method("switch_off") and l.global_position.distance_to(p.global_position) < r:
+					l.switch_off(8.0 * dur() * eff)
+			for n in get_tree().get_nodes_in_group("npc"):
+				if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r:
+					n.buffs.clear()
+					n.shield = 0.0
+					n.empowered = false
+			Explosion.blast(_world(), p.global_position, r * 0.5, 0.0, Color(0.6, 0.2, 0.9), {})
+			p._say("BLACKOUT", "pink")
+		"refraction":
+			p.refraction_time = 6.0 * dur() * eff
+			p._say("REFRACTION", "pink")
+		"spectral_pulse":
+			var r := 210.0 * area_mult()
+			var col: String = p.last_light_color if p.last_light_color != "" else "pink"
+			var dmg := 40.0 * dmg_mult() * eff
+			if col == "red":
+				dmg *= 1.5
+			info["stagger"] = 1.0 if col == "orange" else 0.3
+			info["knockback"] = 260.0
+			Explosion.blast(_world(), p.global_position, r, dmg, LIGHT_TINT.get(col, PINK), info)
+			match col:
+				"blue": p.add_overshield(30.0 * eff, 6.0)
+				"purple": reduce_all(2.0)
+				"green": p.heal(15.0 * eff)
+				"pink":
+					for n in get_tree().get_nodes_in_group("npc"):
+						if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r:
+							n.weak_timer = 5.0
+			_residual(p.global_position, r * 0.7)
+		"chromatic_override":
+			var wheel = load("res://scripts/effects/colour_wheel.gd").new()
+			wheel.light = target
+			wheel.seconds = 10.0 * dur() * eff
+			_world().add_child(wheel)
+		"false_reality":
+			var f = load("res://scripts/effects/illusion_field.gd").new()
+			f.radius = 380.0 * area_mult()
+			f.life = 6.0 * dur() * eff
+			_world().add_child(f)
+			f.global_position = p.global_position
+			p._say("FALSE REALITY", "pink")
+		# ---- green
+		"cellular_repair":
+			p.add_hot(p.max_health * 0.3 * eff, 6.0)
+			p.statuses.clear()
+			p._say("CELLULAR REPAIR", "green")
+		"life_drain":
+			var t = load("res://scripts/effects/tether.gd").new()
+			t.player = p
+			t.target = target
+			t.life = 5.0 * dur()
+			t.dps = 20.0 * dmg_mult() * eff
+			_world().add_child(t)
+		"adrenal_surge":
+			p.surge_time = 6.0 * dur()
+			p.surge_amt = (0.4 if p.health < p.max_health * 0.3 else 0.2) * eff
+			p._say("ADRENAL SURGE", "green")
+		"contagion":
+			target.infect(10.0 * dmg_mult() * eff, 6.0 * dur())
+		"mutation":
+			p.mutation_time = 8.0 * dur()
+			p.overheal = maxf(p.overheal, p.max_health * 0.4 * eff)
+			p._say("MUTATION", "green")
+		# ---- blue
+		"hardlight_dome":
+			var d = load("res://scripts/effects/hardlight_dome.gd").new()
+			d.radius = 170.0 * area_mult()
+			d.life = 6.0 * dur() * eff
+			_world().add_child(d)
+			d.global_position = p.global_position
+		"repulsion":
+			var r := 260.0 * area_mult()
+			info["stagger"] = 0.7
+			info["knockback"] = 520.0
+			Explosion.blast(_world(), p.global_position, r, 15.0 * dmg_mult() * eff, Color(0.3, 0.7, 1.0), info)
+			for b in get_tree().get_nodes_in_group("enemy_bullet"):
+				if b.global_position.distance_to(p.global_position - Vector2(0, 100)) < r * 1.2:
+					b.queue_free()
+			for n in get_tree().get_nodes_in_group("npc"):
+				if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r and "_move" in n:
+					n._move = ""          # interrupted mid-attack
+			_residual(p.global_position, r * 0.6)
+		"mirror_field":
+			p.mirror_time = 3.0 * dur() * eff
+			p._say("MIRROR FIELD", "blue")
+		"shield_surge":
+			p.shield = minf(p.max_shield(), p.shield + p.max_shield() * 0.5 * eff)
+			p.surge_shield_time = 5.0 * dur()
+			p._say("SHIELD SURGE", "blue")
+		"singularity":
+			var to: Vector2 = mouse_floor() - p.global_position
+			var reach := 550.0 * rng()
+			if to.length() > reach:
+				to = to.normalized() * reach
+			var s = load("res://scripts/effects/singularity.gd").new()
+			s.radius = 200.0 * area_mult()
+			s.damage = 80.0 * dmg_mult() * eff
+			s.abilities = self
+			_world().add_child(s)
+			s.global_position = p.global_position + to
+		# ---- purple
+		"time_fracture":
+			Run.enemy_time = 0.3
+			_fracture_time = maxf(_fracture_time, 5.0 * dur() * eff)
+			p._say("TIME FRACTURE", "purple")
+		"neural_echo":
+			if last_id != "" and last_id != "neural_echo":
+				var echo_id: String = last_id
+				var a := AugDB.get_aug(echo_id)
+				var t = null
+				if a.target == "enemy":
+					t = target_enemy()
+				elif a.target == "light":
+					t = target_light()
+				if a.target == "" or t != null:
+					_activate(echo_id, 0.75 * eff, t)
+					p._say("ECHO: " + a.name, "purple")
+		"neural_hijack":
+			if target.get("is_elite") == true:
+				target.stagger(2.0 * eff)
+				p._say("DISRUPTED", "purple")
+			else:
+				target.hijack(8.0 * dur() * eff)
+				p._say("HIJACKED", "purple")
+		"deja_vu":
+			p.rewind(3.0)
+		# ---- orange
+		"phase_dash":
+			p.phase_dash(eff)
+		"blink":
+			_blink(eff)
+		"kinetic_slam":
+			var to2: Vector2 = mouse_floor() - p.global_position
+			var reach2 := 420.0 * rng()
+			if to2.length() > reach2:
+				to2 = to2.normalized() * reach2
+			p.slam_to(p.global_position + to2, 50.0 * dmg_mult() * eff, 210.0 * area_mult(), self)
+		"afterimage_aug":
+			var d2 = load("res://scripts/effects/exploding_decoy.gd").new()
+			d2.texture = p.sprite.sprite_frames.get_frame_texture(p.sprite.animation, p.sprite.frame)
+			d2.flip = p.sprite.flip_h
+			d2.sprite_offset = p.sprite.offset
+			d2.sprite_scale = p.sprite.scale
+			d2.damage = 60.0 * dmg_mult() * eff
+			d2.radius = 180.0 * area_mult()
+			_world().add_child(d2)
+			d2.global_position = p.global_position
+			p.start_dash(Input.get_vector("move_left", "move_right", "move_up", "move_down"))
+		"velocity":
+			p.velocity_time = 6.0 * dur() * eff
+			p._say("VELOCITY", "orange")
+		# ---- red
+		"rupture":
+			var w: String = p.weapon() if p.weapon() != "" else "pistol"
+			var b := Bullet.new()
+			var from: Vector2 = p.global_position + p.muzzle_position()
+			b.direction = (mouse_floor() - p.global_position).normalized()
+			b.speed = 2400.0
+			b.max_distance = 1500.0
+			b.damage = p.WEAPON_STATS[w].damage * 2.5 * Run.mult("dmg") * eff
+			b.color = Color(1.0, 0.2, 0.35)
+			b.width = 3.0
+			b.pierce = 10
+			b.info = {"player": true, "ability": true, "kind": "ability", "rupture": true}
+			b.exclude = [p.get_rid(), p.hitbox.get_rid(), p.feet_hitbox.get_rid()]
+			b.height = -p.muzzle_position().y
+			_world().add_child(b)
+			b.global_position = from
+		"bullet_storm":
+			p.storm_time = 5.0 * dur() * eff
+			p._say("BULLET STORM", "red")
+		"deathmark":
+			target.deathmark_timer = 8.0 * dur()
+			p._say("DEATHMARK", "red")
+		"ricochet_array":
+			var foes := []
+			for n in get_tree().get_nodes_in_group("npc"):
+				if n.get("dead") != true and n.global_position.distance_to(p.global_position) < 900.0:
+					foes.append(n)
+			foes.sort_custom(func(a1, b1): return a1.global_position.distance_to(p.global_position) < b1.global_position.distance_to(p.global_position))
+			for k in 6:
+				var orb = load("res://scripts/effects/homing_orb.gd").new()
+				orb.target = foes[k % foes.size()] if not foes.is_empty() else null
+				orb.damage = 20.0 * dmg_mult() * eff
+				orb.velocity = Vector2.RIGHT.rotated(k * TAU / 6.0) * 500.0
+				_world().add_child(orb)
+				orb.global_position = p.global_position - Vector2(0, 110.0 + p.height)
+		"execution":
+			var n2 = _nearest_enemy(170.0 * rng())
+			if n2:
+				var dmg2 := 60.0 * dmg_mult() * eff
+				if n2.get("is_elite") != true and n2.health < n2.max_health * 0.2:
+					dmg2 = n2.health + 9999.0
+					p._say("EXECUTED", "red")
+				elif n2.get("is_elite") == true and n2.health < n2.max_health * 0.5:
+					dmg2 *= 2.0
+				n2.hit(dmg2, n2.global_position - Vector2(0, 110), (n2.global_position - p.global_position).normalized(), info)
+				Explosion.blast(_world(), n2.global_position, 80.0, 0.0, Color(1.0, 0.2, 0.3), {})
+
+
+## Kinetic Slam lands: the shockwave (called by the player when he touches down).
+func slam_landed(at: Vector2, dmg: float, r: float) -> void:
+	var info := _info()
+	info["stagger"] = 0.6
+	info["knockback"] = 420.0
+	Explosion.blast(_world(), at, r, dmg, Color(1.0, 0.6, 0.2), info)
+	_residual(at, r * 0.7)
+
+
+## The singularity collapsed (Residual Energy).
+func singularity_done(at: Vector2, r: float) -> void:
+	_residual(at, r * 0.7)
+
+
+# Blink: teleport toward the mouse (not out of the open area).
+func _blink(eff: float) -> void:
+	var p = player
+	var to: Vector2 = mouse_floor() - p.global_position
+	if to.length() < 10.0:
+		to = p.facing_vector()
+	var dir := to.normalized()
+	var dist := minf(420.0 * rng() * eff, maxf(to.length(), 80.0))
+	var space: PhysicsDirectSpaceState2D = p.get_world_2d().direct_space_state
+	var q := PhysicsRayQueryParameters2D.create(p.global_position, p.global_position + dir * dist, 1, [p.get_rid()])
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and (hit.collider as Node).is_in_group("zone_barrier"):
+		dist = p.global_position.distance_to(hit.position) - 40.0
+	var shape := CircleShape2D.new()
+	shape.radius = 34.0
+	var d := dist
+	while d > 30.0:
+		var spot: Vector2 = p.global_position + dir * d
+		var sq := PhysicsShapeQueryParameters2D.new()
+		sq.shape = shape
+		sq.transform = Transform2D(0.0, Vector2(1.0, 0.5), 0.0, spot)
+		sq.collision_mask = 1 | 16
+		sq.exclude = [p.get_rid()]
+		if space.intersect_shape(sq, 1).is_empty() and Walkable.level_height(get_tree(), spot, null)[1] == null:
+			Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+			p.global_position = spot
+			p.on_piece = null
+			p._update_height()
+			p.invulnerable = maxf(p.invulnerable, 0.25)
+			Explosion.blast(_world(), spot, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+			var cam := p.get_node_or_null("Camera2D") as Camera2D
+			if cam:
+				cam.reset_smoothing()
+			return
+		d -= 15.0
+
+
+# ---------------------------------------------------------------- chips that touch cooldowns
+
+func _reduce(i: int, seconds: float) -> void:
+	if charges[i] < max_charges(i):
+		cd_left[i] -= seconds
+
+
+## Cuts every running cooldown by this many seconds (Reboot chip, Feedback Loop, Absorption...).
+func reduce_all(seconds: float) -> void:
+	for i in 5:
+		_reduce(i, seconds)
+
+
+## Gives one augment that's recharging its charge back straight away (Reversal, Neural Fusion).
+func reset_random() -> void:
+	var waiting := []
+	for i in 5:
+		if charges[i] < max_charges(i):
+			waiting.append(i)
+	if waiting.is_empty():
+		return
+	var i: int = waiting.pick_random()
+	charges[i] += 1
+	cd_left[i] = length(i) if charges[i] < max_charges(i) else 0.0
+
+
+func on_round_start() -> void:
+	if Run.has("hot_start"):
+		for i in 5:
+			charges[i] = max_charges(i)
+			cd_left[i] = 0.0
+
+
+# ================================================================ Equipment (key 1)
+
+func _throw(to: Vector2, col: Color, on_land: Callable, reach := 520.0) -> void:
+	var d: Vector2 = to - player.global_position
+	if d.length() > reach * rng():
+		d = d.normalized() * reach * rng()
+	var t = load("res://scripts/effects/thrown_device.gd").new()
+	t.from = player.global_position
+	t.to = player.global_position + d
+	t.color = col
+	t.on_land = on_land
+	_world().add_child(t)
+
+
+func _zone(kind: String, at: Vector2, radius: float, life: float, col: Color) -> Node2D:
+	var z = load("res://scripts/effects/zone_device.gd").new()
+	z.kind = kind
+	z.radius = radius * area_mult()
+	z.life = life * dur()
+	z.color = col
+	z.position = at                    # placed before it starts (it checks what's around it straight away)
+	_world().add_child(z)
+	return z
+
+
+func _aim_dir() -> Vector2:
+	var d: Vector2 = mouse_floor() - player.global_position
+	return d.normalized() if d.length() > 5.0 else player.facing_vector()
+
+
+func use_equipment() -> void:
+	var e := aug(EQ)
+	var id: String = e.get("id", "")
+	if id == "":
+		return
+	var target = null
+	if e.target == "enemy":
+		target = target_enemy()
+		if target == null:
+			player._say("NO TARGET", "red")
+			return
+	charges[EQ] -= 1
+	if cd_left[EQ] <= 0.0:
+		cd_left[EQ] = length(EQ)
+	var p = player
+	var col: Color = ChipDB.COLORS[e.color]
+	var dm := dmg_mult()
+	match id:
+		# ---- red
+		"sentry_turret":
+			var s = load("res://scripts/effects/sentry_turret.gd").new()
+			s.damage = 10.0 * dm
+			s.life = 15.0 * dur()
+			_world().add_child(s)
+			s.global_position = p.global_position + _aim_dir() * 40.0
+		"seeker_drone":
+			var orb = load("res://scripts/effects/homing_orb.gd").new()
+			orb.target = target
+			orb.damage = 80.0 * dm
+			orb.bounces = 0
+			orb.explode_radius = 150.0 * area_mult()
+			orb.speed = 650.0
+			orb.velocity = Vector2(0, -400)
+			_world().add_child(orb)
+			orb.global_position = p.global_position - Vector2(0, 150.0 + p.height)
+		"cluster_grenade":
+			_throw(mouse_floor(), col, func(at: Vector2):
+				for k in 6:
+					var off := Vector2.RIGHT.rotated(k * TAU / 6.0 + randf() * 0.4) * Vector2(1.0, 0.5) * randf_range(70.0, 140.0) * area_mult()
+					var t = load("res://scripts/effects/thrown_device.gd").new()
+					t.from = at
+					t.to = at + off
+					t.flight = 0.35 + 0.05 * k
+					t.color = col
+					t.on_land = func(spot: Vector2):
+						Explosion.blast(_world(), spot, 100.0 * area_mult(), 35.0 * dm, col, {"player": true, "kind": "explosive", "stagger": 0.3, "knockback": 180.0})
+					_world().add_child(t))
+		"rail_cannon":
+			var rc = load("res://scripts/effects/rail_cannon.gd").new()
+			rc.damage = 150.0 * dm
+			rc.aim = _aim_dir()
+			_world().add_child(rc)
+			rc.global_position = p.global_position + _aim_dir() * 50.0
+		"proximity_mine":
+			var mines := get_tree().get_nodes_in_group("prox_mine")
+			if mines.size() >= 3:
+				mines[0].queue_free()
+			var m = load("res://scripts/effects/arc_mine.gd").new()
+			m.from = p.global_position
+			m.to = p.global_position
+			m.damage = 70.0 * dm
+			m.radius = 140.0 * area_mult()
+			m.life = 120.0
+			m.hidden_mine = true
+			_world().add_child(m)
+			m.add_to_group("prox_mine")
+		# ---- orange
+		"grappling_launcher":
+			var to: Vector2 = mouse_floor() - p.global_position
+			if to.length() > 560.0 * rng():
+				to = to.normalized() * 560.0 * rng()
+			var cable = load("res://scripts/effects/cable.gd").new()
+			cable.from_node = p
+			cable.to = p.global_position + to
+			_world().add_child(cable)
+			p.slam_to(p.global_position + to, 0.0, 0.0, null, 0.28, 40.0)
+		"thruster_pack":
+			p.start_thrust(5.0 * dur())
+		"extraction_beacon":
+			_beacon = _zone("beacon", p.global_position, 60.0, 15.0, col)
+			p._say("BEACON SET - PRESS 1 TO RETURN", "orange")
+		"kinetic_launchpad":
+			_zone("launchpad", p.global_position + _aim_dir() * 70.0, 60.0, 15.0, col)
+		"tether_mine":
+			_zone("tether", p.global_position, 230.0, 6.0, col)
+		# ---- purple
+		"emp_grenade":
+			_throw(mouse_floor(), col, func(at: Vector2):
+				var r := 260.0 * area_mult()
+				Explosion.blast(_world(), at, r, 0.0, col, {})
+				for n in get_tree().get_nodes_in_group("npc"):
+					var dd: Vector2 = n.global_position - at
+					if n.get("dead") != true and Vector2(dd.x, dd.y * 2.0).length() <= r:
+						n.stagger(1.5)
+						n.emp_timer = 5.0 * dur()
+						n.shield = 0.0
+						n.buffs.clear()
+						n.empowered = false
+				for g in get_tree().get_nodes_in_group("enemy_grenade"):
+					if g.to.distance_to(at) < r:
+						g.queue_free())
+		"overclock_station":
+			_zone("overclock", p.global_position, 200.0, 12.0, col)
+		"interference_drone":
+			var dr = load("res://scripts/effects/follow_drone.gd").new()
+			dr.kind = "interference"
+			dr.life = 15.0 * dur()
+			dr.color = col
+			_world().add_child(dr)
+		"stasis_projector":
+			_throw(mouse_floor(), col, func(at: Vector2):
+				_zone("stasis", at, 220.0, 8.0, col))
+		"signal_scrambler":
+			_zone("scrambler", p.global_position, 400.0, 10.0, col)
+		# ---- blue
+		"portable_barricade", "magnetic_barrier":
+			var b = load("res://scripts/effects/barrier_device.gd").new()
+			b.kind = "barricade" if id == "portable_barricade" else "magnetic"
+			b.facing = _aim_dir()
+			b.life = (12.0 if id == "portable_barricade" else 8.0) * dur()
+			b.length = (170.0 if id == "portable_barricade" else 230.0) * area_mult()
+			b.position = p.global_position + _aim_dir() * (75.0 if id == "portable_barricade" else 95.0)
+			_world().add_child(b)
+		"guardian_drone":
+			var gd = load("res://scripts/effects/follow_drone.gd").new()
+			gd.kind = "guardian"
+			gd.life = 12.0 * dur()
+			gd.color = col
+			_world().add_child(gd)
+		"shield_generator":
+			_zone("shield_gen", p.global_position, 200.0, 10.0, col)
+		"interceptor_array":
+			_zone("interceptor", p.global_position, 350.0, 12.0, col)
+		# ---- green
+		"medical_station":
+			_zone("medical", p.global_position, 160.0, 15.0, col)
+		"auto_injector":
+			p.heal(p.max_health * 0.2)
+			p.statuses.clear()
+			p.status_immune_time = 8.0 * dur()
+			p._say("AUTO-INJECTOR", "green")
+		"nanite_canister":
+			_throw(mouse_floor(), col, func(at: Vector2):
+				var f := DamageField.new()
+				f.radius = 200.0 * area_mult()
+				f.dps = 12.0 * dm
+				f.duration = 8.0 * dur()
+				f.color = col
+				f.info = {"player": true, "kind": "nanite"}
+				_world().add_child(f)
+				f.global_position = at)
+			p.add_hot(25.0, 8.0)
+		"harvest_drone":
+			var hd = load("res://scripts/effects/follow_drone.gd").new()
+			hd.kind = "harvest"
+			hd.life = 15.0 * dur()
+			hd.color = col
+			_world().add_child(hd)
+		"life_support":
+			p.life_support_time = 10.0 * dur()
+			p._say("LIFE SUPPORT ARMED", "green")
+		# ---- pink
+		"portable_emitter":
+			var pl = load("res://scripts/effects/portable_light.gd").new()
+			pl.life = 12.0 * dur()
+			pl.radius = 160.0 * area_mult()
+			_world().add_child(pl)
+			pl.global_position = p.global_position + _aim_dir() * 60.0
+			var wheel = load("res://scripts/effects/colour_wheel.gd").new()
+			wheel.light = pl
+			wheel.seconds = pl.life
+			_world().add_child(wheel)
+		"null_lamp":
+			_zone("null_lamp", p.global_position, 320.0, 12.0, col)
+		"prism_grenade":
+			_throw(mouse_floor(), col, func(at: Vector2):
+				var cols := ["pink", "red", "orange", "purple", "blue", "green"]
+				for k in 6:
+					var pl2 = load("res://scripts/effects/portable_light.gd").new()
+					pl2.colour = cols[k]
+					pl2.radius = 90.0 * area_mult()
+					pl2.life = 8.0 * dur()
+					pl2.enemy_effect = true
+					_world().add_child(pl2)
+					pl2.global_position = at + Vector2.RIGHT.rotated(k * TAU / 6.0) * Vector2(1.0, 0.5) * 150.0 * area_mult())
+		"spectrum_drone":
+			var sd = load("res://scripts/effects/portable_light.gd").new()
+			sd.life = 15.0 * dur()
+			sd.radius = 130.0 * area_mult()
+			sd.follow = p
+			sd.cycle = true
+			_world().add_child(sd)
+			sd.global_position = p.global_position
+		"lumen_transmitter":
+			for l in get_tree().get_nodes_in_group("light_fixture"):
+				if l.has_method("set_friendly") and l.global_position.distance_to(p.global_position) < 900.0 * area_mult():
+					l.set_friendly(10.0 * dur())
+			Explosion.blast(_world(), p.global_position, 300.0, 0.0, col, {})
+			p._say("LUMEN TRANSMITTER", "pink")
+
+
+## Extraction Beacon: back to the beacon (then its cooldown starts).
+func _beacon_return() -> void:
+	var p = player
+	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+	p.global_position = _beacon.global_position
+	p.on_piece = null
+	p._update_height()
+	p.invulnerable = maxf(p.invulnerable, 0.3)
+	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+	var cam := p.get_node_or_null("Camera2D") as Camera2D
+	if cam:
+		cam.reset_smoothing()
+	_beacon.queue_free()
+	_beacon = null
+	cd_left[EQ] = length(EQ)

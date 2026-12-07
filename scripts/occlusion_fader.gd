@@ -1,0 +1,57 @@
+extends Node2D
+## Goes on the node that holds the level's terrain (World). When the player walks behind a
+## piece of terrain - a building, stairs, a lamp, rubbish - that piece turns partly
+## see-through so you can still see him, and turns solid again when he comes out.
+##
+## Pieces made of several strips (walls, big structures) fade together: strips carry a
+## "piece" tag (metadata) naming the piece they belong to.
+
+@export_range(0.0, 1.0) var hidden_alpha := 0.45   ## How see-through hidden-behind terrain gets.
+@export var fade_speed := 6.0                       ## How quickly it fades in and out.
+
+var _groups := {}     # piece name -> [nodes]
+
+
+func _ready() -> void:
+	for c in get_children():
+		if not (c is Node2D):
+			continue
+		var key := String(c.get_meta("piece", ""))
+		if key == "":
+			if c is Sprite2D or c.has_node("Sprite"):
+				key = c.name
+			else:
+				continue
+		if not _groups.has(key):
+			_groups[key] = []
+		_groups[key].append(c)
+
+
+func _process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player == null:
+		return
+	var raised: float = player.get("height") if player.get("height") != null else 0.0
+	var on_piece = player.get("on_piece")
+	# The player's body on screen.
+	var body := Rect2(player.global_position + Vector2(-28, -185 - raised), Vector2(56, 180))
+	var feet_y := player.global_position.y
+	var step := fade_speed * delta
+	for key in _groups:
+		var hide := false
+		# Standing on top of something: he's drawn over everything, nothing needs fading.
+		if on_piece == null:
+			for n in _groups[key]:
+				if n.global_position.y > feet_y and _screen_rect(n).intersects(body):
+					hide = true
+					break
+		var target := hidden_alpha if hide else 1.0
+		for n in _groups[key]:
+			n.modulate.a = move_toward(n.modulate.a, target, step)
+
+
+func _screen_rect(n: Node2D) -> Rect2:
+	var s: Node2D = n if n is Sprite2D else n.get_node_or_null("Sprite")
+	if s == null or not s.has_method("get_rect"):
+		return Rect2()
+	return s.global_transform * s.get_rect()

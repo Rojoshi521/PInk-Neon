@@ -1,0 +1,159 @@
+extends Node
+## The current run (autoload "Run"): which round you're on and which microchips you've picked.
+## Dying ends the run: everything here is cleared and you start again at round 1.
+##
+## Other scripts ask it things like:
+##   Run.has("vampire")        - do you have that chip?
+##   Run.mult("dmg")           - 1 + all the chips' "dmg" bonuses (1.1 with Gunsmith)
+##   Run.add("crit")           - just the bonuses added up (0.05 with Deadeye)
+
+const ChipDB = preload("res://scripts/run/chip_db.gd")
+const Synergies = preload("res://scripts/run/synergies.gd")
+
+signal chips_changed
+
+var round_num := 1
+var chips: Array[String] = []
+var _mods := {}              # stat -> total from all chips
+var _tiers := {}             # colour -> synergy tier (0-4)
+var _chip_set := {}          # id -> true, for fast has()
+var _counts := {}            # colour -> how many chips of it
+
+# things that last the whole run
+var resuscitation_used := false
+var harvest_health := 0.0          # max health gained from Harvest
+var borrowed_health := 0.0         # max health lost to Borrowed Time
+var capacitor_slot := -1           # which ability Capacitor gave an extra charge (0-3)
+var kills := 0
+
+# Neural Augments: the 4 abilities picked on the loadout screen (Q F C V). The last loadout is
+# kept between runs so it's already selected next time.
+var augments: Array = ["spectral_pulse", "blink", "hardlight_dome", "rupture"]
+var equipment := "sentry_turret"  # the one piece of equipment (key 1)
+var loadout_done := false          # picked for this run yet?
+var enemy_time := 1.0              # Time Fracture: enemies (and their shots) move at this speed
+
+
+func new_run() -> void:
+	round_num = 1
+	loadout_done = false
+	enemy_time = 1.0
+	chips.clear()
+	resuscitation_used = false
+	harvest_health = 0.0
+	borrowed_health = 0.0
+	capacitor_slot = -1
+	kills = 0
+	_rebuild()
+
+
+func has(id: String) -> bool:
+	return _chip_set.has(id)
+
+
+func add_chip(id: String) -> void:
+	if chips.has(id):
+		return
+	chips.append(id)
+	_rebuild()
+
+
+func add(stat: String) -> float:
+	return _mods.get(stat, 0.0)
+
+
+## 1 + the chips' bonuses for that stat (never below 0.05).
+func mult(stat: String) -> float:
+	return maxf(0.05, 1.0 + _mods.get(stat, 0.0))
+
+
+func _rebuild() -> void:
+	_mods.clear()
+	_chip_set.clear()
+	_counts.clear()
+	for id in chips:
+		_chip_set[id] = true
+		var col: String = ChipDB.get_chip(id).get("color", "")
+		_counts[col] = _counts.get(col, 0) + 1
+	for id in chips:
+		var c := ChipDB.get_chip(id)
+		for k in c.get("mods", {}):
+			_mods[k] = _mods.get(k, 0.0) + float(c.mods[k])
+	# colour synergies (3 / 6 / 9 / 12 chips of one colour)
+	_tiers.clear()
+	for col in Synergies.SYNERGIES:
+		var t := _count_tier(col)
+		_tiers[col] = t
+		for lvl in t:
+			var m: Dictionary = Synergies.SYNERGIES[col].mods[lvl]
+			for k in m:
+				_mods[k] = _mods.get(k, 0.0) + float(m[k])
+	chips_changed.emit()
+
+
+## How many chips of this colour you have.
+func count(color: String) -> int:
+	return _counts.get(color, 0)
+
+
+## Synergy tier for a colour: 0 = none, 1 = Minor (3 chips), 2 = Advanced (6), 3 = Major (9), 4 = Ascension (12).
+func tier(color: String) -> int:
+	return _tiers.get(color, 0)
+
+
+func _count_tier(color: String) -> int:
+	var n := count(color)
+	var t := 0
+	for need in Synergies.TIERS:
+		if n >= need:
+			t += 1
+	return t
+
+
+## Has this colour reached at least this tier? (1 = Minor ... 4 = Ascension)
+func syn(color: String, level: int) -> bool:
+	return tier(color) >= level
+
+
+## How much tougher enemies are this round (health and damage multipliers).
+func enemy_health_mult() -> float:
+	return (1.0 + 0.10 * (round_num - 1)) * (1.2 if has("black_market") else 1.0)
+
+
+func enemy_damage_mult() -> float:
+	return (1.0 + 0.05 * (round_num - 1)) * (1.15 if has("black_market") else 1.0)
+
+
+## Picks the chips a chest offers: `count` different ones you don't have yet. Each card has a
+## small chance to be a corrupted chip.
+func roll_chips(count: int) -> Array:
+	var normal := []
+	var corrupted := []
+	for c in ChipDB.CHIPS:
+		if chips.has(c.id):
+			continue
+		if c.color == "corrupted":
+			corrupted.append(c.id)
+		else:
+			normal.append(c.id)
+	normal.shuffle()
+	corrupted.shuffle()
+	var picked := []
+	for i in count:
+		if not corrupted.is_empty() and (randf() < 0.12 or normal.is_empty()):
+			picked.append(corrupted.pop_back())
+		elif not normal.is_empty():
+			# don't offer two of the same colour if we can help it
+			var idx := 0
+			for j in normal.size():
+				var col: String = ChipDB.get_chip(normal[j]).color
+				var clash := false
+				for p in picked:
+					if ChipDB.get_chip(p).color == col:
+						clash = true
+				if not clash:
+					idx = j
+					break
+			picked.append(normal[idx])
+			normal.remove_at(idx)
+	return picked

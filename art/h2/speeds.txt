@@ -1,0 +1,3 @@
+walk=13
+run=18
+aim_uzi_walk=16

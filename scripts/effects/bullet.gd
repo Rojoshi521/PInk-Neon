@@ -1,0 +1,145 @@
+extends Node2D
+## A fast bullet drawn as a glowing tracer streak, flying at chest height.
+##
+## What it can hit is worked out ON THE FLOOR, the same way line of sight works: the bullet's
+## path is followed along the ground (its drawn position moved down by its height), and it
+## stops on the bases of things - walls, a lamp's foot, a crate - and on characters' feet
+## (physics layers 1 and 4). So the top of a tall lamp drawn across the screen doesn't block a
+## shot that passes behind it. On a hit it makes sparks and calls the thing's hit() function,
+## if it has one.
+
+const Sparks = preload("res://scripts/effects/sparks.gd")
+
+var direction := Vector2.RIGHT
+var speed := 2600.0
+var max_distance := 1800.0
+var damage := 10.0
+var color := Color(1.0, 0.5, 0.85)
+var exclude: Array[RID] = []          ## Physics bodies to ignore (the shooter).
+var height := 0.0                     ## How far above the floor it flies (screen pixels).
+var height_rate := 0.0                ## How much it climbs (+) or drops (-) per pixel it travels (shooting up/down between levels).
+var hit_layers := 1 | 8               ## Bases of things (layer 1) + characters' feet (layer 4).
+var info := {}                        ## Passed to what it hits: who fired it, crit, bleed... (see hit())
+var pierce := 0                       ## Enemies it goes through before stopping (Penetrator chip).
+var ricochet := 0.0                   ## Chance to bounce off to another enemy when it hits one (Ricochet chip).
+var width := 1.0                      ## how thick the streak is drawn (Rupture: 3)
+
+var _traveled := 0.0
+var _tail := 0.0                      ## Tracer length grows from 0 so it starts at the muzzle.
+
+
+func _ready() -> void:
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = mat
+	rotation = (direction - Vector2(0.0, height_rate)).angle()   # as drawn: climbing/dropping tilts it
+	if not info.get("player", false):
+		add_to_group("enemy_bullet")
+
+
+func _physics_process(delta: float) -> void:
+	var enemy: bool = not info.get("player", false)
+	if enemy:
+		delta *= Run.enemy_time            # Time Fracture slows enemy shots
+		for f in get_tree().get_nodes_in_group("stasis_field"):
+			if f.contains(global_position + Vector2(0.0, height)):
+				delta *= 0.25          # Stasis Projector
+				break
+	var step := direction * speed * delta
+	var ground := global_position + Vector2(0.0, height)
+	# a Hardlight Dome stops enemy shots coming in from outside
+	if enemy:
+		for dome in get_tree().get_nodes_in_group("hardlight_dome"):
+			if dome.contains(ground + step) and not dome.contains(ground):
+				var sp := Sparks.new()
+				sp.global_position = global_position
+				sp.direction = -direction
+				sp.color = Color(0.4, 0.8, 1.0)
+				get_parent().add_child(sp)
+				queue_free()
+				return
+	var query := PhysicsRayQueryParameters2D.create(ground, ground + step, hit_layers, exclude)
+	query.collide_with_areas = true
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var h_hit := height + height_rate * ground.distance_to(hit.position)
+		var at: Vector2 = hit.position - Vector2(0.0, h_hit)    # back up to where it's drawn
+		global_position = at
+		var target: Object = hit.collider
+		if target != null and not target.has_method("hit") and target.get_parent() != null:
+			target = target.get_parent()
+		var is_npc: bool = target != null and target.is_in_group("npc")
+		if target != null and target.has_method("hit"):
+			target.hit(damage, at, direction, info)
+		var sparks := Sparks.new()
+		sparks.global_position = at
+		sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
+		sparks.color = color
+		get_parent().add_child(sparks)
+		if is_npc and ricochet > 0.0 and randf() < ricochet:
+			_ricochet(target, at)
+		if is_npc and pierce > 0:
+			# goes on through him (Penetrator)
+			pierce -= 1
+			exclude.append(target.get_rid())
+			for part in ["Hitbox", "FeetHitbox"]:
+				var a = target.get_node_or_null(part)
+				if a:
+					exclude.append(a.get_rid())
+			return
+		queue_free()
+		return
+	height += height_rate * step.length()
+	if height_rate < 0.0 and height <= 3.0:
+		# dropped all the way to the floor (shot down from up high and missed)
+		var sp := Sparks.new()
+		sp.global_position = ground + step
+		sp.direction = Vector2(-direction.x, -1.0).normalized()
+		sp.color = color
+		get_parent().add_child(sp)
+		queue_free()
+		return
+	global_position = ground + step - Vector2(0.0, height)
+	_traveled += step.length()
+	_tail = minf(_tail + step.length(), 90.0)
+	if _traveled >= max_distance:
+		queue_free()
+	queue_redraw()
+
+
+func _draw() -> void:
+	# Pointing along +x (the node is rotated to the travel direction).
+	draw_line(Vector2(-_tail, 0), Vector2.ZERO, Color(color, 0.55), 6.0 * width)
+	draw_line(Vector2(-_tail * 0.6, 0), Vector2.ZERO, Color(1, 0.95, 0.9), 2.5 * width)
+
+
+# Ricochet: a new bullet flies off from here toward the nearest other enemy.
+func _ricochet(from_npc: Node, at: Vector2) -> void:
+	var best: Node = null
+	var best_d := 650.0
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n == from_npc or n.get("dead") == true:
+			continue
+		var d: float = n.global_position.distance_to(from_npc.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	if best == null:
+		return
+	var b = get_script().new()
+	var ground: Vector2 = from_npc.global_position
+	b.direction = (best.global_position - ground).normalized()
+	b.speed = speed
+	b.max_distance = best_d + 80.0
+	b.damage = damage * 0.6
+	b.color = color
+	b.info = info.duplicate()
+	b.height = 100.0
+	b.exclude = exclude.duplicate()
+	b.exclude.append(from_npc.get_rid())
+	for part in ["Hitbox", "FeetHitbox"]:
+		var a = from_npc.get_node_or_null(part)
+		if a:
+			b.exclude.append(a.get_rid())
+	get_parent().call_deferred("add_child", b)
+	b.global_position = ground - Vector2(0, 100.0)

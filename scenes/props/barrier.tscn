@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/props/barrier.png" id="1"]
+
+[node name="Barrier" type="StaticBody2D"]
+
+[node name="Shadow" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-111, 26.7, -63.4, 46.7, 111, -26.7, 63.4, -46.7)
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.18, 0.18)
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-556.5, -593.5)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-89.2, 21.5, -50.9, 37.5, 89.2, -21.5, 50.9, -37.5)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Hitbox"]
+polygon = PackedVector2Array(-99.1, 23.8, -56.6, 41.7, 99.1, -23.8, 99.1, -87.9, 56.6, -105.8, -99.1, -40.2)

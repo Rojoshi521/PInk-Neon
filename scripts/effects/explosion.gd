@@ -1,0 +1,97 @@
+extends Node2D
+## A burst of energy on the floor that hurts everyone of one side inside it (enemies for the
+## player's blasts, the player for enemy ones). Used by chips (Chain Reaction, Catalyst, Shield
+## Burst, Shockwave), the Pulse ability and the Arc Mine.
+##
+## Make one with Explosion.blast(parent, where, radius, damage, colour, info) - info is passed to
+## each hit() (e.g. {"player": true, "ability": true}). damage 0 = just a stagger/knockback.
+
+const Sparks = preload("res://scripts/effects/sparks.gd")
+
+var radius := 140.0
+var damage := 30.0
+var color := Color(1.0, 0.4, 0.8)
+var info := {}
+var hurts_player := false
+var stagger := 0.0            ## seconds enemies are knocked off balance
+var knockback := 0.0          ## how hard they're pushed away (pixels/second)
+var exclude: Node = null      ## the enemy that set it off (Chain Reaction) - not hurt again
+var _t := 0.0
+
+
+static func blast(parent: Node, where: Vector2, r: float, dmg: float, col: Color, hit_info := {}, against_player := false) -> Node2D:
+	var e = load("res://scripts/effects/explosion.gd").new()
+	e.radius = r
+	e.damage = dmg
+	e.color = col
+	e.info = hit_info
+	e.hurts_player = against_player
+	e.stagger = hit_info.get("stagger", 0.0)
+	e.knockback = hit_info.get("knockback", 0.0)
+	e.exclude = hit_info.get("exclude", null)
+	parent.add_child(e)
+	e.global_position = where
+	return e
+
+
+func _ready() -> void:
+	z_index = 24
+	z_as_relative = false
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = mat
+	call_deferred("_hurt")
+	for i in 4:
+		var s := Sparks.new()
+		s.global_position = global_position - Vector2(0, 20)
+		s.direction = Vector2.UP.rotated(i * PI / 2.0 + 0.4)
+		s.color = color
+		s.count = 8
+		s.life = 0.35
+		get_parent().add_child(s)
+
+
+func _hurt() -> void:
+	var clean := info.duplicate()
+	clean.erase("exclude")
+	if hurts_player:
+		var p := get_tree().get_first_node_in_group("player")
+		if p and p.get("dead") != true and _inside(p.global_position):
+			if damage > 0.0:
+				var pi := {"kind": "explosive", "knockback": knockback}
+				p.hit(damage, p.global_position - Vector2(0, 100), (p.global_position - global_position).normalized(), pi)
+		return
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n == exclude or n.get("dead") == true or not _inside(n.global_position):
+			continue
+		var dir: Vector2 = (n.global_position - global_position).normalized()
+		if damage > 0.0:
+			n.hit(damage, n.global_position - Vector2(0, 100), dir, clean)
+		if n.has_method("stagger") and (stagger > 0.0 or knockback > 0.0):
+			n.stagger(stagger, dir * knockback)
+	# blasts break lights too
+	for l in get_tree().get_nodes_in_group("light_fixture"):
+		if l.has_method("hit") and _inside(l.global_position) and damage > 0.0:
+			l.hit(damage, l.global_position - Vector2(0, 40), Vector2.UP, clean)
+
+
+func _inside(p: Vector2) -> bool:
+	var d := p - global_position
+	return Vector2(d.x, d.y * 2.0).length() <= radius     # an ellipse on the floor
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _t >= 0.45:
+		queue_free()
+	queue_redraw()
+
+
+func _draw() -> void:
+	var k := _t / 0.45
+	var r := radius * (0.35 + 0.75 * k)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, r, Color(color, 0.35 * (1.0 - k)))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(color.lightened(0.4), 0.9 * (1.0 - k)), 6.0 * (1.0 - k) + 1.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_circle(Vector2(0, -30.0 * k), 40.0 * (1.0 - k) + 6.0, Color(color.lightened(0.6), 0.6 * (1.0 - k)))

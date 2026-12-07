@@ -1,0 +1,227 @@
+# Pink Neon - Map Cells (design draft)
+
+> **Update (round 3): the cell library - 88 cells, 8 themes.** Pictures: `docs/cell_previews/v3_*.png`
+> (all existing art; the script is a preview only, nothing in the game uses it yet).
+>
+> **Cell shapes**
+> - **Square** 3 x 3 tiles.
+> - **Long** 6 x 3 or 3 x 6. These are two different cells, not one rotated: walls and props face
+>   the camera properly in each.
+> - **Landmark** 6 x 6: a whole piece on its own, built around one building or a bridge.
+>
+> **How a piece (6 x 6) is filled:** 4 squares, or 1 long + 2 squares, or 2 longs, or 1 landmark.
+> All cells in a piece come from one theme. With 10+ squares and 4 longs, a theme makes over
+> 10,000 different pieces.
+>
+> **Edges:** cell edges stay at ground level. A wall or fence on an edge blocks that edge. Gutted
+> Rooms block their two back edges. A piece may attach only where it touches an open edge.
+>
+> | Theme | Squares | Longs / landmarks |
+> |---|---|---|
+> | Back Alley (15) | Dumpster Corner, Brick Wall, Trash Heap, Back Door, Fenced Lot, Graffiti Nook, Barred Window, Barrel Fire, Puddle Pocket, Gated Yard, Can Row | Alley Lane 6x3, Fire Door Run 3x6, Fence Line 6x3, Dumpster Row 3x6 |
+> | Neon Street (13) | Lamp Island, Crosswalk, Bus Stop Corner, Roadblock, Dead Lamp, Bike Racks, Bollard Row, Rail Corner, Roadworks | Avenue 6x3, Barricade Line 3x6, Bus Stop 6x3, Neon Row 3x6 |
+> | Loading Yard (12) | Crate Stack, Barrel Corner, Pallet Lane, Power Corner, Barrier Pen, Forklift Lane, Crate Maze, Gate Post | Dock Front 6x3, Ramp Run 3x6, Stair Tower 6x3, Container Row 3x6 |
+> | Rooftops (14) | AC Block, Stair Platform, Roof Shed, Skylight, Parapet Edge, Duct Run, Roof Hatch, Solar Deck, Antenna Mast, Access Hut | AC Farm 6x3, Lookout 3x6, Parapet Run 6x3, Shed Row 3x6 |
+> | Concrete Works (13) | Planter Block, L-Wall Corner, Pillar Row, Raised Deck, Block Maze, Rail Ledge, Ramp Deck, Barrier Wall | Stair Terrace 6x3, Wall Run 3x6, Colonnade 6x3, Low Wall Maze 3x6, Grand Stairs 6x3 |
+> | Catwalk Works (8, new) | Scaffold Tower, Small Platform, Corner Gantry, T-Junction, Beam Brace | Gantry Run 6x3, Tower Lane 3x6, Scaffold Yard 6x3 |
+> | Gutted Rooms (8, new) | Bar, Kitchen, Living Room, Office, Bathroom, Entry Hall, Stairwell, Utility Room (room in the back corner, open floor in front) | - |
+> | Landmarks (5) | - | Garage, Fire Escape, Balcony House, Rooftop Deck, Under the Bridge (all 6x6) |
+>
+> Scale note: the dock, ramp, metal/concrete stairs and the buildings are shown at their real
+> in-game size, which is why they only fit in long or landmark cells.
+
+> **Update (round 2):** cells are now **3 x 3 floor tiles** (a piece = 6 x 6). Heights stay
+> **inside** a cell (a platform with its own stairs); every cell's edges are at ground level so
+> cells always connect. Each cell has a **focus**: CENTRE (the big thing in the middle), CORNER
+> or SIDE. Pictures: `docs/cell_previews/v2_*.png` (made from art already in the project; the
+> little character in each cell shows the size).
+>
+> Round-2 cells (all existing art):
+> - Back Alley: Dumpster Corner (corner), Brick Wall (side), Trash Heap (centre), Back Door (side), Fenced Lot (corner)
+> - Neon Street: Lamp Island (centre), Crosswalk (side), Bus Stop Corner (corner), Roadblock (centre)
+> - Loading Yard: Crate Stack (centre), Dock Side (side), Barrel Corner (corner), Pallet Lane (side)
+> - Rooftops: AC Block (centre), Stair Platform (corner, raised), Roof Shed (side), Skylight (centre), Parapet Edge (side)
+> - Concrete Works: Planter Block (centre), L-Wall Corner (corner), Pillar Row (side), Raised Deck (centre, raised)
+>
+> The rest of this file is the first draft (5 x 5 cells) - kept for the special cells, credits and art list.
+
+
+The player builds the map during the run.
+
+- **Cell** = 5 x 5 floor tiles (about 640 px across, roughly half a screen).
+- **Piece** = 2 x 2 cells (10 x 10 tiles). Round 1 starts on one piece.
+- After each round (chest -> chip) you **choose 1 of 3 pieces** and attach it **anywhere it touches** your map.
+- **No rotation**: pieces always face the way they were drawn.
+- Next round's enemies spawn in the new piece.
+- Round 10 -> the **boss piece**.
+- **Credits** drop from enemies and are spent at Shop cells.
+
+---
+
+## How a piece is made
+
+Each piece on offer = **4 cells from one theme**, picked at random from that theme's cells,
+plus sometimes **1 special cell** in place of a normal one. So ~24 normal cells + 6 special
+cells can make hundreds of different pieces.
+
+Rules that keep pieces fair:
+- The **outer edge** of every cell is walkable except where its map shows a wall - so a piece
+  attached "anywhere" is always reachable.
+- At most **1 special cell** per piece, and the 3 offered pieces are **3 different themes**.
+- Every piece has at least **one light** and at least **one bit of cover**.
+
+Map key used below (each cell is 5 x 5):
+
+```
+.  open floor          #  solid (wall, building corner, big prop - blocks movement and shots)
+h  half wall (cover, vaultable)   c  crates / barrels (cover)   =  jersey barrier (cover, vaultable)
+L  street lamp         b  betty (short light)    f  floor light    w  wall light
+~  puddle (cosmetic)   S  stairs up              P  raised platform / landing
+D  dumpster            x  hazard (sparks / steam vent)
+```
+
+---
+
+## Themes
+
+| Theme | Feel | Floor | Uses art you already have? |
+|---|---|---|---|
+| **Back Alley** | tight, grimy, short sightlines | wet concrete, puddles | yes - fences, dumpsters, trash, wall lights |
+| **Neon Street** | wide, open, long lanes, lots of lamps | asphalt, crosswalk stripes | yes - road tiles, street lamps, jersey barriers |
+| **Loading Yard** | industrial, crates, a raised dock | metal plates | yes - loading dock, crates, barrels, floor lights |
+| **Night Market** | busy, stalls everywhere, colourful | patterned tiles | **new art** - stalls, awnings, string lights, planters |
+| **Rooftops** | high up, AC units, skylights | gravel / roof slabs | **partly** - roof details exist (AC units, vents, skylight, turbine); need a parapet edge |
+| **Lumen Works** | clean lab, light emitters everywhere | glossy lab floor | **new art** - server racks, emitter columns, glass partitions |
+
+---
+
+## Normal cells (4 per theme = 24)
+
+### Back Alley
+1. **Dumpster Row** - a lane with cover on both sides. Good for ambushes.
+   ```
+   D . . . D
+   . . ~ . .
+   . . . . .
+   . . ~ . .
+   D . w . D
+   ```
+2. **Dead End** - one side fenced off. A safe corner or a trap.
+   ```
+   # # # # #
+   . . c . #
+   . . . . #
+   . h . . #
+   . . b . .
+   ```
+3. **Puddle Crossing** - open and dark, one betty in the middle. A "dark pocket" for Darkwalker / Nightcrawler builds.
+4. **Fire Escape Foot** - stairs up to a small landing (shooting position).
+   ```
+   . . P P #
+   . . S P #
+   . . S . .
+   c . . . .
+   . . . h .
+   ```
+
+### Neon Street
+5. **Crosswalk** - wide open road, two lamps. Long sightlines (snipers love it, so do you with Longshot).
+6. **Barricade Line** - a row of jersey barriers across the road; vault over them.
+   ```
+   L . . . .
+   . . . . .
+   = = . = =
+   . . . . .
+   . . . . L
+   ```
+7. **Bus Stop** - a shelter with a betty and benches (low cover).
+8. **Broken Lamp Corner** - lamps that start already broken. Darker street cell.
+
+### Loading Yard
+9. **The Dock** - the raised loading dock (you have this art). High ground with a ramp.
+   ```
+   P P P . .
+   P P P . .
+   S S . . c
+   . . . . c
+   f . . . .
+   ```
+10. **Crate Maze** - crate stacks making short lanes. Close-range fights (Point Blank, Execution).
+    ```
+    c . c . c
+    . . . . .
+    c . c c .
+    . . . . .
+    . c . . f
+    ```
+11. **Forklift Lane** - long open strip with floor lights on one side.
+12. **Barrel Fire** - a burning barrel (hazard) in the middle, crates around it.
+
+### Night Market (new art)
+13. **Stall Row** - two rows of stalls with a walkway between. Stalls block movement, awnings are just looks.
+14. **Food Court** - tables and stools as low cover, string lights overhead (lots of small coloured lights).
+15. **Lantern Square** - open middle, a lantern pole that's a coloured light (cycles colours like lamps).
+16. **Back of the Stalls** - crates, tarps, one wall light. Darker, a flanking route.
+
+### Rooftops (partly new art)
+17. **AC Field** - big AC units as hard cover (you have AC art from the building roofs).
+18. **Skylight** - a skylight in the middle that blocks movement; you circle around it.
+19. **Antenna Mast** - a mast with a red wall light; a good spot to fight from.
+20. **Ledge** - one side is the roof edge (a parapet wall); tight against the drop.
+
+### Lumen Works (new art)
+21. **Emitter Hall** - three tall light emitters (coloured lights) in a row. Very bright: Pink builds love it, everyone else is careful.
+22. **Server Racks** - rows of racks as hard cover, cold blue light.
+23. **Glass Office** - glass partitions (block movement, not shots). Shoot through, walk around.
+24. **Coolant Leak** - steam vents (hazard: damage over time) with a clear path through.
+
+---
+
+## Special cells (replace one normal cell in a piece)
+
+| Special cell | What it does | How often | Art needed |
+|---|---|---|---|
+| **Shop** | Spend credits: a random chip (cost goes up each buy), a heal, or **reroll the next piece choice**. | ~1 in 5 pieces | vendor kiosk / black-market chip stall with a shutter and holo-sign |
+| **Med Bay** | Walk in: full heal, once. | ~1 in 6 | clinic booth with a green cross, a cot or pod |
+| **Chip Shrine** | Interact: +1 toward one colour's synergy (the shrine's colour). Doesn't take a chip slot. | ~1 in 8 | a terminal / altar holding a glowing microchip, **6 colour versions** |
+| **Lumen Relay** | Every light in this piece and the pieces touching it is stronger; you can switch it to "friendly" for a round with E. | ~1 in 8 | a power pylon / transformer with cables and the Lumen logo |
+| **Elite Den** | When this piece's round starts, an extra elite is locked in the cage and released; beating it drops a **second chest**. | ~1 in 8, never round 1-2 | a caged pit / gated arena with warning stripes and floodlights |
+| **Data Cache** | Interact: see all 3 piece choices for the **next two** rounds, and a handful of credits. | ~1 in 10 | a smashed terminal / server box spilling cables, a holo-screen |
+
+---
+
+## The boss piece (round 10)
+
+**Lumen Spire Plaza** - one big 2 x 2 arena, always offered alone as the last placement.
+- Middle: the base of the Lumen Dynamics tower with a giant light emitter that changes colour through
+  the fight (and hits everyone standing in its light).
+- Four pillars for cover, four betty lights at the corners.
+- Art needed: a large centrepiece (about 2x the size of a building prop), plaza floor tiles.
+- The boss itself is a separate thing to design.
+
+---
+
+## Credits
+
+- Henchmen drop **5**, elites **25**, the Elite Den chest **50**.
+- Picked up by walking near (they fly to you), shown next to your health.
+- Spent only at Shops: chip **60** (+20 each time you buy), heal 50% **30**, reroll piece choice **20**.
+- Lost when the run ends.
+- Art needed: a **credit chip icon** (small, pink-neon coin or data chip) for drops and the HUD.
+
+---
+
+## Full art list
+
+**Special cells (6):** shop kiosk; med bay booth; chip shrine (x6 colours); Lumen relay pylon; elite den cage; data cache terminal.
+
+**Boss:** Lumen Spire centrepiece; plaza floor tiles.
+
+**New themes:**
+- Night Market: 2 stall types, awning, table + stools, lantern pole (colour versions like the lamps), string lights, tarp pile; patterned floor tiles.
+- Rooftops: parapet edge pieces, roof floor tiles (the AC units, vents, skylight, mast already exist as roof details).
+- Lumen Works: emitter column (colour versions), server rack, glass partition, steam vent; lab floor tiles.
+
+**Small:** credit chip icon.
+
+All props: isometric cut-outs, same camera angle and style as the current props, transparent background.

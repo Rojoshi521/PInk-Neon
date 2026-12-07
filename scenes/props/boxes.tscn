@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/props/boxes.png" id="1"]
+
+[node name="Boxes" type="StaticBody2D"]
+
+[node name="Shadow" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-134.1, 13.1, -66.6, 41.5, 3.1, 33, 134.1, -13.1, 66.6, -41.5)
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.21, 0.21)
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-577, -849.5)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-107.7, 10.5, -53.5, 33.4, 2.5, 26.6, 107.7, -10.5, 53.5, -33.4)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Hitbox"]
+polygon = PackedVector2Array(-119.7, 11.7, -59.4, 37.1, 119.7, -11.7, 119.7, -151.7, 59.4, -177.1, -119.7, -128.4)

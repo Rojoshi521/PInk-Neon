@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/lamp_colors.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/props/betty_colors/betty_pink.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/props/betty_colors/glow_pink.png" id="3"]
+[ext_resource type="Texture2D" path="res://art/props/betty_colors/head_pink.png" id="4"]
+
+[sub_resource type="CanvasItemMaterial" id="add_light"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="glow_gradient"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="glow_texture"]
+gradient = SubResource("glow_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="Betty" type="StaticBody2D"]
+y_sort_enabled = true
+script = ExtResource("1")
+art_path = "res://art/props/betty_colors/betty_%s.png"
+beam_path = "res://art/props/betty_colors/glow_%s.png"
+down_path = "res://art/props/betty_colors/betty_down_%s.png"
+head_path = "res://art/props/betty_colors/head_%s.png"
+head_down_path = "res://art/props/betty_colors/head_down_%s.png"
+beam_strength = 0.45
+light_energy = 0.9
+
+[node name="Shadow" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-58.68, 0.86, 0.87, 40.54, 58.68, -0.86, -0.87, -40.54)
+
+[node name="Light" type="PointLight2D" parent="."]
+scale = Vector2(1, 0.6)
+color = Color(1, 0.15, 0.6, 1)
+energy = 0.9
+texture = SubResource("glow_texture")
+texture_scale = 0.97
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.38, 0.3)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(-435, -627.5)
+
+[node name="Beam" type="Sprite2D" parent="."]
+material = SubResource("add_light")
+modulate = Color(1, 1, 1, 0.45)
+position = Vector2(0, 69)
+scale = Vector2(0.38, 0.3)
+texture = ExtResource("3")
+centered = false
+offset = Vector2(-435, -857.5)
+
+[node name="HeadGlow" type="Sprite2D" parent="."]
+material = SubResource("add_light")
+position = Vector2(0, 1)
+scale = Vector2(0.38, 0.3)
+texture = ExtResource("4")
+centered = false
+offset = Vector2(-435, -630.83)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-43.38, 0.64, 0.64, 29.96, 43.38, -0.64, -0.64, -29.96)

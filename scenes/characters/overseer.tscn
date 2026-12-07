@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/overseer.gd" id="1"]
+[ext_resource type="SpriteFrames" path="res://art/overseer/overseer_frames.tres" id="2"]
+
+[sub_resource type="CircleShape2D" id="feet"]
+radius = 34.0
+
+[sub_resource type="CircleShape2D" id="feet_hit"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(80, 195)
+
+[node name="Overseer" type="CharacterBody2D"]
+collision_mask = 17
+motion_mode = 1
+script = ExtResource("1")
+display_name = "Overseer"
+max_health = 190.0
+nameplate_height = 240.0
+chase_speed = 250.0
+aim_range = 430.0
+keep_distance = 270.0
+shoot_damage = 24.0
+draw_time = 0.55
+fire_interval_min = 1.5
+fire_interval_max = 2.1
+inaccuracy = 4.0
+bullet_speed = 1450.0
+aim_anim = "aim_revolver"
+aim_walk_anim = "aim_revolver_walk"
+is_elite = true
+armor = 0.1
+bullet_bleed = 3.0
+bullet_knockback = 150.0
+drop_chance = 0.35
+bullet_color = Color(1, 0.35, 0.75, 1)
+muzzle_px = {"e": Vector2(577, 123), "ne": Vector2(545, 40), "se": Vector2(528, 100), "s": Vector2(397, 56), "sw": Vector2(-64, 105), "w": Vector2(-61, 88), "nw": Vector2(-39, 85), "n": Vector2(561, 83)}
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.4, 0.4)
+sprite_frames = ExtResource("2")
+animation = &"idle_s"
+offset = Vector2(0, -210)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, -100)
+shape = SubResource("body")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="FeetHitbox"]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet_hit")

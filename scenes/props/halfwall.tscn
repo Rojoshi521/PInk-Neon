@@ -1,0 +1,132 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/lamp_colors.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/props/half_wall_colors/halfwall_pink.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/props/half_wall_colors/glow_pink.png" id="3"]
+
+[sub_resource type="CanvasItemMaterial" id="add_light"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="glow_gradient"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="glow_texture"]
+gradient = SubResource("glow_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="HalfWall" type="StaticBody2D"]
+y_sort_enabled = true
+script = ExtResource("1")
+art_path = "res://art/props/half_wall_colors/halfwall_%s.png"
+beam_path = "res://art/props/half_wall_colors/glow_%s.png"
+beam_strength = 0.45
+light_energy = 0.8
+
+[node name="Shadow" type="Polygon2D" parent="."]
+z_index = -1
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-155.13, 54.75, -116.55, 77.4, 155.13, -54.75, 116.55, -77.4)
+
+[node name="Light" type="PointLight2D" parent="."]
+rotation = -0.45
+scale = Vector2(1.64, 0.86)
+color = Color(1, 0.15, 0.6, 1)
+energy = 0.8
+texture = SubResource("glow_texture")
+
+[node name="Beam" type="Sprite2D" parent="."]
+z_index = -1
+material = SubResource("add_light")
+modulate = Color(1, 1, 1, 0.45)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("3")
+centered = false
+offset = Vector2(-444, -507)
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-145.92, 60.09)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -678.89)
+region_enabled = true
+region_rect = Rect2(60, 0, 96.25, 864)
+
+[node name="Sprite2" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-109.34, 63.47)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -688.54)
+region_enabled = true
+region_rect = Rect2(156.25, 0, 96.25, 864)
+
+[node name="Sprite3" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-72.77, 45.68)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -637.65)
+region_enabled = true
+region_rect = Rect2(252.5, 0, 96.25, 864)
+
+[node name="Sprite4" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-36.2, 27.89)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -586.76)
+region_enabled = true
+region_rect = Rect2(348.75, 0, 96.25, 864)
+
+[node name="Sprite5" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(0.38, 10.1)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -535.88)
+region_enabled = true
+region_rect = Rect2(445, 0, 96.25, 864)
+
+[node name="Sprite6" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(36.96, -7.7)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -484.99)
+region_enabled = true
+region_rect = Rect2(541.25, 0, 96.25, 864)
+
+[node name="Sprite7" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(73.53, -25.49)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -434.1)
+region_enabled = true
+region_rect = Rect2(637.5, 0, 96.25, 864)
+
+[node name="Sprite8" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(110.1, -43.28)
+scale = Vector2(0.38, 0.35)
+texture = ExtResource("2")
+centered = false
+offset = Vector2(0, -383.21)
+region_enabled = true
+region_rect = Rect2(733.75, 0, 96.25, 864)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-143.64, 50.69, -107.92, 71.67, 143.64, -50.69, 107.92, -71.67)

@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher_hench.gd" id="1"]
+[ext_resource type="SpriteFrames" path="res://art/h4/h4_frames.tres" id="2"]
+
+[sub_resource type="CircleShape2D" id="feet"]
+radius = 34.0
+
+[sub_resource type="CircleShape2D" id="feet_hit"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(80, 195)
+
+[node name="Henchman4" type="CharacterBody2D"]
+collision_mask = 17
+motion_mode = 1
+script = ExtResource("1")
+display_name = "Henchman"
+max_health = 150.0
+armor = 0.15
+aim_anim = "aim_launcher"
+aim_walk_anim = ""
+muzzle_px = {"e": Vector2(526, 165), "ne": Vector2(442, 52), "se": Vector2(480, 253), "sw": Vector2(2, 181), "w": Vector2(30, 69), "nw": Vector2(34, 138), "s": Vector2(230, 115), "n": Vector2(290, 88)}
+nameplate_height = 232.0
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.4, 0.4)
+sprite_frames = ExtResource("2")
+animation = &"idle_s"
+offset = Vector2(0, -210)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, -100)
+shape = SubResource("body")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="FeetHitbox"]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet_hit")

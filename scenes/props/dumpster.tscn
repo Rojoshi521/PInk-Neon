@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/props/dumpster.png" id="1"]
+
+[node name="Dumpster" type="StaticBody2D"]
+
+[node name="Shadow" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.35)
+polygon = PackedVector2Array(-104.2, 14.1, -43.5, 47, 104.2, -14.1, 43.5, -47)
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.21, 0.21)
+texture = ExtResource("1")
+centered = false
+offset = Vector2(-547, -890)
+
+[node name="Footprint" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-85.6, 11.6, -35.7, 38.6, 85.6, -11.6, 35.7, -38.6)
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Hitbox"]
+polygon = PackedVector2Array(-93, 12.6, -38.8, 42, 93, -12.6, 93, -156.2, 38.8, -185.6, -93, -131)

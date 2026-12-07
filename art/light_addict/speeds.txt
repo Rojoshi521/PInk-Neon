@@ -1,0 +1,4 @@
+run=18
+ability=11
+attack=11
+noloop=ability,attack

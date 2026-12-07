@@ -1,0 +1,4 @@
+walk=13
+run=18
+throw=14
+noloop=throw

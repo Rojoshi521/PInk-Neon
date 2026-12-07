@@ -1,0 +1,8 @@
+# Godot 4 editor cache (rebuilt automatically when the project is opened)
+.godot/
+# Exports and temporary files
+/export/
+/build/
+*.tmp
+*.translation
+mono_crash.*.json

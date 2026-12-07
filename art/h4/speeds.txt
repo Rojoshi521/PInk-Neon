@@ -1,0 +1,4 @@
+walk=13
+run=18
+roll=22
+noloop=roll

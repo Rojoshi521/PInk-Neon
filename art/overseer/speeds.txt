@@ -1,0 +1,6 @@
+walk=16
+run=18
+aim_revolver_walk=16
+aim_revolver=5
+teleport=28
+noloop=teleport
