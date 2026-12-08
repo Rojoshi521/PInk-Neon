@@ -347,11 +347,85 @@ static func all_cells() -> Array:
 					"id": theme + "/" + String(c[0]).to_snake_case().replace("-", "_"),
 					"name": c[0], "theme": theme, "theme_title": THEMES[theme][0], "focus": c[1],
 					"size": size, "shape": shape_of(size), "floors": c[3], "special": c[4],
-					"props": c[5], "spot": c[6],
+					"props": declutter(c[5], size), "props_full": c[5], "spot": c[6],
 				}
 				_cells.append(d)
 				_by_id[d.id] = d
 	return _cells
+
+
+## Cells are kept open so you can move and shoot (playtest, Dec 2026: "constantly running into
+## stuff and no line of sight"). From each cell's prop list above the game keeps:
+##   - its lights, and any building, stairs, ramp, bridge or room (what the cell is about)
+##   - walls and fences standing on the cell's edges (they don't get in the way inside)
+##   - at most MAX_OBSTACLES of everything else that's solid, the biggest kinds first
+##     (terrain blocks, then half walls / barriers / dumpsters, then crates and barrels, then trash)
+##   - at most MAX_DECALS bits of flat rubbish
+## The full list stays in each cell's "props_full". To make cells busier again, raise the numbers.
+const MAX_OBSTACLES := {"square": 1, "long": 2, "landmark": 2}
+const MAX_DECALS := 1
+const KEEP_PROPS := ["Streetlamp", "LampOff", "Betty", "FloorLight", "Block"]
+const STRUCTURES := ["loading_dock", "metal_stairs", "ramp", "concrete_stairs", "walkway_bridge"]
+const BIG_COVER := ["HalfWall", "Barrier", "Dumpster", "ElectricalBox"]
+## (the same as cell_builder.gd's FLAT and LINE_PREFIXES)
+const DECALS := ["trash_newspaper", "trash_papers", "trash_cans", "trash_cigarettes", "trash_stain_big",
+	"trash_stain", "trash_bottle_down", "trash_paper_bits", "trash_crumpled", "trash_can_pair",
+	"trash_tray", "trash_rings", "trash_napkins", "trash_can_tab", "trash_bottle", "trash_cardboard",
+	"trash_flat_box", "trash_green_bag", "trash_coffee", "trash_cup", "trash_bottles", "trash_pizza_box",
+	"trash_pallet", "trash_spilled_can"]
+const LINES := ["walls_", "fences_chain", "fences_double_gate", "fences_door_gate", "fences_rail",
+	"fences_spike", "roof_terrain_19"]
+
+
+static func declutter(props: Array, size: Vector2i) -> Array:
+	var keep := []          # [index, prop]
+	var others := []        # [priority, index, prop]
+	var decals := 0
+	for k in props.size():
+		var pr: Array = props[k]
+		var what: String = pr[0]
+		var file := what.substr(2).get_file() if what.contains(":") else what   # "t:walls/walls_01" -> walls_01, "p:ramp" -> ramp
+		if KEEP_PROPS.has(what) or file.begins_with("bldg_") or file.begins_with("room_") or STRUCTURES.has(file):
+			keep.append([k, pr])
+		elif _is_line(file) and _on_edge(pr, size):
+			keep.append([k, pr])
+		elif DECALS.has(file):
+			if decals < MAX_DECALS:
+				keep.append([k, pr])
+				decals += 1
+		else:
+			others.append([_priority(what, file), k, pr])
+	# biggest kinds first; the same kind: the one listed first (the cell's main piece)
+	others.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
+	for o in others.slice(0, MAX_OBSTACLES[shape_of(size)]):
+		keep.append([o[1], o[2]])
+	keep.sort_custom(func(a, b): return a[0] < b[0])
+	return keep.map(func(e): return e[1])
+
+
+static func _priority(what: String, file: String) -> int:
+	for folder in ["t:terrain/", "t:roof_terrain/", "t:rooftop/", "t:walkway/"]:
+		if what.begins_with(folder):
+			return 3
+	if BIG_COVER.has(what) or file.begins_with("fences_jersey"):
+		return 2
+	if file.begins_with("trash_"):
+		return 0
+	return 1
+
+
+static func _is_line(file: String) -> bool:
+	for p in LINES:
+		if file.begins_with(p):
+			return true
+	return false
+
+
+# A wall or fence standing on one of the cell's edges (not flipped = runs along j at its i).
+static func _on_edge(pr: Array, size: Vector2i) -> bool:
+	var v: float = pr[2] if bool(pr[4]) else pr[1]
+	var n: int = size.y if bool(pr[4]) else size.x
+	return absf(v + 0.5) < 0.45 or absf(v - (n - 0.5)) < 0.45
 
 
 static func get_cell(id: String) -> Dictionary:

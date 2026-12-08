@@ -53,7 +53,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array)
 	run.new_run()
 	var augs := aug_ids.duplicate()
 	_shuffle(augs, pick)
-	run.augments = augs.slice(0, 4)
+	run.augments = augs.slice(0, 1)          # 1 to start; the bot picks more every few rounds
 	run.equipment = eq_ids[pick.randi() % eq_ids.size()]
 	run.loadout_done = true
 	var weapon: String = WEAPONS[pick.randi() % WEAPONS.size()]

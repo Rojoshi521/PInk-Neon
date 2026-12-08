@@ -50,6 +50,25 @@ func refresh() -> void:
 		cd_left[i] = 0.0
 
 
+## A new augment was added during the run (Run.augments grew): put it on its key, ready to use,
+## without touching the others' cooldowns.
+func sync_augments() -> void:
+	for i in mini(Run.augments.size(), 4):
+		if slots[i] != Run.augments[i]:
+			slots[i] = Run.augments[i]
+			charges[i] = max_charges(i)
+			cd_left[i] = 0.0
+
+
+## The augment keys that have something on them (fewer than 4 early in a run).
+func filled() -> Array:
+	var out := []
+	for i in 4:
+		if slots[i] != "":
+			out.append(i)
+	return out
+
+
 func aug(i: int) -> Dictionary:
 	return EqDB.get_eq(slots[i]) if i == EQ else AugDB.get_aug(slots[i])
 
@@ -198,19 +217,23 @@ func use(i: int) -> void:
 		for j in 4:
 			if j != i:
 				_reduce(j, 1.5)
-	# purple Ascension: using all four charges Neural Overdrive
+	# purple Ascension: using all four (all you have, early in a run) charges Neural Overdrive
 	if Run.syn("purple", 4) and overdrive_time <= 0.0 and not overdrive_ready:
 		_od_used[i] = true
-		if not _od_used.has(false):
+		var all_od := true
+		for k in filled():
+			if not _od_used[k]:
+				all_od = false
+		if all_od:
 			overdrive_ready = true
 			player._say("NEURAL OVERDRIVE READY - G", "purple")
-	# Neural Fusion chip: all four within 8 seconds gives one back
+	# Neural Fusion chip: all four (all you have - at least two) within 8 seconds gives one back
 	var now := _clock
 	_used_at[i] = now
-	if Run.has("neural_fusion"):
+	if Run.has("neural_fusion") and filled().size() >= 2:
 		var all_used := true
-		for t in _used_at:
-			if now - t > 8.0:
+		for k in filled():
+			if now - _used_at[k] > 8.0:
 				all_used = false
 		if all_used:
 			_used_at = [-99.0, -99.0, -99.0, -99.0]

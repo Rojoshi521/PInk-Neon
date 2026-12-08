@@ -149,19 +149,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func choose(i: int) -> void:
 	if _asking_ability:
-		Run.capacitor_slot = i
+		Run.capacitor_slot = i       # (only the keys that have an augment are offered, in order)
 		_finish()
 		return
 	_chosen = choices[i]
-	if _chosen == "capacitor":
+	if _chosen == "capacitor" and Run.augments.size() > 1:
 		_asking_ability = true
 		var names := []
 		var keys := ["Q", "F", "C", "V"]
-		for k in 4:
-			var a: Dictionary = load("res://scripts/run/augment_db.gd").get_aug(Run.augments[k] if k < Run.augments.size() else "")
+		for k in mini(Run.augments.size(), 4):
+			var a: Dictionary = load("res://scripts/run/augment_db.gd").get_aug(Run.augments[k])
 			names.append(keys[k] + "  " + a.get("name", "-"))
 		_make_cards([], names)
 		return
+	if _chosen == "capacitor":
+		Run.capacitor_slot = 0       # only one augment so far: it gets the extra charge
 	_finish()
 
 

@@ -341,10 +341,11 @@ func _draw_ascensions(view: Vector2, font: Font) -> void:
 	if Run.syn("purple", 4) and p.abilities:
 		var ab = p.abilities
 		var used := 0
-		for u in ab._od_used:
-			if u:
+		var have: Array = ab.filled()
+		for k in have:
+			if ab._od_used[k]:
 				used += 1
-		rows.append(["NEURAL OVERDRIVE", "purple", ab.overdrive_time / 8.0 if ab.overdrive_time > 0.0 else (1.0 if ab.overdrive_ready else used / 4.0), ab.overdrive_time > 0.0, "PRESS G" if ab.overdrive_ready else "use all 4 abilities"])
+		rows.append(["NEURAL OVERDRIVE", "purple", ab.overdrive_time / 8.0 if ab.overdrive_time > 0.0 else (1.0 if ab.overdrive_ready else used / maxf(1.0, have.size())), ab.overdrive_time > 0.0, "PRESS G" if ab.overdrive_ready else "use all your abilities"])
 	if Run.syn("orange", 4):
 		rows.append(["PHANTOM MODE", "orange", p.phantom_time / 8.0 if p.phantom_time > 0.0 else p.phantom_charge, p.phantom_time > 0.0, "DASH" if p.phantom_charge >= 1.0 else "keep moving"])
 	if Run.syn("blue", 4):

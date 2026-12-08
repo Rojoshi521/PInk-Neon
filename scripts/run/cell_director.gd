@@ -22,7 +22,11 @@ const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
 
+const OfferPicker = preload("res://scripts/run/offer_picker.gd")
+
 const VICTORY_ROUND := 10
+## You start with 1 Neural Augment and choose another (1 of 3) after every this many rounds.
+const AUGMENT_EVERY := 5
 ## Enemies warp in at least this far from the player (pixels) when the map allows it.
 const MIN_SPAWN_DISTANCE := 650.0
 const ENEMY_SCENES := {
@@ -111,7 +115,7 @@ func _attach(piece: Dictionary, at: Vector2i) -> void:
 	layout.place(piece, at)
 	order.append(at)
 	newest = at
-	var node := PieceBuilder.build(piece, rng.randi())
+	var node := PieceBuilder.build(piece, piece.get("seed", rng.randi()))
 	var o := MapLayout.tile_origin(at)
 	node.position = CellBuilder.tile_pos(o.x, o.y)
 	node.set_meta("grid", at)
@@ -318,12 +322,29 @@ func _on_chip_picked(id: String) -> void:
 		chest = null
 	picker = null
 	await get_tree().process_frame
+	# every few rounds: a new Neural Augment (1 of 3), until all four keys are filled
+	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < 4:
+		var ap := OfferPicker.new()
+		ap.kind = "augment"
+		ap.title = "NEW NEURAL AUGMENT"
+		ap.choices = OfferPicker.roll("augment", 3, Run.augments)
+		picker = ap
+		add_child(ap)
+		var aug: String = await ap.picked
+		Run.augments.append(aug)
+		var player := _player()
+		if player and player.abilities:
+			player.abilities.sync_augments()
+		picker = null
+		await get_tree().process_frame
 	# then the next piece of the map
 	var offer := layout.offer(rng, 3)
 	if offer.is_empty():
 		push_warning("CellDirector: no piece fits the map - the round is fought where you are")
 		_start_round()
 		return
+	for p in offer:
+		p["seed"] = rng.randi()      # the card's picture and the built piece look the same
 	var pp := PiecePicker.new()
 	pp.choices = offer
 	pp.picked.connect(_on_piece_picked.bind(offer))
