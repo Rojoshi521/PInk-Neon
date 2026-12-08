@@ -1,0 +1,778 @@
+extends RefCounted
+## Builds a map cell (scripts/map/cell_db.gd) into game nodes: floor tiles, props, walls and
+## other art with real collision, stairs you can walk up (scripts/walkable.gd), and the cell's
+## player start point.
+##
+##   var node := CellBuilder.build(CellDB.get_cell("alley/brick_wall"), 7)
+##   map_world.add_child(node)        # a y-sorted node; set node.position to place it
+##
+## The cell node's position is tile (0, 0) of the cell. Everything solid stays inside the cell
+## (footprints are trimmed to its edges); tall art may still be drawn past them.
+##
+## Collision follows the rest of the game: layer 1 = solid (Footprint, blocks walking), layer 2
+## = Hitbox (stops bullets), layer 4 = climbable (only henchmen bump into it), layer 16 = parts of
+## stairs people on the ground can't walk into (made by walkable.gd).
+
+const CellDB = preload("res://scripts/map/cell_db.gd")
+const ArtShapes = preload("res://scripts/map/art_shapes.gd")
+const WalkableScript = preload("res://scripts/walkable.gd")
+const GLARE = preload("res://scripts/shaders/soft_glare.gdshader")
+
+const TILE_W := 128.0
+const TILE_H := 64.0
+
+const PROP_SCENES := {
+	"Dumpster": "res://scenes/props/dumpster.tscn",
+	"Barrel": "res://scenes/props/barrel.tscn",
+	"Boxes": "res://scenes/props/boxes.tscn",
+	"Streetlamp": "res://scenes/props/streetlamp.tscn",
+	"LampOff": "res://scenes/props/streetlamp.tscn",
+	"Betty": "res://scenes/props/betty.tscn",
+	"HalfWall": "res://scenes/props/halfwall.tscn",
+	"FloorLight": "res://scenes/props/floorlight.tscn",
+	"ElectricalBox": "res://scenes/props/electrical_box.tscn",
+	"Barrier": "res://scenes/props/barrier.tscn",
+}
+## Props that light the area (a piece needs one) and props that give cover.
+const LIGHT_PROPS := ["Streetlamp", "Betty", "HalfWall", "FloorLight"]
+const COVER_PROPS := ["Dumpster", "Barrel", "Boxes", "HalfWall", "ElectricalBox", "Barrier"]
+
+## Where each baked floor tile's top-face centre is (pixels into the picture), from the Alley.
+const FLOOR_OFFSETS := {
+	"floor_floor_01": Vector2(-132.45, -68.42), "floor_floor_02": Vector2(-131.12, -67.76),
+	"floor_floor_03": Vector2(-129.79, -67.09), "floor_floor_04": Vector2(-130.67, -67.54),
+	"floor_floor_06": Vector2(-134.22, -69.31), "floor_floor_07": Vector2(-131.12, -67.76),
+	"floor_floor_08": Vector2(-129.79, -67.09), "floor_floor_11": Vector2(-133.33, -68.87),
+	"floor_floor_12": Vector2(-131.12, -67.76), "floor_floor_13": Vector2(-129.79, -67.09),
+	"floor_floor_14": Vector2(-130.67, -67.54), "floor_floor_15": Vector2(-135.1, -69.76),
+	"floor_floor_16": Vector2(-134.66, -69.53), "floor_floor_17": Vector2(-131.12, -67.76),
+	"floor_floor_18": Vector2(-129.79, -67.09), "floor_floor_19": Vector2(-130.67, -67.54),
+	"floor_floor_20": Vector2(-136.87, -70.64), "floor_puddles_11": Vector2(-140.85, -72.64),
+	"floor_puddles_12": Vector2(-128.46, -66.43), "floor_puddles_13": Vector2(-127.58, -65.98),
+	"floor_puddles_14": Vector2(-128.02, -66.2), "floor_puddles_15": Vector2(-137.76, -71.09),
+}
+## Floor tiles that also come mirrored (art/map/<name>_m.png).
+const NO_MIRROR := ["floor_floor_01", "floor_floor_02", "floor_floor_03", "floor_floor_04", "floor_floor_12"]
+
+## Rubbish lying flat on the floor: drawn under everyone, nothing to bump into.
+const FLAT := ["trash_newspaper", "trash_papers", "trash_cans", "trash_cigarettes", "trash_stain_big",
+	"trash_stain", "trash_bottle_down", "trash_paper_bits", "trash_crumpled", "trash_can_pair",
+	"trash_tray", "trash_rings", "trash_napkins", "trash_can_tab", "trash_bottle", "trash_cardboard",
+	"trash_flat_box", "trash_green_bag", "trash_coffee", "trash_cup", "trash_bottles", "trash_pizza_box",
+	"trash_pallet", "trash_spilled_can"]
+## Long, thin pieces that stand along a line (walls, fences, railings, the roof's parapet): their
+## collision is a strip along the line they run on. Not flipped = runs along j, flipped = along i.
+const LINE_PREFIXES := ["walls_", "fences_chain", "fences_double_gate", "fences_door_gate", "fences_rail",
+	"fences_spike", "roof_terrain_19"]
+const LINE_THICKNESS := 0.32     # tiles (half of it is trimmed off when the wall sits on a cell edge)
+## How far enemy pathfinding keeps from props on cell-built maps: the width of an enemy's feet
+## (34 px). The Alley uses 44, but cells are tighter and the feet are only half as tall as wide.
+const NAV_KEEP_AWAY := 34.0
+## Posts standing on a slab: only the post is solid (size = fraction of the art's width).
+const POSTS := {"fences_bollard": 0.3}
+
+## Whole buildings (art pixels, from tools/build_alley.ps1): the walls' base (left, front,
+## right corners), the stairs (bottom edge on the floor, top edge as drawn), the landing as drawn
+## and how far up it is.
+const BUILDINGS := {
+	"bldg_fire_escape": {"body": [Vector2(125, 875), Vector2(455, 1040), Vector2(1075, 730)],
+		"bottom": [Vector2(650, 945), Vector2(770, 1000)], "top": [Vector2(845, 612), Vector2(945, 662)],
+		"landing": [Vector2(830, 600), Vector2(1025, 520), Vector2(1185, 595), Vector2(990, 680)], "height": 245.0},
+	"bldg_balcony": {"body": [Vector2(260, 974), Vector2(465, 1070), Vector2(1060, 838)],
+		"bottom": [Vector2(130, 1058), Vector2(262, 1092)], "top": [Vector2(345, 752), Vector2(455, 787)],
+		"landing": [Vector2(346, 751), Vector2(362, 726), Vector2(995, 612), Vector2(1005, 655), Vector2(462, 800), Vector2(456, 786)], "height": 205.0},
+	"bldg_rooftop_deck": {"body": [Vector2(45, 925), Vector2(520, 1055), Vector2(830, 895)],
+		"bottom": [Vector2(1062, 962), Vector2(1160, 930)], "top": [Vector2(925, 680), Vector2(995, 660)],
+		"landing": [Vector2(835, 570), Vector2(1010, 472), Vector2(1212, 537), Vector2(1000, 660), Vector2(925, 676), Vector2(835, 690)], "height": 202.0},
+	"bldg_garage": {"body": [Vector2(70, 965), Vector2(550, 1055), Vector2(1010, 830)],
+		"bottom": [Vector2(858, 1072), Vector2(972, 1084)], "top": [Vector2(999, 817), Vector2(1085, 827)],
+		"landing": [Vector2(602, 782), Vector2(1010, 692), Vector2(1210, 760), Vector2(880, 882)], "height": 193.0},
+}
+## Pieces you walk up (from tools/build_alley.ps1): ground outline and climb low/high points as
+## fractions of the art, height in screen pixels at the scale the Alley used.
+const CLIMBS := {
+	"loading_dock": {"scale": 0.6, "outline": [Vector2(0.01, 0.89), Vector2(0.2, 0.99), Vector2(0.68, 0.95), Vector2(0.97, 0.8), Vector2(0.55, 0.6), Vector2(0.25, 0.75)],
+		"low": Vector2(0.105, 0.94), "high": Vector2(0.37, 0.82), "height": 135.0},
+	"metal_stairs": {"scale": 0.42, "outline": [Vector2(0.02, 0.86), Vector2(0.3, 0.98), Vector2(0.52, 0.97), Vector2(0.92, 0.78), Vector2(0.78, 0.68), Vector2(0.2, 0.78)],
+		"low": Vector2(0.18, 0.9), "high": Vector2(0.48, 0.88), "height": 350.0},
+	"ramp": {"scale": 0.36, "outline": [Vector2(0.01, 0.78), Vector2(0.38, 0.97), Vector2(0.98, 0.65), Vector2(0.61, 0.46)],
+		"low": Vector2(0.195, 0.875), "high": Vector2(0.555, 0.683), "height": 110.0},
+	"concrete_stairs": {"scale": 0.36, "outline": [Vector2(0.0, 0.75), Vector2(0.4, 0.98), Vector2(0.99, 0.65), Vector2(0.59, 0.42)],
+		"low": Vector2(0.318, 0.799), "high": Vector2(0.613, 0.634), "height": 145.0},
+}
+## Overhead pieces you walk under: only these parts stand on the floor (art pixels).
+const OVERHEAD := {
+	"walkway_bridge": [
+		[Vector2(5, 1010), Vector2(150, 1080), Vector2(262, 1040), Vector2(110, 962)],        # the stairs
+		[Vector2(298, 1045), Vector2(385, 1105), Vector2(472, 1050), Vector2(385, 995)],      # left pillar
+		[Vector2(1008, 740), Vector2(1095, 805), Vector2(1182, 745), Vector2(1095, 690)],     # right pillar
+	],
+}
+## Gutted rooms: the floor's front, left and right corners (fractions of the art, as in
+## tools/build_alley.ps1) and how far back the walkable floor goes (the rest is furniture and walls).
+const ROOM_FRONT := Vector2(0.5, 0.935)
+const ROOM_LEFT := Vector2(0.06, 0.71)
+const ROOM_RIGHT := Vector2(0.94, 0.71)
+const ROOM_FLOOR_DEPTH := 0.82
+
+static var _floor_material: ShaderMaterial
+static var _cache := {}
+
+
+static func tile_pos(i: float, j: float) -> Vector2:
+	return Vector2((i - j) * TILE_W, (i + j) * TILE_H)
+
+
+static func tile_of(p: Vector2) -> Vector2:
+	return Vector2((p.x / TILE_W + p.y / TILE_H) / 2.0, (p.y / TILE_H - p.x / TILE_W) / 2.0)
+
+
+## The cell's outline on the floor (local pixels): top, right, bottom, left corners.
+static func outline(size: Vector2i) -> PackedVector2Array:
+	return PackedVector2Array([tile_pos(-0.5, -0.5), tile_pos(size.x - 0.5, -0.5),
+		tile_pos(size.x - 0.5, size.y - 0.5), tile_pos(-0.5, size.y - 0.5)])
+
+
+## Builds one cell. The same seed always gives the same floor tiles and lamp colours.
+static func build(cell: Dictionary, seed := 0) -> Node2D:
+	var root := Node2D.new()
+	root.name = String(cell.name).to_pascal_case().replace("-", "")
+	root.y_sort_enabled = true
+	root.set_meta("cell_id", cell.id)
+	root.set_meta("container", true)
+	var info := {"errors": [], "lights": 0, "cover": 0, "overhang": [], "walkables": 0, "solids": 0}
+	root.set_meta("info", info)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell.id) ^ seed
+	_build_floor(cell, root, rng, info)
+	var decals := Node2D.new()
+	decals.name = "Decals"
+	decals.z_index = -9
+	decals.material = _glare()
+	root.add_child(decals)
+	var n := 0
+	for pr in cell.props:
+		n += 1
+		_place(cell, pr, n, root, decals, info)
+	var spot := Marker2D.new()
+	spot.name = "PlayerStart"
+	spot.position = tile_pos(cell.spot.x, cell.spot.y)
+	root.add_child(spot)
+	return root
+
+
+static func _glare() -> ShaderMaterial:
+	if _floor_material == null:
+		_floor_material = ShaderMaterial.new()
+		_floor_material.shader = GLARE
+	return _floor_material
+
+
+static func _load(path: String) -> Resource:
+	if not _cache.has(path):
+		_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[path]
+
+
+# ---------------------------------------------------------------- floor
+
+static func _build_floor(cell: Dictionary, root: Node2D, rng: RandomNumberGenerator, info: Dictionary) -> void:
+	var fl := Node2D.new()
+	fl.name = "Floor"
+	fl.z_index = -10
+	fl.material = _glare()
+	root.add_child(fl)
+	var size: Vector2i = cell.size
+	var floors: Array = cell.floors
+	var road: bool = floors == CellDB.ROAD
+	for j in size.y:
+		for i in size.x:
+			var key: String = floors[rng.randi() % floors.size()]
+			if road:
+				key = CellDB.ROAD[(i + j) % 3]
+			match String(cell.special.get(Vector2i(i, j), "")):
+				"p":
+					key = CellDB.PUDDLE[rng.randi() % CellDB.PUDDLE.size()]
+				"x":
+					key = "floor_floor_03"
+			var mirror := not road and not NO_MIRROR.has(key) and rng.randf() < 0.5
+			var tex := _load("res://art/map/%s%s.png" % [key, "_m" if mirror else ""]) as Texture2D
+			if tex == null:
+				info.errors.append("missing floor tile " + key)
+				continue
+			var s := Sprite2D.new()
+			s.texture = tex
+			s.centered = false
+			s.offset = FLOOR_OFFSETS.get(key, Vector2(-131, -68))
+			s.position = tile_pos(i, j)
+			s.use_parent_material = true
+			fl.add_child(s)
+
+
+# ---------------------------------------------------------------- props
+
+static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: Node2D, info: Dictionary) -> void:
+	var what: String = pr[0]
+	if what == "Block":
+		_block(cell, pr, n, root, info)
+		return
+	var at := tile_pos(pr[1], pr[2])
+	if PROP_SCENES.has(what):
+		var scene := _load(PROP_SCENES[what]) as PackedScene
+		if scene == null:
+			info.errors.append("missing prop scene " + what)
+			return
+		var node := scene.instantiate() as Node2D
+		node.name = "%s%d" % [what, n]
+		node.position = at
+		root.add_child(node)
+		if what == "LampOff":
+			# starts broken and stays dark
+			node.ready.connect(func(): node.switch_off(1.0e9), CONNECT_ONE_SHOT)
+		if LIGHT_PROPS.has(what) or what == "LampOff":
+			info.lights += 1 if what != "LampOff" else 0
+		if COVER_PROPS.has(what):
+			info.cover += 1
+		# flipped: lights and half walls mirror themselves (collision too) when they start up
+		var mirror := bool(pr[4]) and "mirrored" in node
+		if mirror:
+			node.mirrored = true
+		var foot := node.get_node_or_null("Footprint") as CollisionPolygon2D
+		if foot:
+			# keep the solid part inside the cell (the picture may still reach past the edge),
+			# so neighbouring cells' openings line up. Mirrored props are trimmed as they'll
+			# stand, then flipped back so their own mirroring puts them right.
+			var shape := _flip_x(foot.polygon) if mirror else foot.polygon
+			_note_overhang(cell, shape, at, what, info)
+			var parts := _clip_to_cell(cell, shape, at)
+			if parts.is_empty():
+				info.errors.append(what + " lies outside the cell")
+			else:
+				foot.polygon = _flip_x(parts[0]) if mirror else parts[0]
+				for k in range(1, parts.size()):
+					var extra := CollisionPolygon2D.new()
+					extra.name = "Footprint%d" % (k + 1)
+					extra.polygon = _flip_x(parts[k]) if mirror else parts[k]
+					node.add_child(extra)
+		return
+	var path := ""
+	if what.begins_with("t:"):
+		path = "res://art/tiles/" + what.substr(2) + ".png"
+	elif what.begins_with("p:"):
+		path = "res://art/props/" + what.substr(2) + ".png"
+	else:
+		info.errors.append("unknown prop " + what)
+		return
+	var tex := _load(path) as Texture2D
+	if tex == null:
+		info.errors.append("missing art " + path)
+		return
+	if not ArtShapes.SHAPES.has(path):
+		info.errors.append("no shape for %s (run tests/bake_art_shapes.gd)" % path)
+		return
+	var art := Art.new(path, tex, ArtShapes.SHAPES[path], float(pr[3]), bool(pr[4]))
+	var file := path.get_file().get_basename()
+	if FLAT.has(file):
+		var d := art.sprite()
+		d.position = at
+		d.use_parent_material = true
+		decals.add_child(d)
+		return
+	if BUILDINGS.has(file):
+		_building(cell, art, BUILDINGS[file], at, n, root, info)
+	elif CLIMBS.has(file):
+		_climb(cell, art, CLIMBS[file], at, n, root, info)
+	elif OVERHEAD.has(file):
+		_overhead(cell, art, OVERHEAD[file], at, n, root, info)
+	elif file.begins_with("room_"):
+		_room(cell, art, at, n, root, info)
+	elif _is_line(file):
+		_line(cell, art, at, n, root, info)
+	else:
+		_solid(cell, art, at, n, root, info, file)
+
+
+static func _is_line(file: String) -> bool:
+	for p in LINE_PREFIXES:
+		if file.begins_with(p):
+			return true
+	return false
+
+
+# A solid piece: footprint from the art's base (left, front, right corners), pulled in a little.
+static func _solid(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary, file: String) -> void:
+	var foot := art.lump_footprint(POSTS.get(file, 0.0))
+	var c := _centroid(foot)
+	var shrunk := PackedVector2Array()
+	for p in foot:
+		shrunk.append(c + (p - c) * 0.9)
+	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	_add_solid_shapes(cell, body, [shrunk], art.top_local(), at, file, info)
+	info.cover += 1
+
+
+# A wall, fence or railing: a strip along the line it stands on.
+static func _line(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+	var file := art.path.get_file().get_basename()
+	var t := LINE_THICKNESS / 2.0
+	var polys := []
+	var here := tile_of(at)
+	if CORNER_WALLS.has(file):
+		# an inside corner: two arms from the corner it's placed on, along both back edges
+		var arm := art.w * art.scale * 0.5 / TILE_W
+		polys.append(PackedVector2Array([here + Vector2(-t, -t), here + Vector2(t, -t), here + Vector2(t, arm), here + Vector2(-t, arm)]))
+		polys.append(PackedVector2Array([here + Vector2(-t, -t), here + Vector2(arm, -t), here + Vector2(arm, t), here + Vector2(-t, t)]))
+	else:
+		polys.append(_line_strip(art, at, t))
+	var local_polys := []
+	for poly in polys:
+		var local := PackedVector2Array()
+		for p in poly:
+			local.append(tile_pos(p.x, p.y) - at)
+		local_polys.append(local)
+	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	_add_solid_shapes(cell, body, local_polys, art.top_local(), at, file, info)
+	info.cover += 1
+
+
+## Walls with an inside corner (drawn from inside: two arms meeting at the back).
+const CORNER_WALLS := ["walls_05"]
+
+
+# A strip (tile coordinates) along the line a wall stands on.
+static func _line_strip(art: Art, at: Vector2, t: float) -> PackedVector2Array:
+	var ends := art.base_ends()
+	var a := tile_of(at + art.local(ends[0]))
+	var b := tile_of(at + art.local(ends[1]))
+	var along_i: bool = art.flip       # flipped walls run along i, the others along j
+	var poly := PackedVector2Array()
+	if along_i:
+		var j := (a.y + b.y) / 2.0
+		var i0 := minf(a.x, b.x)
+		var i1 := maxf(a.x, b.x)
+		poly = PackedVector2Array([Vector2(i0, j - t), Vector2(i1, j - t), Vector2(i1, j + t), Vector2(i0, j + t)])
+	else:
+		var i := (a.x + b.x) / 2.0
+		var j0 := minf(a.y, b.y)
+		var j1 := maxf(a.y, b.y)
+		poly = PackedVector2Array([Vector2(i - t, j0), Vector2(i + t, j0), Vector2(i + t, j1), Vector2(i - t, j1)])
+	return poly
+
+
+# A whole building: solid walls, plus stairs and a landing you can walk up.
+static func _building(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+	var b: Array = lay.body
+	var body_px := [b[0], b[1], b[2], b[0] + b[2] - b[1]]
+	var foot := PackedVector2Array()
+	for p in body_px:
+		foot.append(art.local(p))
+	var file := art.path.get_file().get_basename()
+	var node := _body(file.to_pascal_case() + str(n), at, art, root)
+	_add_solid_shapes(cell, node, [foot], art.top_local(), at, file, info)
+	info.cover += 1
+	var h: float = lay.height
+	var stairs := PackedVector2Array([art.local(lay.bottom[0]) + at, art.local(lay.bottom[1]) + at,
+		art.local(lay.top[1] + Vector2(0, h)) + at, art.local(lay.top[0] + Vector2(0, h)) + at])
+	var flat := PackedVector2Array()
+	for p in lay.landing:
+		flat.append(art.local(p + Vector2(0, h)) + at)
+	var w = WalkableScript.new()
+	w.name = "Stairs%d" % n
+	w.stairs_outline = stairs
+	w.flat_outline = flat
+	w.height = h * art.scale
+	w.clip_to = outline(cell.size)
+	root.add_child(w)
+	info.walkables += 1
+	# the ground behind the front walls is all building (hidden behind the picture): solid from
+	# the walls back to the cell's back corner, except under the stairs and landing (those handle
+	# themselves)
+	var imax := -INF
+	var jmax := -INF
+	for p in foot:
+		var t := tile_of(at + p)
+		imax = maxf(imax, t.x)
+		jmax = maxf(jmax, t.y)
+	var behind := PackedVector2Array([tile_pos(-0.5, -0.5), tile_pos(imax, -0.5), tile_pos(imax, jmax), tile_pos(-0.5, jmax)])
+	var parts: Array = [behind]
+	for cut in [stairs, flat]:
+		var next := []
+		for part in parts:
+			next.append_array(Geometry2D.clip_polygons(part, cut))
+		parts = next
+	var back := StaticBody2D.new()
+	back.name = "Behind%d" % n
+	back.collision_mask = 0
+	root.add_child(back)
+	for part in parts:
+		if Geometry2D.is_polygon_clockwise(part) != Geometry2D.is_polygon_clockwise(behind):
+			continue    # a hole left by the cut, not floor
+		for piece in _clip_to_cell(cell, part, Vector2.ZERO):
+			var cp := CollisionPolygon2D.new()
+			cp.name = _foot_name(back)
+			cp.polygon = piece
+			back.add_child(cp)
+	_note_overhang(cell, stairs, Vector2.ZERO, file + " stairs", info)
+	_note_overhang(cell, flat, Vector2.ZERO, file + " landing", info)
+
+
+# A ramp, dock or stairs: henchmen bump into it, the player walks up it.
+static func _climb(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+	var outline_local := PackedVector2Array()
+	for f in lay.outline:
+		outline_local.append(art.local(art.frac(f)))
+	var file := art.path.get_file().get_basename()
+	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	body.collision_layer = 4
+	var c := _centroid(outline_local)
+	var shrunk := PackedVector2Array()
+	for p in outline_local:
+		shrunk.append(c + (p - c) * 0.95)
+	var parts := _clip_to_cell(cell, shrunk, at)
+	if parts.is_empty():
+		info.errors.append(file + " lies outside the cell")
+	for part in parts:
+		var cp := CollisionPolygon2D.new()
+		cp.name = _foot_name(body)
+		cp.polygon = part
+		body.add_child(cp)
+	_note_overhang(cell, outline_local, at, file, info)
+	var w = WalkableScript.new()
+	w.name = "Walkable"
+	w.outline = outline_local
+	w.low_point = art.local(art.frac(lay.low))
+	w.high_point = art.local(art.frac(lay.high))
+	w.height = float(lay.height) * art.scale / float(lay.scale)
+	var clip := PackedVector2Array()
+	for p in outline(cell.size):
+		clip.append(p - at)
+	w.clip_to = clip
+	body.add_child(w)
+	info.walkables += 1
+	info.solids += 1
+
+
+# Something you walk under: only its feet are solid.
+static func _overhead(cell: Dictionary, art: Art, feet: Array, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+	var file := art.path.get_file().get_basename()
+	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	var polys := []
+	for f in feet:
+		var poly := PackedVector2Array()
+		for p in f:
+			poly.append(art.local(p))
+		polys.append(poly)
+	_add_solid_shapes(cell, body, polys, art.top_local(), at, file, info, false)
+	info.cover += 1
+
+
+# A gutted room in the back corner: its back walls and furniture block the cell's two back sides.
+static func _room(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+	var front := art.local(art.frac(ROOM_FRONT)) + at
+	var left := art.local(art.frac(ROOM_LEFT)) + at
+	var right := art.local(art.frac(ROOM_RIGHT)) + at
+	# where the furniture starts along each back wall, in tiles
+	var a_line := tile_of(front + (left - front) * ROOM_FLOOR_DEPTH)
+	var b_line := tile_of(front + (right - front) * ROOM_FLOOR_DEPTH)
+	var i_wall := a_line.x
+	var j_wall := b_line.y
+	var size: Vector2i = cell.size
+	var e := Vector2(size.x - 0.5, size.y - 0.5)
+	var strips := [
+		PackedVector2Array([Vector2(-0.5, -0.5), Vector2(i_wall, -0.5), Vector2(i_wall, e.y), Vector2(-0.5, e.y)]),
+		PackedVector2Array([Vector2(-0.5, -0.5), Vector2(e.x, -0.5), Vector2(e.x, j_wall), Vector2(-0.5, j_wall)]),
+	]
+	var polys := []
+	for s in strips:
+		var poly := PackedVector2Array()
+		for p in s:
+			poly.append(tile_pos(p.x, p.y) - at)
+		polys.append(poly)
+	var file := art.path.get_file().get_basename()
+	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	body.get_node("Sprite").z_index = -1     # the room is the floor and back walls: draw it under people
+	_add_solid_shapes(cell, body, polys, art.top_local(), at, file, info)
+	info.cover += 1
+	info["room_walls"] = Vector2(i_wall, j_wall)
+
+
+# ["Block", i0, j0, i1, j1]: solid floor with nothing drawn - ground hidden behind a big piece
+# of art (behind a building wall, under a platform) that nobody should walk into.
+static func _block(cell: Dictionary, pr: Array, n: int, root: Node2D, info: Dictionary) -> void:
+	var body := StaticBody2D.new()
+	body.name = "Block%d" % n
+	body.collision_mask = 0
+	root.add_child(body)
+	var poly := PackedVector2Array([tile_pos(pr[1], pr[2]), tile_pos(pr[3], pr[2]), tile_pos(pr[3], pr[4]), tile_pos(pr[1], pr[4])])
+	for part in _clip_to_cell(cell, poly, Vector2.ZERO):
+		var cp := CollisionPolygon2D.new()
+		cp.name = _foot_name(body)
+		cp.polygon = part
+		body.add_child(cp)
+		info.solids += 1
+
+
+# ---------------------------------------------------------------- shared helpers
+
+static func _body(name: String, at: Vector2, art: Art, root: Node2D) -> StaticBody2D:
+	var body := StaticBody2D.new()
+	body.name = name
+	body.position = at
+	body.collision_mask = 0
+	var s := art.sprite()
+	s.name = "Sprite"
+	body.add_child(s)
+	root.add_child(body)
+	return body
+
+
+# Footprints (local to the body) trimmed to the cell, and a bullet hitbox: the footprint raised
+# up to the top of the art.
+static func _add_solid_shapes(cell: Dictionary, body: StaticBody2D, polys: Array, top: float, at: Vector2,
+		label: String, info: Dictionary, raise := true) -> void:
+	var made := 0
+	for poly in polys:
+		_note_overhang(cell, poly, at, label, info)
+		for part in _clip_to_cell(cell, poly, at):
+			var cp := CollisionPolygon2D.new()
+			cp.name = "Footprint" if made == 0 else "Footprint%d" % made
+			cp.polygon = part
+			body.add_child(cp)
+			made += 1
+			var hit := Area2D.new()
+			hit.name = "Hitbox" if made == 1 else "Hitbox%d" % made
+			hit.collision_layer = 2
+			hit.collision_mask = 0
+			hit.monitoring = false
+			var shape := CollisionPolygon2D.new()
+			shape.name = "Shape"
+			var lift := maxf(_centroid(part).y - top, 20.0) if raise else 0.0
+			var pts: PackedVector2Array = part.duplicate()
+			for p in part:
+				pts.append(p - Vector2(0, lift))
+			var hull := Geometry2D.convex_hull(pts)
+			shape.polygon = hull if raise else part
+			hit.add_child(shape)
+			body.add_child(hit)
+	if made == 0:
+		info.errors.append(label + " lies outside the cell")
+	info.solids += made
+
+
+## A footprint (local to 'at') trimmed to the cell's edges.
+static func _clip_to_cell(cell: Dictionary, poly: PackedVector2Array, at: Vector2) -> Array:
+	var world := PackedVector2Array()
+	for p in poly:
+		world.append(p + at)
+	var out := []
+	for part in Geometry2D.intersect_polygons(world, outline(cell.size)):
+		if Geometry2D.is_polygon_clockwise(part) and part.size() >= 3 and absf(_area(part)) < 1.0:
+			continue
+		if absf(_area(part)) < 4.0:
+			continue
+		var local := PackedVector2Array()
+		for p in part:
+			local.append(p - at)
+		out.append(local)
+	return out
+
+
+## How much of a footprint lies outside the cell (fraction of its area), noted for the tests.
+static func _note_overhang(cell: Dictionary, poly: PackedVector2Array, at: Vector2, label: String, info: Dictionary) -> void:
+	var world := PackedVector2Array()
+	for p in poly:
+		world.append(p + at)
+	var total := absf(_area(world))
+	if total < 1.0:
+		return
+	var inside := 0.0
+	for part in Geometry2D.intersect_polygons(world, outline(cell.size)):
+		inside += absf(_area(part))
+	info.overhang.append([label, 1.0 - inside / total])
+
+
+static func _centroid(poly: PackedVector2Array) -> Vector2:
+	var c := Vector2.ZERO
+	for p in poly:
+		c += p
+	return c / maxf(poly.size(), 1)
+
+
+static func _area(p: PackedVector2Array) -> float:
+	var s := 0.0
+	for i in p.size():
+		s += p[i].cross(p[(i + 1) % p.size()])
+	return s / 2.0
+
+
+## A piece of art placed the way the cell previews drew it: the centre of its footprint (a
+## quarter of its width above its bottom edge) on the given point.
+class Art:
+	var path: String
+	var tex: Texture2D
+	var shape: Array
+	var scale: float
+	var flip: bool
+	var w: float
+	var h: float
+
+	func _init(p: String, t: Texture2D, sh: Array, s: float, f: bool) -> void:
+		path = p
+		tex = t
+		shape = sh
+		scale = s
+		flip = f
+		w = sh[0]
+		h = sh[1]
+
+	func sprite() -> Sprite2D:
+		var s := Sprite2D.new()
+		s.texture = tex
+		s.scale = Vector2(scale, scale)
+		s.flip_h = flip
+		s.offset = Vector2(0, -h * 0.5 + w * 0.25)
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		return s
+
+	## Art pixel -> position relative to where the art is placed.
+	func local(px: Vector2) -> Vector2:
+		var x := w - px.x if flip else px.x
+		return scale * Vector2(x - w * 0.5, px.y - h + w * 0.25)
+
+	func frac(f: Vector2) -> Vector2:
+		return Vector2(f.x * w, f.y * h)
+
+	## The base on the floor: left, front, right and back corners (local), with a minimum depth
+	## for thin pieces.
+	func footprint() -> PackedVector2Array:
+		var l := local(Vector2(shape[2], shape[3]))
+		var fr := local(Vector2(shape[4], shape[5]))
+		var r := local(Vector2(shape[6], shape[7]))
+		if l.x > r.x:
+			var t := l
+			l = r
+			r = t
+		var depth := maxf(10.0, 0.08 * (r.x - l.x))
+		if fr.x - l.x < depth:
+			fr = Vector2(l.x + depth, l.y + depth / 2.0)
+		if r.x - fr.x < depth:
+			fr = Vector2(r.x - depth, r.y + depth / 2.0)
+		var quad := PackedVector2Array([l, fr, r, l + r - fr])
+		return quad
+
+	## The footprint for a solid lump (bags, crates, blocks): the base corners when the art shows
+	## them, otherwise (art cut off at its bottom edge, so the base looks like a thin line) a
+	## diamond as wide as most of the art, centred where the art is placed.
+	func lump_footprint(post := 0.0) -> PackedVector2Array:
+		if post > 0.0:
+			# a post on a slab: only the post is solid
+			var r := w * scale * post * 0.5
+			var c := local(Vector2(w * 0.5, _lowest()))
+			return PackedVector2Array([c + Vector2(-r, -r * 0.5), c + Vector2(0, 0), c + Vector2(r, -r * 0.5), c + Vector2(0, -r)])
+		# the columns that reach the floor: within a quarter of the art's height of its lowest point
+		var prof: Array = shape[9]
+		var n := prof.size()
+		var low := _lowest()
+		var k0 := -1
+		var k1 := -1
+		for k in n:
+			if prof[k] >= 0 and prof[k] >= low - 0.25 * h:
+				if k0 < 0:
+					k0 = k
+				k1 = k
+		if k0 < 0:
+			var hw := w * scale * 0.4
+			return PackedVector2Array([Vector2(-hw, 0), Vector2(0, hw / 2.0), Vector2(hw, 0), Vector2(0, -hw / 2.0)])
+		var l := local(Vector2(k0 * w / n, prof[k0]))
+		var r2 := local(Vector2((k1 + 1) * w / n, prof[k1]))
+		if l.x > r2.x:
+			var t := l
+			l = r2
+			r2 = t
+		if r2.x - l.x < 24.0:
+			var mid := (l + r2) / 2.0
+			l = mid - Vector2(12, 0)
+			r2 = mid + Vector2(12, 0)
+		# iso rectangle with those as its side corners: edges at the floor's 2:1 slopes
+		var fx := clampf(r2.y - l.y + 0.5 * (l.x + r2.x), l.x + 6.0, r2.x - 6.0)
+		var front := Vector2(fx, l.y + 0.5 * (fx - l.x))
+		return PackedVector2Array([l, front, r2, l + r2 - front])
+
+	func _lowest() -> float:
+		var low := -1.0
+		for b in shape[9]:
+			low = maxf(low, b)
+		return low
+
+	static func _area(p: PackedVector2Array) -> float:
+		var s := 0.0
+		for i in p.size():
+			s += p[i].cross(p[(i + 1) % p.size()])
+		return s / 2.0
+
+	## The two ends of the line a wall or fence stands on (art pixels): a straight line fitted
+	## through the bottoms of its columns (the middle 80%, ignoring the worst 20% - end caps,
+	## pipes, posts sticking out).
+	func base_ends() -> Array:
+		var prof: Array = shape[9]
+		var n := prof.size()
+		var xs := []
+		var ys := []
+		var first := -1.0
+		var last := -1.0
+		for k in n:
+			var x := (k + 0.5) * w / n
+			if prof[k] >= 0:
+				if first < 0.0:
+					first = x
+				last = x
+			if k >= int(n * 0.1) and k <= int(n * 0.9) and prof[k] >= 0:
+				xs.append(x)
+				ys.append(float(prof[k]))
+		var ab := _fit(xs, ys)
+		var res := []
+		for i in xs.size():
+			res.append([absf(ys[i] - (ab.x + ab.y * xs[i])), i])
+		res.sort()
+		var xs2 := []
+		var ys2 := []
+		for r in res.slice(0, int(res.size() * 0.8)):
+			xs2.append(xs[r[1]])
+			ys2.append(ys[r[1]])
+		ab = _fit(xs2, ys2)
+		var x0 := first - w * 0.5 / n
+		var x1 := last + w * 0.5 / n
+		return [Vector2(x0, ab.x + ab.y * x0), Vector2(x1, ab.x + ab.y * x1)]
+
+	static func _fit(xs: Array, ys: Array) -> Vector2:
+		var n := xs.size()
+		var sx := 0.0
+		var sy := 0.0
+		var sxx := 0.0
+		var sxy := 0.0
+		for i in n:
+			sx += xs[i]
+			sy += ys[i]
+			sxx += xs[i] * xs[i]
+			sxy += xs[i] * ys[i]
+		var b := (n * sxy - sx * sy) / maxf(1e-9, n * sxx - sx * sx)
+		return Vector2((sy - b * sx) / maxf(n, 1), b)
+
+	func top_local() -> float:
+		return local(Vector2(0, shape[8])).y
+
+
+## Footprint, Footprint2, Footprint3... (the pathfinding looks for names starting "Footprint").
+static func _foot_name(parent: Node) -> String:
+	var n := 0
+	for c in parent.get_children():
+		if String(c.name).begins_with("Footprint"):
+			n += 1
+	return "Footprint" if n == 0 else "Footprint%d" % (n + 1)
+
+
+static func _flip_x(poly: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(poly.size() - 1, -1, -1):
+		out.append(Vector2(-poly[i].x, poly[i].y))
+	return out
