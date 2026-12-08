@@ -65,6 +65,7 @@ func _ready() -> void:
 	z_index = -7
 	z_as_relative = false
 	rng.seed = map_seed if map_seed != 0 else randi()
+	_preload_enemies()
 	_ui = CanvasLayer.new()
 	_ui.layer = 5
 	add_child(_ui)
@@ -95,6 +96,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _scenes.size() < ENEMY_SCENES.size():
+		_keep_loaded()        # take each enemy scene as soon as it has loaded, so it stays loaded
 	if _banner_t > 0.0:
 		_banner_t -= delta
 	(_ui.get_node("Banner") as Control).queue_redraw()
@@ -206,6 +209,39 @@ func _start_round() -> void:
 		_round_cleared()
 
 
+## Enemy scenes take 0.5-2 s each to load (all their animation frames), and Godot drops them
+## from memory once the last enemy of that kind is gone - loading them in the middle of a wave
+## froze the game for seconds every round. So they all start loading in the background when the
+## run starts, and are kept here for the whole run.
+static var _scenes := {}     # (static: kept when the level reloads after you die)
+
+
+func _preload_enemies() -> void:
+	# (not without a screen: the test renderer can't make textures from two threads at once -
+	# the simulated runs load each kind the first time it's needed and keep it)
+	if DisplayServer.get_name() == "headless":
+		return
+	for kind in ENEMY_SCENES:
+		if not _scenes.has(kind):
+			ResourceLoader.load_threaded_request(ENEMY_SCENES[kind])
+
+
+func _enemy_scene(kind: String) -> PackedScene:
+	if not _scenes.has(kind):
+		var path: String = ENEMY_SCENES[kind]
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_scenes[kind] = ResourceLoader.load_threaded_get(path)   # (waits only if it isn't done yet)
+		else:
+			_scenes[kind] = load(path)
+	return _scenes[kind]
+
+
+func _keep_loaded() -> void:
+	for kind in ENEMY_SCENES:
+		if not _scenes.has(kind) and ResourceLoader.load_threaded_get_status(ENEMY_SCENES[kind]) == ResourceLoader.THREAD_LOAD_LOADED:
+			_enemy_scene(kind)
+
+
 func _spawn_wave() -> void:
 	var player := _player()
 	var nav_map := get_world_2d().navigation_map
@@ -215,7 +251,7 @@ func _spawn_wave() -> void:
 		if spot == null:
 			continue
 		used.append(spot)
-		var e = load(ENEMY_SCENES[kind]).instantiate()
+		var e = _enemy_scene(kind).instantiate()
 		e.respawn_time = 0.0
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
