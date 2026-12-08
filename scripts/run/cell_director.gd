@@ -277,6 +277,11 @@ func _round_cleared() -> void:
 		phase = Phase.WON
 		_banner("RUN COMPLETE", "YOU SURVIVED %d ROUNDS" % VICTORY_ROUND)
 		run_won.emit()
+		# a moment to take it in, then back to the main menu for a fresh run
+		var back := create_tween()
+		back.tween_interval(6.0)
+		back.tween_callback(Run.new_run)
+		back.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 		return
 	phase = Phase.CHEST
 	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")

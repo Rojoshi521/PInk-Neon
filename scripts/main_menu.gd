@@ -5,7 +5,7 @@ extends Control
 ##
 ## Mouse: hover + click.  Keyboard: W/S or arrow keys, Enter/Space to choose.
 
-const GAME_SCENE := "res://scenes/levels/alley.tscn"
+const GAME_SCENE := "res://scenes/levels/cell_run.tscn"   # a run on a map built from cells (the Alley: scenes/levels/alley.tscn)
 const FRAMES_PATH := "res://art/ui/menu_bg/menu_%03d.jpg"
 const FPS := 24.0
 
@@ -87,6 +87,7 @@ func choose(item: String) -> void:
 			busy = true
 			var tween := create_tween()
 			tween.tween_property(fade, "color:a", 1.0, 0.5)
+			tween.tween_callback(Run.new_run)    # always a fresh run: round 1, new loadout
 			tween.tween_callback(func(): get_tree().change_scene_to_file(GAME_SCENE))
 		"options":
 			busy = true
