@@ -253,7 +253,12 @@ func _path_dir(goal: Vector2, delta: float) -> Vector2:
 	if _path_t <= 0.0 or _path_goal.distance_to(goal) > 120.0 or _path.is_empty():
 		_path_t = 0.5
 		_path_goal = goal
-		_path = NavigationServer2D.map_get_path(player.get_world_2d().navigation_map, pos, goal, true)
+		var map := player.get_world_2d().navigation_map
+		_path = NavigationServer2D.map_get_path(map, pos, goal, true)
+		# off the walkable mesh (squeezed somewhere narrow): get back onto it first
+		var on_mesh := NavigationServer2D.map_get_closest_point(map, pos)
+		if pos.distance_to(on_mesh) > 12.0 and (_path.is_empty() or _path[_path.size() - 1].distance_to(goal) > 80.0):
+			_path = PackedVector2Array([on_mesh])
 	while _path.size() > 1 and pos.distance_to(_path[0]) < 40.0:
 		_path.remove_at(0)
 	if _path.is_empty():

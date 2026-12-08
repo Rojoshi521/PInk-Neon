@@ -239,7 +239,7 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 		if crowded:
 			continue
 		var d := spot.distance_to(player.global_position) if player else 1000.0
-		if d > best_d:
+		if d > best_d and _reachable(nav_map, player, spot):
 			best_d = d
 			best = spot
 	if best != null and best_d >= MIN_SPAWN_DISTANCE:
@@ -257,7 +257,7 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 		for u in used:
 			if spot2.distance_to(u) < 160.0:
 				crowded2 = true
-		if not crowded2:
+		if not crowded2 and _reachable(nav_map, player, spot2):
 			return spot2
 	return best
 
@@ -404,3 +404,12 @@ func _draw_banner(c: Control) -> void:
 	var w2 := font.get_string_size(_banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 	c.draw_string_outline(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, a))
 	c.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.95, a))
+
+
+# Can enemies walk from here to the player? (A spot in a pocket nobody can get into or out of
+# would leave the round unfinishable.)
+func _reachable(nav_map: RID, player: Node2D, spot: Vector2) -> bool:
+	if player == null:
+		return true
+	var path := NavigationServer2D.map_get_path(nav_map, spot, player.global_position, true)
+	return not path.is_empty() and path[path.size() - 1].distance_to(player.global_position) < 80.0

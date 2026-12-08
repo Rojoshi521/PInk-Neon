@@ -80,6 +80,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array)
 	var last_enemy_hp := -1.0
 	var last_phase: int = -1
 	var alive_at_death := []
+	var stall_info := []
 	while result == "":
 		await physics_frame
 		frames += 1
@@ -113,6 +114,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array)
 				stall += 1.0 / 60.0
 			last_enemy_hp = hp
 			if stall > STALL_SECONDS:
+				stall_info = _stall_info(director, player)
 				result = "stalled"
 		elif result == "":
 			# between fights (chest, picking, the map growing) this shouldn't take long either
@@ -135,7 +137,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array)
 		"round_seconds": round_times, "game_seconds": frames / 60.0,
 		"wall_seconds": (Time.get_ticks_msec() - wall0) / 1000.0,
 		"damage_taken": bot.damage_taken, "abilities_used": bot.abilities_used,
-		"alive_at_death": alive_at_death,
+		"alive_at_death": alive_at_death, "stall_info": stall_info, "stall_phase": int(director.phase),
 		"health_end": player.health, "max_health": player.max_health,
 	}
 	bot.queue_free()
@@ -148,3 +150,17 @@ func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
 		var t = a[i]
 		a[i] = a[j]
 		a[j] = t
+
+
+# Where the enemies left in a stalled fight are, and whether pathfinding can reach them.
+func _stall_info(director: Node, player: Node2D) -> Array:
+	var out := []
+	var map := player.get_world_2d().navigation_map
+	for e in director.alive:
+		if not is_instance_valid(e):
+			continue
+		var path := NavigationServer2D.map_get_path(map, player.global_position, e.global_position, true)
+		var ok: bool = not path.is_empty() and path[path.size() - 1].distance_to(e.global_position) < 80.0
+		out.append({"enemy": String(e.display_name), "dist": int(player.global_position.distance_to(e.global_position)),
+			"path": ok, "hp": int(e.health), "height": int(e.get("height") if e.get("height") != null else 0)})
+	return out
