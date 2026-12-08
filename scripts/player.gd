@@ -431,12 +431,51 @@ func _physics_process(delta: float) -> void:
 			state = "idle"
 
 	_keep_off_ledges(delta)
+	var before_move := global_position
 	move_and_slide()
+	_unwedge(delta, before_move, input_dir)
 	_update_height()
 	update_facing(screen_input)
 	update_shooting(delta)
 	update_animation(delta)
 	update_trail(delta)
+
+
+var _wedged_time := 0.0
+var _wedged_at := Vector2.INF
+
+## A safety net: jammed between two things (a dash into a gap narrower than him, say) he can't
+## move whichever way he pushes - he only jitters on the spot. After half a second of that, he's
+## set down at the nearest spot where his feet fit.
+func _unwedge(delta: float, _before: Vector2, input_dir: Vector2) -> void:
+	if input_dir == Vector2.ZERO or on_piece != null or get_slide_collision_count() == 0:
+		_wedged_time = 0.0
+		_wedged_at = Vector2.INF
+		return
+	if _wedged_at == Vector2.INF or global_position.distance_to(_wedged_at) > 4.0:
+		_wedged_at = global_position
+		_wedged_time = 0.0
+		return
+	_wedged_time += delta
+	if _wedged_time < 0.5:
+		return
+	_wedged_time = 0.0
+	_wedged_at = Vector2.INF
+	var feet := get_node_or_null("FeetCollision") as CollisionShape2D
+	if feet == null:
+		return
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = feet.shape
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var space := get_world_2d().direct_space_state
+	for r in range(12, 132, 12):
+		for k in 16:
+			var spot := global_position + Vector2.RIGHT.rotated(k * TAU / 16.0) * Vector2(r, r * 0.5)
+			q.transform = Transform2D(0.0, feet.scale, 0.0, spot)
+			if space.intersect_shape(q, 1).is_empty():
+				global_position = spot
+				return
 
 
 func _keep_off_ledges(delta: float) -> void:

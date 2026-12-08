@@ -13,12 +13,14 @@ extends Node
 @export var enabled := true
 
 var _last := {}     # "character id:light id" -> {time, colour}
+var _clock := 0.0   # game seconds (not real time: pauses and fast-forwarded tests stay right)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_clock += delta
 	if not enabled:
 		return
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	var people: Array = []
 	var p := get_tree().get_first_node_in_group("player")
 	if p and p.get("dead") != true:

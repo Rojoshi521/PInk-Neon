@@ -1,4 +1,34 @@
-# Pink Neon - Map Cells (design draft)
+# Pink Neon - Map Cells
+
+> **Built in Godot (2026-12-07).** All 88 cells below are playable, with real collision, stairs,
+> enemy pathfinding and lights.
+>
+> | File | What it does |
+> |---|---|
+> | `scripts/map/cell_db.gd` | The cell library (layouts from round 3) |
+> | `scripts/map/cell_builder.gd` | Builds a cell: floor, props, walls/fences as collision strips, solid art, walk-up stairs (dock, ramp, metal/concrete stairs, the 4 landmark buildings), "Block" areas hidden behind big art |
+> | `scripts/map/cell_openings.gd` | Generated: where each cell side can be walked across (measured from the real collision) |
+> | `scripts/map/piece_builder.gd` | Makes 6x6 pieces from one theme (8 layouts); only offers pieces whose cells all join up, with a light, cover and an open side |
+> | `scripts/map/map_layout.gd` | The run's map: where a piece may attach (openings must overlap 3/4 tile), offers of 3 pieces from 3 themes |
+> | `scenes/levels/map_test.tscn` | Walk around a random 9-piece map (N = new map) |
+>
+> **Tests** (`Godot --headless --fixed-fps 60 --path . --script res://tests/<name>.gd`):
+> - `test_cells.gd` - every cell: builds, solid parts inside, start spot free, enough floor, all floor
+>   connected (assuming a wall right outside every side), openings match `cell_openings.gd`, enemies
+>   path from the start to every opening, the real player walks out through every opening, every
+>   stairs climbed up and back down. After changing a cell run it once with `UPDATE_OPENINGS=1`.
+> - `test_pieces.gd` - 60 generated pieces per theme follow the rules; 40 built pieces walk end to
+>   end; 6 maps of 9 pieces all join, are reachable on foot and by enemy pathfinding.
+> - `render_cells.gd` - pictures of the built cells with collision drawn on (needs a window).
+> - `bake_art_shapes.gd` - re-measures art footprints after adding art to a cell.
+>
+> Rules that came out of testing: Gutted Rooms pieces mix 1-2 rooms with Back Alley squares (a
+> piece of 4 rooms seals its back cell in); solid parts are trimmed to their cell so neighbours'
+> openings line up; enemy pathfinding on cell maps keeps 34 px from props (the Alley uses 44).
+> Not yet done: climbing the small platforms (Raised Deck, Stair Platform, walkways - they're solid
+> cover for now) and the bridge deck; doors from landmark buildings into rooms; the cells are not
+> yet used by the run (the Alley still is).
+
 
 > **Update (round 3): the cell library - 88 cells, 8 themes.** Pictures: `docs/cell_previews/v3_*.png`
 > (all existing art; the script is a preview only, nothing in the game uses it yet).

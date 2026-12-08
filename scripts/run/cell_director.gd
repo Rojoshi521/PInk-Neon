@@ -1,0 +1,406 @@
+extends Node2D
+## Runs the roguelike on a map the player builds from cells (docs/map_cells.md):
+##
+##   round 1      one piece, enemies in it
+##   clear it     a chest drops: open it (E), pick 1 of 3 microchips
+##   then         pick 1 of 3 map pieces (3 different themes); it attaches next to you, where
+##                it fits, and the next round's enemies come from it
+##   round 10     clear it and the run is won (the boss piece isn't built yet)
+##
+## Who turns up each round: scripts/run/difficulty.gd. The map's open edges are walled off with
+## glowing barriers until something is attached there.
+
+signal run_won
+
+const CellDB = preload("res://scripts/map/cell_db.gd")
+const CellBuilder = preload("res://scripts/map/cell_builder.gd")
+const PieceBuilder = preload("res://scripts/map/piece_builder.gd")
+const MapLayout = preload("res://scripts/map/map_layout.gd")
+const ChipPicker = preload("res://scripts/run/chip_picker.gd")
+const PiecePicker = preload("res://scripts/run/piece_picker.gd")
+const Chest = preload("res://scripts/run/chest.gd")
+const Explosion = preload("res://scripts/effects/explosion.gd")
+const Difficulty = preload("res://scripts/run/difficulty.gd")
+
+const VICTORY_ROUND := 10
+## Enemies warp in at least this far from the player (pixels) when the map allows it.
+const MIN_SPAWN_DISTANCE := 650.0
+const ENEMY_SCENES := {
+	"h1": "res://scenes/characters/guard_h1.tscn",
+	"h2": "res://scenes/characters/guard_h2.tscn",
+	"h3": "res://scenes/characters/guard_h3.tscn",
+	"h4": "res://scenes/characters/guard_h4.tscn",
+	"addict": "res://scenes/characters/light_addict.tscn",
+	"overseer": "res://scenes/characters/overseer.tscn",
+}
+const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
+
+enum Phase { STARTING, FIGHT, CHEST, PICKING, WON }
+
+## A fixed map seed (0 = a new map every run).
+@export var map_seed := 0
+
+var phase := Phase.STARTING
+var alive: Array = []
+var layout: MapLayout
+var order: Array = []          # grid spots in the order the pieces were placed
+var newest := Vector2i.ZERO    # where this round's enemies come from
+var chest: Node2D = null
+var picker: Node = null        # the chip or piece picker that's open, if any
+var history: Array = []        # one entry per round: {round, spot, theme, layout, cells}
+var rng := RandomNumberGenerator.new()
+var _banner_text := ""
+var _banner_sub := ""
+var _banner_t := 0.0
+var _ui: CanvasLayer
+var _walls: StaticBody2D
+
+
+func _ready() -> void:
+	add_to_group("run_director")
+	z_index = -7
+	z_as_relative = false
+	rng.seed = map_seed if map_seed != 0 else randi()
+	_ui = CanvasLayer.new()
+	_ui.layer = 5
+	add_child(_ui)
+	var banner := Control.new()
+	banner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.draw.connect(_draw_banner.bind(banner))
+	banner.name = "Banner"
+	_ui.add_child(banner)
+	layout = MapLayout.new()
+	var themes := CellDB.themes()
+	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
+	_attach(first, Vector2i.ZERO)
+	var player := _player()
+	if player:
+		var cell := CellDB.get_cell(first.cells[0].id)
+		var p0: Vector2 = Vector2(first.cells[0].at) + cell.spot
+		player.global_position = CellBuilder.tile_pos(p0.x, p0.y)
+	await _rebake_nav()
+	Run.enemy_time = 1.0
+	if not Run.loadout_done:
+		var ls = load("res://scripts/run/loadout_screen.gd").new()
+		add_child(ls)
+		await ls.done
+		if player and player.abilities:
+			player.abilities.refresh()
+	_start_round()
+
+
+func _process(delta: float) -> void:
+	if _banner_t > 0.0:
+		_banner_t -= delta
+	(_ui.get_node("Banner") as Control).queue_redraw()
+	queue_redraw()
+
+
+func _player() -> Node2D:
+	return get_tree().get_first_node_in_group("player") as Node2D
+
+
+func _world() -> Node2D:
+	return get_parent().get_node("World") as Node2D
+
+
+# ---------------------------------------------------------------- the map
+
+func _attach(piece: Dictionary, at: Vector2i) -> void:
+	layout.place(piece, at)
+	order.append(at)
+	newest = at
+	var node := PieceBuilder.build(piece, rng.randi())
+	var o := MapLayout.tile_origin(at)
+	node.position = CellBuilder.tile_pos(o.x, o.y)
+	node.set_meta("grid", at)
+	_world().add_child(node)
+	_tag_vaultable(node)
+	_build_walls()
+
+
+# Half walls and jersey barriers can be vaulted over (Space).
+func _tag_vaultable(n: Node) -> void:
+	for c in n.get_children():
+		var nm := String(c.name)
+		if nm.begins_with("HalfWall") or nm.contains("Jersey") or nm.begins_with("Barrier"):
+			c.add_to_group("vaultable")
+		if c.get_meta("container", false):
+			_tag_vaultable(c)
+
+
+# Solid ground over every empty grid spot next to the map: nobody walks off the edge.
+func _build_walls() -> void:
+	if _walls:
+		_walls.queue_free()
+	_walls = StaticBody2D.new()
+	_walls.name = "MapEdge"
+	_walls.collision_mask = 0
+	var seen := {}
+	for at in order:
+		for j in MapLayout.JOINS:
+			var s: Vector2i = at + j[0]
+			if layout.has_piece(s) or seen.has(s):
+				continue
+			seen[s] = true
+			var a := Vector2(s.x * 6 - 0.5, s.y * 6 - 0.5)
+			var b := a + Vector2(6, 6)
+			var cp := CollisionPolygon2D.new()
+			cp.polygon = PackedVector2Array([CellBuilder.tile_pos(a.x, a.y), CellBuilder.tile_pos(b.x, a.y), CellBuilder.tile_pos(b.x, b.y), CellBuilder.tile_pos(a.x, b.y)])
+			_walls.add_child(cp)
+	get_parent().add_child.call_deferred(_walls)
+
+
+func _rebake_nav() -> void:
+	var nav := get_parent().get_node_or_null("EnemyNavigation")
+	if nav == null:
+		return
+	var map := get_world_2d().navigation_map
+	var before := NavigationServer2D.map_get_iteration_id(map)
+	var floors := []
+	for at in order:
+		var o := MapLayout.tile_origin(at)
+		var ring := PackedVector2Array()
+		for p in PieceBuilder.outline():
+			ring.append(p + CellBuilder.tile_pos(o.x, o.y))
+		floors.append(ring)
+	nav.keep_away = CellBuilder.NAV_KEEP_AWAY
+	nav.props_path = nav.get_path_to(_world())
+	nav.floor_outline = floors[0]
+	nav.extra_floor = floors.slice(1)
+	await get_tree().physics_frame
+	nav.rebake()
+	for i in 120:
+		await get_tree().physics_frame
+		if i >= 2 and NavigationServer2D.map_get_iteration_id(map) != before:
+			break
+	# ...and wait until it answers questions about the newest piece
+	var o2 := MapLayout.tile_origin(newest)
+	var probe := CellBuilder.tile_pos(o2.x + 2.5, o2.y + 2.5)
+	for i in 300:
+		await get_tree().physics_frame
+		if NavigationServer2D.map_get_closest_point(map, probe).distance_to(probe) < 400.0:
+			break
+
+
+# ---------------------------------------------------------------- rounds
+
+func _start_round() -> void:
+	var piece: Dictionary = layout.pieces[newest]
+	history.append({"round": Run.round_num, "spot": newest, "theme": piece.theme, "layout": piece.layout,
+		"cells": piece.cells.map(func(c): return c.id)})
+	var title := String(CellDB.THEMES[piece.theme][0])
+	_banner("ROUND %d" % Run.round_num, title if Run.round_num == 1 else "NEW PIECE: " + title)
+	var player := _player()
+	if player:
+		player.on_round_start()
+	_spawn_wave()
+	phase = Phase.FIGHT
+	if alive.is_empty():
+		push_warning("CellDirector: no room to spawn this round's enemies")
+		_round_cleared()
+
+
+func _spawn_wave() -> void:
+	var player := _player()
+	var nav_map := get_world_2d().navigation_map
+	var used: Array = []
+	for kind in Difficulty.roster(Run.round_num):
+		var spot = _spawn_spot(player, nav_map, used)
+		if spot == null:
+			continue
+		used.append(spot)
+		var e = load(ENEMY_SCENES[kind]).instantiate()
+		e.respawn_time = 0.0
+		e.max_health *= Run.enemy_health_mult()
+		e.position = spot
+		get_parent().add_child(e)
+		alive.append(e)
+		Explosion.blast(get_parent(), spot, 90.0, 0.0, BARRIER_COLOR, {})
+
+
+# A walkable spot in the newest piece, as far from the player as it can find (the new piece is
+# usually right next to him: enemies come from its far side, not on top of him), and apart
+# from the others.
+func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
+	var best = null
+	var best_d := -1.0
+	for attempt in 60:
+		var o := MapLayout.tile_origin(newest)
+		var want := CellBuilder.tile_pos(o.x + rng.randf_range(0.2, 5.3), o.y + rng.randf_range(0.2, 5.3))
+		var spot := NavigationServer2D.map_get_closest_point(nav_map, want)
+		if spot.distance_to(want) > 30.0:
+			continue
+		var crowded := false
+		for u in used:
+			if spot.distance_to(u) < 160.0:
+				crowded = true
+		if crowded:
+			continue
+		var d := spot.distance_to(player.global_position) if player else 1000.0
+		if d > best_d:
+			best_d = d
+			best = spot
+	if best != null and best_d >= MIN_SPAWN_DISTANCE:
+		return best
+	# the new piece is too close all over: anywhere on the map far enough away
+	for attempt in 60:
+		var o2 := MapLayout.tile_origin(order[rng.randi() % order.size()])
+		var want2 := CellBuilder.tile_pos(o2.x + rng.randf_range(0.2, 5.3), o2.y + rng.randf_range(0.2, 5.3))
+		var spot2 := NavigationServer2D.map_get_closest_point(nav_map, want2)
+		if spot2.distance_to(want2) > 30.0:
+			continue
+		if player and spot2.distance_to(player.global_position) < MIN_SPAWN_DISTANCE:
+			continue
+		var crowded2 := false
+		for u in used:
+			if spot2.distance_to(u) < 160.0:
+				crowded2 = true
+		if not crowded2:
+			return spot2
+	return best
+
+
+## Called by every enemy that goes down for good.
+func on_enemy_down(npc: Node) -> void:
+	alive.erase(npc)
+	if phase == Phase.FIGHT and alive.is_empty():
+		_round_cleared()
+
+
+func _round_cleared() -> void:
+	var player := _player()
+	if player:
+		player.on_round_end()
+	if Run.round_num >= VICTORY_ROUND:
+		phase = Phase.WON
+		_banner("RUN COMPLETE", "YOU SURVIVED %d ROUNDS" % VICTORY_ROUND)
+		run_won.emit()
+		return
+	phase = Phase.CHEST
+	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
+	var nav_map := get_world_2d().navigation_map
+	var spot: Vector2 = player.global_position if player else Vector2.ZERO
+	for attempt in 30:
+		var want: Vector2 = spot + Vector2.RIGHT.rotated(randf() * TAU) * Vector2(1.0, 0.5) * randf_range(160.0, 260.0)
+		var p := NavigationServer2D.map_get_closest_point(nav_map, want)
+		if p.distance_to(want) < 25.0:
+			spot = p
+			break
+	chest = Chest.new()
+	chest.director = self
+	_world().add_child(chest)
+	chest.global_position = spot
+
+
+## The chest was opened: show the chips.
+func chest_opened() -> void:
+	phase = Phase.PICKING
+	_banner_t = 0.0
+	var p := ChipPicker.new()
+	p.choices = Run.roll_chips(4 if Run.has("black_market") else 3)
+	p.picked.connect(_on_chip_picked)
+	picker = p
+	add_child(p)
+
+
+func _on_chip_picked(id: String) -> void:
+	Run.add_chip(id)
+	Run.round_num += 1
+	if chest:
+		chest.vanish()
+		chest = null
+	picker = null
+	await get_tree().process_frame
+	# then the next piece of the map
+	var offer := layout.offer(rng, 3)
+	if offer.is_empty():
+		push_warning("CellDirector: no piece fits the map - the round is fought where you are")
+		_start_round()
+		return
+	var pp := PiecePicker.new()
+	pp.choices = offer
+	pp.picked.connect(_on_piece_picked.bind(offer))
+	picker = pp
+	add_child(pp)
+
+
+func _on_piece_picked(index: int, offer: Array) -> void:
+	picker = null
+	var piece: Dictionary = offer[index]
+	# it goes where it fits nearest the player
+	var spots := layout.spots_for(piece)
+	var player := _player()
+	var best: Vector2i = spots[0]
+	var best_d := INF
+	for s in spots:
+		var o := MapLayout.tile_origin(s)
+		var c := CellBuilder.tile_pos(o.x + 2.5, o.y + 2.5)
+		var d := c.distance_to(player.global_position) if player else 0.0
+		if d < best_d:
+			best_d = d
+			best = s
+	_attach(piece, best)
+	await _rebake_nav()
+	_start_round()
+
+
+# ---------------------------------------------------------------- drawing
+
+# Glowing barriers across the map's open edges (where the next piece could attach).
+func _draw() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for at in order:
+		var o := MapLayout.tile_origin(at)
+		for f in layout.frontier(at):
+			var side: String = f[1]
+			for r in PieceBuilder.segment_runs(layout.pieces[at], side, f[2]):
+				var a := Vector2.ZERO
+				var b := Vector2.ZERO
+				match side:
+					"nw":
+						a = Vector2(o.x - 0.5, o.y - 0.5 + r[0]); b = Vector2(o.x - 0.5, o.y - 0.5 + r[1])
+					"se":
+						a = Vector2(o.x + 5.5, o.y - 0.5 + r[0]); b = Vector2(o.x + 5.5, o.y - 0.5 + r[1])
+					"ne":
+						a = Vector2(o.x - 0.5 + r[0], o.y - 0.5); b = Vector2(o.x - 0.5 + r[1], o.y - 0.5)
+					"sw":
+						a = Vector2(o.x - 0.5 + r[0], o.y + 5.5); b = Vector2(o.x - 0.5 + r[1], o.y + 5.5)
+				var w0 := CellBuilder.tile_pos(a.x, a.y)
+				var w1 := CellBuilder.tile_pos(b.x, b.y)
+				var flick := 0.75 + 0.25 * sin(t * 7.0 + w0.x * 0.01)
+				draw_line(w0, w1, Color(BARRIER_COLOR, 0.9 * flick), 3.0)
+				for h in [40.0, 80.0, 120.0]:
+					draw_line(w0 - Vector2(0, h), w1 - Vector2(0, h), Color(BARRIER_COLOR, 0.35 * flick * (1.0 - h / 160.0)), 2.0)
+				draw_colored_polygon(PackedVector2Array([w0, w1, w1 - Vector2(0, 130), w0 - Vector2(0, 130)]), Color(BARRIER_COLOR, 0.07 * flick))
+
+
+func _banner(text: String, sub: String) -> void:
+	_banner_text = text
+	_banner_sub = sub
+	_banner_t = 3.5
+
+
+func _draw_banner(c: Control) -> void:
+	var view := c.get_viewport_rect().size
+	var font := ThemeDB.fallback_font
+	var top := "ROUND %d / %d" % [Run.round_num, VICTORY_ROUND]
+	if phase == Phase.FIGHT:
+		top += "   ·   ENEMIES LEFT %d" % alive.size()
+	elif phase == Phase.CHEST:
+		top += "   ·   OPEN THE CHEST (E)"
+	var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	c.draw_string_outline(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.85))
+	c.draw_string(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.75, 0.9))
+	if _banner_t <= 0.0 and phase != Phase.WON:
+		return
+	var a := 1.0 if phase == Phase.WON else clampf(_banner_t / 0.5, 0.0, 1.0) * clampf((3.5 - _banner_t) / 0.25, 0.0, 1.0)
+	var y := view.y * 0.3
+	var w := font.get_string_size(_banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
+	c.draw_rect(Rect2(0, y - 80, view.x, 130), Color(0, 0, 0, 0.45 * a))
+	c.draw_string_outline(font, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, 10, Color(0, 0, 0, a))
+	c.draw_string(font, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(1, 0.3, 0.75, a))
+	var w2 := font.get_string_size(_banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	c.draw_string_outline(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, a))
+	c.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.95, a))

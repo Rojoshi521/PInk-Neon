@@ -6,3 +6,5 @@
 *.tmp
 *.translation
 mono_crash.*.json
+# Test reports and renders (regenerate with the scripts in tests/)
+/tests/results/

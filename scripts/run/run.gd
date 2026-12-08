@@ -9,6 +9,7 @@ extends Node
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
+const Difficulty = preload("res://scripts/run/difficulty.gd")
 
 signal chips_changed
 
@@ -117,11 +118,11 @@ func syn(color: String, level: int) -> bool:
 
 ## How much tougher enemies are this round (health and damage multipliers).
 func enemy_health_mult() -> float:
-	return (1.0 + 0.10 * (round_num - 1)) * (1.2 if has("black_market") else 1.0)
+	return Difficulty.health_mult(round_num, has("black_market"))
 
 
 func enemy_damage_mult() -> float:
-	return (1.0 + 0.05 * (round_num - 1)) * (1.15 if has("black_market") else 1.0)
+	return Difficulty.damage_mult(round_num, has("black_market"))
 
 
 ## Picks the chips a chest offers: `count` different ones you don't have yet. Each card has a

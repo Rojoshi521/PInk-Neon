@@ -13,15 +13,43 @@ var _groups := {}     # piece name -> [nodes]
 
 
 func _ready() -> void:
-	for c in get_children():
+	rescan()
+	# map pieces added during a run (cell-built maps) are picked up too
+	child_entered_tree.connect(func(_n): _rescan_soon(), CONNECT_DEFERRED)
+
+
+var _rescan_queued := false
+
+func _rescan_soon() -> void:
+	if _rescan_queued:
+		return
+	_rescan_queued = true
+	await get_tree().process_frame
+	_rescan_queued = false
+	rescan()
+
+
+## Collects the pieces that can fade. Map cells (nodes marked "container") are looked into.
+func rescan() -> void:
+	_groups.clear()
+	_collect(self, "")
+
+
+func _collect(parent: Node, prefix: String) -> void:
+	for c in parent.get_children():
 		if not (c is Node2D):
+			continue
+		if c.get_meta("container", false):
+			_collect(c, prefix + String(c.name) + "/")
 			continue
 		var key := String(c.get_meta("piece", ""))
 		if key == "":
 			if c is Sprite2D or c.has_node("Sprite"):
-				key = c.name
+				key = prefix + String(c.name)
 			else:
 				continue
+		elif prefix != "":
+			key = prefix + key
 		if not _groups.has(key):
 			_groups[key] = []
 		_groups[key].append(c)
@@ -42,12 +70,13 @@ func _process(delta: float) -> void:
 		# Standing on top of something: he's drawn over everything, nothing needs fading.
 		if on_piece == null:
 			for n in _groups[key]:
-				if n.global_position.y > feet_y and _screen_rect(n).intersects(body):
+				if is_instance_valid(n) and n.global_position.y > feet_y and _screen_rect(n).intersects(body):
 					hide = true
 					break
 		var target := hidden_alpha if hide else 1.0
 		for n in _groups[key]:
-			n.modulate.a = move_toward(n.modulate.a, target, step)
+			if is_instance_valid(n):
+				n.modulate.a = move_toward(n.modulate.a, target, step)
 
 
 func _screen_rect(n: Node2D) -> Rect2:

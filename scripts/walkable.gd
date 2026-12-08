@@ -20,6 +20,9 @@ extends Node2D
 @export var height := 100.0                  ## Full height, in screen pixels.
 @export var open_below := false              ## People on the ground can walk under the landing (a balcony).
 @export var stairs_outline: PackedVector2Array ## The stairs' 4 corners on the floor (see above).
+## Optional (local): what it blocks on the ground is trimmed to this area. Map cells set it to
+## the cell, so stairs drawn reaching into the next cell don't block that cell's floor.
+@export var clip_to: PackedVector2Array
 
 ## Characters on the ground step onto a piece only where it's at most this high (the bottom steps).
 const MOUNT_HEIGHT := 40.0
@@ -274,7 +277,17 @@ func ground_block_polygons() -> Array:
 				result.append(piece)
 	if not open_below and flat_outline.size() >= 3:
 		result.append(flat_outline)
-	return result
+	return _clipped(result)
+
+
+func _clipped(polys: Array) -> Array:
+	if clip_to.size() < 3:
+		return polys
+	var out := []
+	for p in polys:
+		for part in Geometry2D.intersect_polygons(p, clip_to):
+			out.append(part)
+	return out
 
 
 ## What enemies' pathfinding should treat as blocked on the ground (world polygons): the whole
@@ -284,7 +297,7 @@ func nav_obstructions() -> Array:
 	if open_below and flat_outline.size() >= 3:
 		polys = [stairs_outline] if stairs_outline.size() == 4 else Geometry2D.clip_polygons(outline, flat_outline)
 	var out := []
-	for p in polys:
+	for p in _clipped(polys):
 		var g := PackedVector2Array()
 		for v in p:
 			g.append(to_global(v))

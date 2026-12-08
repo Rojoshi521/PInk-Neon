@@ -9,6 +9,7 @@ extends Node2D
 const ChipPicker = preload("res://scripts/run/chip_picker.gd")
 const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
+const Difficulty = preload("res://scripts/run/difficulty.gd")
 
 const ZONES := [
 	{"name": "LOADING YARD", "rect": [-3.0, 11.0, 6.5, 17.0]},
@@ -221,21 +222,7 @@ func _start_round(new_area: bool) -> void:
 
 
 func _roster() -> Array:
-	match Run.round_num:
-		1: return ["h1", "h1", "h1"]
-		2: return ["h1", "h1", "h2", "h2"]
-		3: return ["h1", "h2", "h2", "h3", "h4"]
-		4: return ["h1", "h2", "h3", "h4", "overseer"]
-		5: return ["h2", "h2", "h3", "h4", "overseer", "addict"]
-	# endless: more each round, elites more often
-	var extra := Run.round_num - 5
-	var list := []
-	var pool := ["h1", "h2", "h2", "h3", "h4", "h4"]
-	for i in 5 + extra:
-		list.append(pool.pick_random())
-	for i in 1 + extra / 2:
-		list.append(["overseer", "addict"].pick_random())
-	return list
+	return Difficulty.roster(Run.round_num)
 
 
 func _spawn_wave(z: int) -> void:

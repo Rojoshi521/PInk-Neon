@@ -423,7 +423,8 @@ func _can_see_player(tracking: bool) -> bool:
 		return false
 	var to := player.global_position - global_position
 	var dist := to.length()
-	var sneaking: bool = player.get("state") == "crouch"
+	# (confused or hijacked, his target can be another henchman, whose state isn't a word)
+	var sneaking: bool = player.is_in_group("player") and player.get("state") == "crouch"
 	var see := sight_range * (1.3 if tracking else 1.0) * (0.6 if sneaking and not tracking else 1.0)
 	if dist > see:
 		return false

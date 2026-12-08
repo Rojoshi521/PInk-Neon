@@ -25,6 +25,7 @@ var charges := [1, 1, 1, 1, 1]
 var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes back
 var last_id := ""                        # Neural Echo repeats this augment
 var _used_at := [-99.0, -99.0, -99.0, -99.0]
+var _clock := 0.0                        # game seconds (for Neural Fusion's 8-second window)
 var _activations := 0                    # purple Major: every 4th one repeats
 var _od_used := [false, false, false, false]   # purple Ascension: which you've used toward Neural Overdrive
 var overdrive_ready := false
@@ -94,6 +95,7 @@ func rng() -> float:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
 	if player == null or player.dead:
 		return
 	if _fracture_time > 0.0:
@@ -203,7 +205,7 @@ func use(i: int) -> void:
 			overdrive_ready = true
 			player._say("NEURAL OVERDRIVE READY - G", "purple")
 	# Neural Fusion chip: all four within 8 seconds gives one back
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	_used_at[i] = now
 	if Run.has("neural_fusion"):
 		var all_used := true
