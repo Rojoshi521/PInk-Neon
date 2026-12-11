@@ -120,7 +120,8 @@ shader_type canvas_item;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
 uniform float flash_amount = 0.0;
 void fragment() {
-	vec4 c = texture(TEXTURE, UV) * COLOR;
+	// CanvasItem already applies the texture and modulate to COLOR.
+	vec4 c = COLOR;
 	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
 	COLOR = c;
 }
@@ -155,8 +156,7 @@ const WEAPON_STATS := {
 		"shell_length": 9.0},
 }
 
-# Where the barrel tip is in each direction's art, in pixels on the art's canvas
-# (480 wide, feet at y=426). Measured from the aim poses.
+# Original art fallback (480 wide, feet at y=426). New frames carry their own anchors.
 const MUZZLE := {
 	"pistol": {"e": Vector2(393, 72), "se": Vector2(363, 98), "s": Vector2(240, 100),
 		"sw": Vector2(138, 120), "w": Vector2(81, 76), "nw": Vector2(96, 68),
@@ -620,6 +620,18 @@ func aim_point() -> Vector2:
 func muzzle_position() -> Vector2:
 	if not MUZZLE.has(weapon()):
 		return Vector2(0, -AIM_HEIGHT) # no gun: just use chest height
+	# Firing can happen on the same tick as turning or switching weapons,
+	# before update_animation has selected the new frame.
+	var pose := "aim_" + weapon() + "_" + facing
+	var frame := 0
+	if sprite.animation == "aim_" + weapon() + "_walk_" + facing:
+		pose = sprite.animation
+		frame = sprite.frame
+	if sprite.sprite_frames.has_animation(pose):
+		var tex := sprite.sprite_frames.get_frame_texture(pose, frame)
+		if tex.has_meta("effect_origin"):
+			var origin: Vector2 = tex.get_meta("effect_origin")
+			return origin * base_scale + sprite.position
 	var px: Vector2 = MUZZLE[weapon()].get(facing, Vector2(240, 120))
 	var local := (px - Vector2(240, 426)) * base_scale
 	if sprite.flip_h:
@@ -847,11 +859,12 @@ func update_animation(delta: float) -> void:
 
 	# Which art to show, best choice first. Missing art falls back to the next option.
 	var wishlist: Array
+	var variant := "_unarmed" if weapon() == "" else "_" + weapon()
 	match state:
 		"dash":
-			wishlist = ["dash", "run", "walk"]
+			wishlist = ["dash" + variant, "dash", "run", "walk"]
 		"sprint":
-			wishlist = ["run", "walk"]
+			wishlist = ["run" + variant, "run", "walk"]
 		"crouch":
 			wishlist = ["crouch_walk", "crouch"] if moving else ["crouch"]
 		_:

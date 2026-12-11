@@ -1,0 +1,64 @@
+{
+  "tool": "Built-in imagegen",
+  "transparent_background": true,
+  "images": [
+    {
+      "output": "../../art/protagonist/neon/idle.png",
+      "reference_images": [
+        "idle.jpg"
+      ],
+      "prompt": "Use case: background-extraction. A transparent production-ready game sprite atlas. Input image 1 is the exact target artwork. Remove ONLY the solid white background from this sprite sheet. Return the SAME eight standing idle sprites on true transparent alpha, retaining clean heavy BLACK outline and inner dark ink. Preserve all of the illustrated pixels as closely as possible: original dark chestnut hair with raspberry pink streaks, angular eyes, bandaged nose and stubble, maroon cropped jacket with cream shearling collar, sunset sleeve patch, left black glove and right bracelet, ripped brown cargo trousers, glowing pink battery and heavy boots. Same original proportions, facial expressions, foreshortening, scale, hand-painted shading, exact poses and original colors. Wide 2:1 horizontal canvas, 4 columns by 2 rows. Keep all 8 figures entirely separate, centered in their individual slots, uncropped with transparent margins on all sides. Top row from left: back three-quarter looking left, back, back three-quarter looking right, right profile. Bottom row from left: front three-quarter looking LEFT, front, front three-quarter looking RIGHT, left profile. The ONLY exception: mirror the figure in the BOTTOM LEFT slot so he looks toward viewer’s LEFT, currently two front diagonals looking right. No environment, no shadows on floor, no glow around the character, no white outlines, no frames, no grid lines, no text, no watermarks."
+    },
+    {
+      "output": "../../art/protagonist/neon/aim_pistol.png",
+      "reference_images": [
+        "aim_pistol.jpg"
+      ],
+      "prompt": "Use case: background-extraction. A transparent production-ready game sprite atlas. Input image 1 is the exact target artwork. Remove ONLY the solid black background from this sprite sheet. Return the SAME eight aiming a neon sidearm sprites on true transparent alpha, retaining clean heavy BLACK outline and inner dark ink. Preserve all of the illustrated pixels as closely as possible: original dark chestnut hair with raspberry pink streaks, angular eyes, bandaged nose and stubble, maroon cropped jacket with cream shearling collar, sunset sleeve patch, left black glove and right bracelet, ripped brown cargo trousers, glowing pink battery and heavy boots. Same original proportions, facial expressions, foreshortening, scale, hand-painted shading, exact poses and original colors. Wide 2:1 horizontal canvas, 4 columns by 2 rows. Keep all 8 figures entirely separate, centered in their individual slots, uncropped with transparent margins on all sides. Top row from left: back three-quarter looking left, back, back three-quarter looking right, right profile. Bottom row from left: front three-quarter looking LEFT, front, front three-quarter looking RIGHT, left profile. No environment, no shadows on floor, no glow around the character, no white outlines, no frames, no grid lines, no text, no watermarks."
+    },
+    {
+      "output": "../../art/protagonist/neon/run.png",
+      "reference_images": [
+        "run.jpg"
+      ],
+      "prompt": "Use case: background-extraction. A transparent production-ready game sprite atlas. Input image 1 is the exact target artwork. Remove ONLY the solid white background from this sprite sheet. Return the SAME eight running at full stride sprites on true transparent alpha, retaining clean heavy BLACK outline and inner dark ink. Preserve all of the illustrated pixels as closely as possible: original dark chestnut hair with raspberry pink streaks, angular eyes, bandaged nose and stubble, maroon cropped jacket with cream shearling collar, sunset sleeve patch, left black glove and right bracelet, ripped brown cargo trousers, glowing pink battery and heavy boots. Same original proportions, facial expressions, foreshortening, scale, hand-painted shading, exact poses and original colors. Wide 2:1 horizontal canvas, 4 columns by 2 rows. Keep all 8 figures entirely separate, centered in their individual slots, uncropped with transparent margins on all sides. Top row from left: back three-quarter looking left, back, back three-quarter looking right, right profile. Bottom row from left: front three-quarter looking LEFT, front, front three-quarter looking RIGHT, left profile. No environment, no shadows on floor, no glow around the character, no white outlines, no frames, no grid lines, no text, no watermarks."
+    },
+    {
+      "output": "../../art/protagonist/neon/walk.png",
+      "reference_images": [
+        "../../art/protagonist/neon/idle.png"
+      ],
+      "prompt": "Use case: identity-preserve. Create a transparent 4x2 walk-cycle key pose atlas for this very same Pink Neon hero. Image 1 is the exact idle art. Change ONLY the pose from idle to a confident casual WALK with a SHORT relaxed stride, arms gently swinging. No weapons. BOTH BOOTS fully visible and firmly touching the ground, clear gap between boots in every angle, one slightly ahead of the other. Keep the torso upright with the head centered above the hips. Preserve the exact face, dark brown tousled hair with pink streak, black rectangular eyes, nose bandage, stubble, chibi proportions, jacket with shearling collar, patch on sleeve, glove on his left hand, neon magenta wristband on his bare right hand, brown cargo pants with one torn knee, neon pink belt key fob and heavy boots. Match the dark ink, clean outlines, cel shading, original warm palette and SCALE of the reference. \nWide 2:1 format. Exactly 4 equal columns by 2 equal rows of separate sprites with ample transparent gutters. TOP left to right: back three-quarter walking AWAY to left, straight back walking away, back three-quarter walking AWAY to right, profile walking RIGHT. BOTTOM left to right: front three-quarter walking toward LEFT, walking straight FRONT, front three-quarter walking toward RIGHT, profile walking LEFT. All figures visible from top of hair through boot soles. Both feet on ground, no running or jumping, no props, no shadows, no text or grid lines, no background, genuine alpha transparency."
+    },
+    {
+      "output": "../../art/protagonist/neon/crouch.png",
+      "reference_images": [
+        "idle.jpg"
+      ],
+      "prompt": "Use case: identity-preserve. Asset: an additional transparent 2D game sprite atlas for Pink Neon. Reference image 1 defines the EXACT original adult chibi protagonist and inked art style. Draw this very same hero in a low stealth CROUCH, unarmed, knees deeply bent, boots on the ground, leaning forward, arms low. Show the eight angles of this one crouching pose, each a separate full-body sprite. Wide landscape image, grid of exactly 4 columns by 2 rows, ONE figure centered in each equal square, entire hair and both boots visible with empty gutters and clear outer margins. \nTOP ROW from left to right: back three-quarter looking away to screen LEFT, straight BACK, back three-quarter looking away to screen RIGHT, profile looking RIGHT.\nBOTTOM ROW from left to right: front three-quarter facing screen LEFT, straight FRONT, front three-quarter facing screen RIGHT, profile facing LEFT. \nPreserve reference's tousled dark chocolate brown hair with raspberry pink spikes at rear, tan skin, determined black rectangular eyes and little nose bandage and stubble, burgundy cropped aviator jacket with cream shearling collar and sunset sleeve patch, black glove and neon pink bracelet, pink battery keychain, dark brown cargo trousers with ripped knee, thick boots. Match short proportions, head size, warm hues, clean heavy black contours, subtle cel shading. Same scale for all 8. Transparent background with no ground shadows, no borders, no text, no lines or labels, no additional characters, no weapons."
+    },
+    {
+      "output": "../../art/protagonist/neon/aim_rifle.png",
+      "reference_images": [
+        "aim_pistol.jpg",
+        "idle.jpg"
+      ],
+      "prompt": "Use case: identity-preserve. Asset: an additional 2D sprite atlas for Pink Neon, on transparent background. Image 1 is the pose sheet and style reference, image 2 is the same original adult chibi hero standing for costume details. Make a variant of the first sheet in the very same aiming poses and directions, changing the little sidearm to a clearly larger stylized sci-fi video-game rifle with a chunky dark plum silhouette and three luminous hot pink stripes. Each of the 8 figures holds the same fictional prop with both hands in a steady ready stance. Use exactly the same adorable determined face, short proportions, dark brown tousled hair with hot pink rear spikes, nose bandage, light stubble, russet flight jacket, sunset sleeve patch, fluffy cream collar, glowing pink bracelet, cargo pants with ripped knee and neon key fob, heavy boots, bold black outlines and cel shading. Match the original dark warm colors exactly. Wide landscape format, exactly FOUR columns by TWO rows, full body visible including hair, boots and entire prop, all eight separate with generous transparent gutters and outer margins.\nTOP ROW left to right: view of back aiming diagonally away to screen LEFT, straight BACK aiming away with face hidden, view of back aiming diagonally away to screen RIGHT, profile aiming RIGHT.\nBOTTOM ROW left to right: front three quarter aiming diagonally toward screen LEFT, straight FRONT aiming toward viewer, front three quarter aiming diagonally toward screen RIGHT, profile aiming LEFT.\nTransparent background. No typography, no shadows on ground, no boxes, no labels, no grid lines or effects."
+    },
+    {
+      "output": "../../art/protagonist/neon/run_unarmed.png",
+      "reference_images": [
+        "../../art/protagonist/neon/run.png"
+      ],
+      "prompt": "Use case: identity-preserve. Transparent 2D game character sprite sheet, 2:1 wide. Input image 1 is the TARGET eight-way RUNNING animation sheet. Remove the handgun from every running pose. Each hand is empty and the arms naturally pump as he runs, his bare right hand clenched into a fist. Keep his left black glove and neon pink wristband. The adult hero is running UNARMED. Preserve all eight original running strides, directions, exact character design, large head and short chibi anatomy, warm dark colors and inking, pink streaks, sunset patch, cream fur collar, maroon jacket, cargo pants, neon belt fob, nose plaster, stubble, boots. Same 4 columns by 2 rows with one full figure per slot. All 8 head-to-toe sprites separate, with generous transparent margins between icons and at edge. Top row: back three-quarter running AWAY LEFT, straight back running away, back three-quarter running AWAY RIGHT, right profile running RIGHT. Bottom row: front three-quarter running toward viewer LEFT, straight FRONT running toward viewer, front three-quarter running toward viewer RIGHT, left profile running LEFT. All in mid-air, strong dynamic running silhouettes. Transparent background everywhere. No shadows on ground. No effects, text, labels, grid lines or frames."
+    },
+    {
+      "output": "../../art/protagonist/neon/run_rifle.png",
+      "reference_images": [
+        "../../art/protagonist/neon/run.png",
+        "../../art/protagonist/neon/aim_rifle.png"
+      ],
+      "prompt": "Use case: identity-preserve. Transparent 2D game character sprite sheet, 2:1 wide. Input image 1 is the TARGET eight-way RUNNING animation sheet. Replace the little pistol in each pose with the exact chunky futuristic dark plum video-game rifle with three pink stripes from image 2, same rifle across poses. The hero is sprinting carrying it close to his chest. Image 2 is a prop reference only. Preserve all eight original running strides, directions, exact character design, large head and short chibi anatomy, warm dark colors and inking, pink streaks, sunset patch, cream fur collar, maroon jacket, cargo pants, neon belt fob, nose plaster, stubble, boots. Same 4 columns by 2 rows with one full figure per slot. All 8 head-to-toe sprites separate, with generous transparent margins between icons and at edge. Top row: back three-quarter running AWAY LEFT, straight back running away, back three-quarter running AWAY RIGHT, right profile running RIGHT. Bottom row: front three-quarter running toward viewer LEFT, straight FRONT running toward viewer, front three-quarter running toward viewer RIGHT, left profile running LEFT. All in mid-air, strong dynamic running silhouettes. Transparent background everywhere. No shadows on ground. No effects, text, labels, grid lines or frames."
+    }
+  ]
+}
