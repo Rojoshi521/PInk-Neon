@@ -13,6 +13,7 @@ extends RefCounted
 
 const CellDB = preload("res://scripts/map/cell_db.gd")
 const CellBuilder = preload("res://scripts/map/cell_builder.gd")
+const Rim = preload("res://scripts/map/city_rim.gd")
 
 const SIZE := 6
 const LAYOUTS := [
@@ -174,7 +175,7 @@ static func light_and_cover(cell: Dictionary) -> Vector2i:
 		var what: String = pr[0]
 		if CellBuilder.LIGHT_PROPS.has(what):
 			lights += 1
-		if CellBuilder.COVER_PROPS.has(what):
+		if CellBuilder.COVER_PROPS.has(what) or what.begins_with("city:"):
 			cover += 1
 		elif what.begins_with("t:") or what.begins_with("p:"):
 			if not CellBuilder.FLAT.has(what.get_file()):
@@ -276,6 +277,11 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 	root.y_sort_enabled = true
 	root.set_meta("container", true)
 	root.set_meta("piece", piece)
+	var rim := Rim.new()
+	rim.name = "Rim"
+	rim.z_index = -8
+	rim.corners = outline()
+	root.add_child(rim)
 	var k := 0
 	for c in piece.cells:
 		k += 1

@@ -301,6 +301,62 @@ const THEMES := {
 		["Stairwell", "corner", S3, ALLEY, {}, [["p:room_stairwell", 0.55, 0.55, 0.45, false], ["t:trash/trash_cans", 2.1, 0.3, R, false]], Vector2(1.9, 2.0)],
 		["Utility Room", "corner", S3, ALLEY, {}, [["p:room_utility", 0.55, 0.55, 0.45, false], ["ElectricalBox", 2.1, 0.3, 0, false]], Vector2(1.7, 2.1)],
 	]],
+	# city props: key, tile i / j, drawn width in pixels, solid span in
+	# tiles along i / j, and the ground anchor as a fraction of the sprite.
+	"district": ["AFTER HOURS", [
+		["Sakura Crossing", "corner", BIG, ALLEY, {
+			Vector2i(2, 2): "drain", Vector2i(1, 2): "pink", Vector2i(1, 3): "neon",
+			Vector2i(3, 3): "pool", Vector2i(3, 2): "blue", Vector2i(4, 3): "neon",
+			Vector2i(4, 5): "zebra", Vector2i(5, 5): "zebra"}, [
+			["city:noodles", 0.45, 1.45, 482, Vector2(1.31,2.02), Vector2(.5,.78)],
+			["city:sakura", 2.93, .56, 367, Vector2(.86,.86), Vector2(.5,.865)],
+			["city:billboard", 5.12, 3.36, 238, Vector2(.45,1.5), Vector2(.5,.82)],
+			["HalfWall", 1.68, 4.92, 0, true]], Vector2(2.55,2.63)],
+		["Midnight Arcade", "side", BIG, ALLEY, {
+			Vector2i(1,2):"pink", Vector2i(4,4):"neon", Vector2i(3,2):"drain"}, [
+			["city:arcade", .72, 1.1, 486, Vector2(1.86,1.33), Vector2(.5,.865)],
+			["city:coupe", 4.62, 1.68, 349, Vector2(.94,1.51), Vector2(.5,.75)],
+			["city:vending", 2.73, .16, 136, Vector2(.43,.52), Vector2(.5,.92)],
+			["Streetlamp", 1.16, 4.76, 0, false]], Vector2(3,3)],
+		["Last Train", "side", BIG, ALLEY, {Vector2i(3,1):"blue"}, [
+			["city:metro", 1.13, .58, 488, Vector2(1.95,1.46), Vector2(.5,.78)],
+			["city:tickets", .31, 2.42, 169, Vector2(.52,.68), Vector2(.5,.9)],
+			["city:shelter", 4.62, 2.96, 422, Vector2(.87,1.98), Vector2(.5,.79)],
+			["Betty", 2.35, 4.68, 0, false]], Vector2(2.29,2.55)],
+		["Service Lane", "corner", BIG, ALLEY, {
+			Vector2i(2,2):"arrow", Vector2i(2,3):"lane", Vector2i(2,4):"dash", Vector2i(2,5):"lane"}, [
+			["city:workshop", .65, 1.23, 465, Vector2(1.46,1.76), Vector2(.5,.85)],
+			["city:bench", .58, 3.42, 165, Vector2(.47,.63), Vector2(.5,.9)],
+			["city:tow", 4.4, .96, 335, Vector2(.99,1.47), Vector2(.5,.76)],
+			["FloorLight", 4.68, 4.18, 0, false]], Vector2(2.71,2.88)],
+		["Skyline Plaza", "corner", BIG, ALLEY, {Vector2i(3,3):"brass",Vector2i(2,3):"marble"}, [
+			["city:hq", 1.1, 1.12, 552, Vector2(2.02,2.02), Vector2(.5,.84)],
+			["city:sakura", 4.4, 1.12, 320, Vector2(.76,.76), Vector2(.5,.865)],
+			["city:terminal", 1.2, 4.38, 129, Vector2(.48,.51), Vector2(.5,.86)],
+			["Betty", 4.7, 4.62, 0, false]], Vector2(3.13,3.08)],
+		["Night Shift", "side", BIG, ALLEY, {
+			Vector2i(3,1):"hatched",Vector2i(3,2):"freight",Vector2i(3,3):"hatched"}, [
+			["city:factory", 1.32, .71, 545, Vector2(1.85,1.97), Vector2(.5,.83)],
+			["city:truck", 1.36, 4.39, 337, Vector2(1,1.46), Vector2(.5,.76)],
+			["Boxes", 4.84, 3.61, 0, false], ["FloorLight", 4.48, .68, 0, true]], Vector2(2.96,2.75)],
+		["Lantern Row", "side", BIG, ALLEY, {
+			Vector2i(2,3):"neon",Vector2i(3,2):"pink",Vector2i(1,4):"rain"}, [
+			["city:ramen", .51, 2.67, 415, Vector2(1.36,1.47), Vector2(.5,.84)],
+			["city:diner", 2.42, .52, 448, Vector2(1.62,1.46), Vector2(.5,.84)],
+			["city:phone", 4.78, 4.5, 151, Vector2(.59,.61), Vector2(.5,.88)],
+			["Streetlamp", .49, 4.9, 0, false]], Vector2(2.72,2.8)],
+		["Motel Strip", "side", BIG, ALLEY, {Vector2i(3,3):"junction",Vector2i(4,4):"neon"}, [
+			["city:flats", .69, 1.5, 497, Vector2(1.45,2.05), Vector2(.5,.81)],
+			["city:van", 4.26, 1.14, 322, Vector2(.97,1.47), Vector2(.5,.78)],
+			["city:cart", 1.07, 3.7, 94, Vector2(.4,.4), Vector2(.5,.9)],
+			["Betty", 3.81, 4.68, 0, false]], Vector2(2.51,2.67)],
+		["Club Circuit", "corner", BIG, ALLEY, {
+			Vector2i(1,2):"pink",Vector2i(2,2):"pool",Vector2i(3,3):"neon"}, [
+			["city:club", 1.01, .74, 502, Vector2(1.97,1.74), Vector2(.5,.855)],
+			["city:billboard", 1.3, 4.44, 240, Vector2(.45,1.5), Vector2(.5,.82)],
+			["city:patrol", 4.79, 2.6, 340, Vector2(.97,1.52), Vector2(.5,.76)],
+			["FloorLight", 3.41, .38, 0, false]], Vector2(2.77,2.86)],
+	]],
 	"landmarks": ["LANDMARKS", [
 		["Garage", "corner", BIG, ALLEY, {Vector2i(5, 4): "p", Vector2i(4, 5): "p"}, [
 			["p:bldg_garage", 2.0, 2.0, 0.95, false], ["Dumpster", 3.7, 3.3, 0, false],
@@ -385,7 +441,7 @@ static func declutter(props: Array, size: Vector2i) -> Array:
 		var pr: Array = props[k]
 		var what: String = pr[0]
 		var file := what.substr(2).get_file() if what.contains(":") else what   # "t:walls/walls_01" -> walls_01, "p:ramp" -> ramp
-		if KEEP_PROPS.has(what) or file.begins_with("bldg_") or file.begins_with("room_") or STRUCTURES.has(file):
+		if KEEP_PROPS.has(what) or what.begins_with("city:") or file.begins_with("bldg_") or file.begins_with("room_") or STRUCTURES.has(file):
 			keep.append([k, pr])
 		elif _is_line(file) and _on_edge(pr, size):
 			keep.append([k, pr])

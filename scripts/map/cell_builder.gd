@@ -16,7 +16,8 @@ extends RefCounted
 const CellDB = preload("res://scripts/map/cell_db.gd")
 const ArtShapes = preload("res://scripts/map/art_shapes.gd")
 const WalkableScript = preload("res://scripts/walkable.gd")
-const GLARE = preload("res://scripts/shaders/soft_glare.gdshader")
+const City = preload("res://scripts/map/city_art.gd")
+const Ground = preload("res://scripts/map/city_ground.gd")
 
 const TILE_W := 128.0
 const TILE_H := 64.0
@@ -37,22 +38,6 @@ const PROP_SCENES := {
 const LIGHT_PROPS := ["Streetlamp", "Betty", "HalfWall", "FloorLight"]
 const COVER_PROPS := ["Dumpster", "Barrel", "Boxes", "HalfWall", "ElectricalBox", "Barrier"]
 
-## Where each baked floor tile's top-face centre is (pixels into the picture), from the Alley.
-const FLOOR_OFFSETS := {
-	"floor_floor_01": Vector2(-132.45, -68.42), "floor_floor_02": Vector2(-131.12, -67.76),
-	"floor_floor_03": Vector2(-129.79, -67.09), "floor_floor_04": Vector2(-130.67, -67.54),
-	"floor_floor_06": Vector2(-134.22, -69.31), "floor_floor_07": Vector2(-131.12, -67.76),
-	"floor_floor_08": Vector2(-129.79, -67.09), "floor_floor_11": Vector2(-133.33, -68.87),
-	"floor_floor_12": Vector2(-131.12, -67.76), "floor_floor_13": Vector2(-129.79, -67.09),
-	"floor_floor_14": Vector2(-130.67, -67.54), "floor_floor_15": Vector2(-135.1, -69.76),
-	"floor_floor_16": Vector2(-134.66, -69.53), "floor_floor_17": Vector2(-131.12, -67.76),
-	"floor_floor_18": Vector2(-129.79, -67.09), "floor_floor_19": Vector2(-130.67, -67.54),
-	"floor_floor_20": Vector2(-136.87, -70.64), "floor_puddles_11": Vector2(-140.85, -72.64),
-	"floor_puddles_12": Vector2(-128.46, -66.43), "floor_puddles_13": Vector2(-127.58, -65.98),
-	"floor_puddles_14": Vector2(-128.02, -66.2), "floor_puddles_15": Vector2(-137.76, -71.09),
-}
-## Floor tiles that also come mirrored (art/map/<name>_m.png).
-const NO_MIRROR := ["floor_floor_01", "floor_floor_02", "floor_floor_03", "floor_floor_04", "floor_floor_12"]
 
 ## Rubbish lying flat on the floor: drawn under everyone, nothing to bump into.
 const FLAT := ["trash_newspaper", "trash_papers", "trash_cans", "trash_cigarettes", "trash_stain_big",
@@ -115,7 +100,6 @@ const ROOM_LEFT := Vector2(0.06, 0.71)
 const ROOM_RIGHT := Vector2(0.94, 0.71)
 const ROOM_FLOOR_DEPTH := 0.82
 
-static var _floor_material: ShaderMaterial
 static var _cache := {}
 
 
@@ -133,7 +117,7 @@ static func outline(size: Vector2i) -> PackedVector2Array:
 		tile_pos(size.x - 0.5, size.y - 0.5), tile_pos(-0.5, size.y - 0.5)])
 
 
-## Builds one cell. The same seed always gives the same floor tiles and lamp colours.
+## Builds one cell. The same seed always gives the same floor and facade.
 static func build(cell: Dictionary, seed := 0) -> Node2D:
 	var root := Node2D.new()
 	root.name = String(cell.name).to_pascal_case().replace("-", "")
@@ -144,28 +128,23 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 	root.set_meta("info", info)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell.id) ^ seed
-	_build_floor(cell, root, rng, info)
+	_build_floor(cell, root, rng)
 	var decals := Node2D.new()
 	decals.name = "Decals"
 	decals.z_index = -9
-	decals.material = _glare()
 	root.add_child(decals)
 	var n := 0
 	for pr in cell.props:
 		n += 1
-		_place(cell, pr, n, root, decals, info)
+		if pr[0].begins_with("city:"):
+			_city_prop(cell, pr, n, rng, root, decals, info)
+		else:
+			_place(cell, pr, n, root, decals, info)
 	var spot := Marker2D.new()
 	spot.name = "PlayerStart"
 	spot.position = tile_pos(cell.spot.x, cell.spot.y)
 	root.add_child(spot)
 	return root
-
-
-static func _glare() -> ShaderMaterial:
-	if _floor_material == null:
-		_floor_material = ShaderMaterial.new()
-		_floor_material.shader = GLARE
-	return _floor_material
 
 
 static func _load(path: String) -> Resource:
@@ -176,37 +155,14 @@ static func _load(path: String) -> Resource:
 
 # ---------------------------------------------------------------- floor
 
-static func _build_floor(cell: Dictionary, root: Node2D, rng: RandomNumberGenerator, info: Dictionary) -> void:
+static func _build_floor(cell: Dictionary, root: Node2D, rng: RandomNumberGenerator) -> void:
 	var fl := Node2D.new()
 	fl.name = "Floor"
 	fl.z_index = -10
-	fl.material = _glare()
 	root.add_child(fl)
-	var size: Vector2i = cell.size
-	var floors: Array = cell.floors
-	var road: bool = floors == CellDB.ROAD
-	for j in size.y:
-		for i in size.x:
-			var key: String = floors[rng.randi() % floors.size()]
-			if road:
-				key = CellDB.ROAD[(i + j) % 3]
-			match String(cell.special.get(Vector2i(i, j), "")):
-				"p":
-					key = CellDB.PUDDLE[rng.randi() % CellDB.PUDDLE.size()]
-				"x":
-					key = "floor_floor_03"
-			var mirror := not road and not NO_MIRROR.has(key) and rng.randf() < 0.5
-			var tex := _load("res://art/map/%s%s.png" % [key, "_m" if mirror else ""]) as Texture2D
-			if tex == null:
-				info.errors.append("missing floor tile " + key)
-				continue
-			var s := Sprite2D.new()
-			s.texture = tex
-			s.centered = false
-			s.offset = FLOOR_OFFSETS.get(key, Vector2(-131, -68))
-			s.position = tile_pos(i, j)
-			s.use_parent_material = true
-			fl.add_child(s)
+	for j in cell.size.y:
+		for i in cell.size.x:
+			fl.add_child(Ground.tile(Ground.choose(cell, i, j, rng), tile_pos(i, j)))
 
 
 # ---------------------------------------------------------------- props
@@ -230,8 +186,15 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 			# starts broken and stays dark
 			node.ready.connect(func(): node.switch_off(1.0e9), CONNECT_ONE_SHOT)
 		if LIGHT_PROPS.has(what) or what == "LampOff":
+			City.fixture(node, what, cell.id)
 			info.lights += 1 if what != "LampOff" else 0
+			if cell.id == "district/sakura_crossing":
+				City.scatter(decals, "cone", at + Vector2(178,84), 74)
+				City.scatter(decals, "grass", at + Vector2(-129,-43), 72)
+				City.scatter(decals, "grass", at + Vector2(136,93), 67)
 		if COVER_PROPS.has(what):
+			if not LIGHT_PROPS.has(what):
+				City.cover(node, what, cell.id)
 			info.cover += 1
 		# flipped: lights and half walls mirror themselves (collision too) when they start up
 		var mirror := bool(pr[4]) and "mirrored" in node
@@ -255,6 +218,10 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 					extra.polygon = _flip_x(parts[k]) if mirror else parts[k]
 					node.add_child(extra)
 		return
+	var file := what.substr(2).get_file()
+	if FLAT.has(file):
+		# Keep visual detail at the edges of the travel lanes.
+		return
 	var path := ""
 	if what.begins_with("t:"):
 		path = "res://art/tiles/" + what.substr(2) + ".png"
@@ -263,21 +230,16 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 	else:
 		info.errors.append("unknown prop " + what)
 		return
-	var tex := _load(path) as Texture2D
-	if tex == null:
-		info.errors.append("missing art " + path)
-		return
+	var tex: Texture2D
+	if not City.RESKINS.has(file):
+		tex = _load(path) as Texture2D
+		if tex == null:
+			info.errors.append("missing art " + path)
+			return
 	if not ArtShapes.SHAPES.has(path):
 		info.errors.append("no shape for %s (run tests/bake_art_shapes.gd)" % path)
 		return
 	var art := Art.new(path, tex, ArtShapes.SHAPES[path], float(pr[3]), bool(pr[4]))
-	var file := path.get_file().get_basename()
-	if FLAT.has(file):
-		var d := art.sprite()
-		d.position = at
-		d.use_parent_material = true
-		decals.add_child(d)
-		return
 	if BUILDINGS.has(file):
 		_building(cell, art, BUILDINGS[file], at, n, root, info)
 	elif CLIMBS.has(file):
@@ -297,6 +259,37 @@ static func _is_line(file: String) -> bool:
 		if file.begins_with(p):
 			return true
 	return false
+
+
+# District scenery has explicit ground dimensions in tiles. A canopy or
+# overhanging sign is never part of the player's walking collision.
+static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGenerator,
+		root: Node2D, decals: Node2D, info: Dictionary) -> void:
+	var at := tile_pos(pr[1], pr[2])
+	var source: String = pr[0].substr(5)
+	var key := source
+	if City.VARIANTS.has(pr[0]):
+		var variants: Array = City.VARIANTS[pr[0]]
+		key = variants[rng.randi() % variants.size()]
+	var body := StaticBody2D.new()
+	body.name = key.to_pascal_case() + str(n)
+	body.collision_mask = 0
+	body.position = at
+	root.add_child(body)
+	var span: Vector2 = pr[4] * .5
+	var foot := PackedVector2Array()
+	for p in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
+		foot.append(tile_pos(p.x * span.x, p.y * span.y))
+	# Variants keep the original building's base and hitbox height.
+	var rect: Rect2 = City.Atlas.REGIONS[source][1]
+	var s := Sprite2D.new()
+	s.name = "Sprite"
+	City.skin(s, key, pr[3], pr[5], pr[3] * rect.size.y / rect.size.x)
+	body.add_child(s)
+	_add_solid_shapes(cell, body, [foot], s.get_rect().position.y * s.scale.y, at, key, info)
+	info.cover += 1
+	City.shadow(body, pr[3])
+	City.dress(body, decals, key, pr[3])
 
 
 # A solid piece: footprint from the art's base (left, front, right corners), pulled in a little.
@@ -522,6 +515,7 @@ static func _body(name: String, at: Vector2, art: Art, root: Node2D) -> StaticBo
 	var s := art.sprite()
 	s.name = "Sprite"
 	body.add_child(s)
+	City.structure(body, s, art.path.get_file().get_basename(), art.w * art.scale, art.flip)
 	root.add_child(body)
 	return body
 

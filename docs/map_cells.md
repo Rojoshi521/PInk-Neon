@@ -1,7 +1,8 @@
 # Pink Neon - Map Cells
 
-> **Built in Godot (2026-12-07).** All 88 cells below are playable, with real collision, stairs,
-> enemy pathfinding and lights.
+> **97 playable cells in nine themes.** The original 88 layouts below share the new terrain
+> renderer with nine [After Hours blocks](city_art.md). To explore them in Godot, run
+> `scenes/levels/sakura_crossing.tscn` with F6 and press N to cycle through the blocks.
 >
 > | File | What it does |
 > |---|---|
@@ -17,8 +18,9 @@
 >   connected (assuming a wall right outside every side), openings match `cell_openings.gd`, enemies
 >   path from the start to every opening, the real player walks out through every opening, every
 >   stairs climbed up and back down. After changing a cell run it once with `UPDATE_OPENINGS=1`.
-> - `test_pieces.gd` - 60 generated pieces per theme follow the rules; 40 built pieces walk end to
->   end; 6 maps of 9 pieces all join, are reachable on foot and by enemy pathfinding.
+> - `test_pieces.gd` checks 60 generated pieces per theme and walks 45 built pieces. It checks the
+>   connections on six nine-piece maps and builds and walks two of them.
+> - `test_terrain.gd` checks the atlas bounds, tile surfaces, fixture states, preview cycling and the outer rim.
 > - `render_cells.gd` - pictures of the built cells with collision drawn on (needs a window).
 > - `bake_art_shapes.gd` - re-measures art footprints after adding art to a cell.
 >

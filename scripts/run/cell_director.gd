@@ -123,6 +123,9 @@ func _attach(piece: Dictionary, at: Vector2i) -> void:
 	node.position = CellBuilder.tile_pos(o.x, o.y)
 	node.set_meta("grid", at)
 	_world().add_child(node)
+	for part in _world().get_children():
+		if part.has_meta("grid") and part.has_node("Rim"):
+			part.get_node("Rim").connect_piece(part.get_meta("grid"), layout)
 	_tag_vaultable(node)
 	_build_walls()
 
@@ -432,10 +435,12 @@ func _draw() -> void:
 				var w0 := CellBuilder.tile_pos(a.x, a.y)
 				var w1 := CellBuilder.tile_pos(b.x, b.y)
 				var flick := 0.75 + 0.25 * sin(t * 7.0 + w0.x * 0.01)
-				draw_line(w0, w1, Color(BARRIER_COLOR, 0.9 * flick), 3.0)
-				for h in [40.0, 80.0, 120.0]:
-					draw_line(w0 - Vector2(0, h), w1 - Vector2(0, h), Color(BARRIER_COLOR, 0.35 * flick * (1.0 - h / 160.0)), 2.0)
-				draw_colored_polygon(PackedVector2Array([w0, w1, w1 - Vector2(0, 130), w0 - Vector2(0, 130)]), Color(BARRIER_COLOR, 0.07 * flick))
+				# Pulse over the rim only where another piece can attach.
+				draw_line(w0, w1, Color(1,.8,.96,.67 * flick), 2.5, true)
+				var lift := Vector2(0,52)
+				draw_polygon(PackedVector2Array([w0, w1, w1-lift, w0-lift]),
+					PackedColorArray([Color(BARRIER_COLOR,.13*flick), Color(BARRIER_COLOR,.13*flick),
+						Color(BARRIER_COLOR,0),Color(BARRIER_COLOR,0)]))
 
 
 func _banner(text: String, sub: String) -> void:

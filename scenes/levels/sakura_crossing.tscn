@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/map_test.tscn" id="1"]
+
+[node name="SakuraCrossing" instance=ExtResource("1")]
+first_landmark = "district/sakura_crossing"
+pieces = 1
+map_seed = 39

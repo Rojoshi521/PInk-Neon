@@ -14,6 +14,7 @@ const PieceBuilder = preload("res://scripts/map/piece_builder.gd")
 const MapLayout = preload("res://scripts/map/map_layout.gd")
 
 @export var pieces := 9
+@export var first_landmark := ""
 @export var map_seed := 0          ## 0 = random
 
 var layout: MapLayout
@@ -38,6 +39,10 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_N:
+			if not first_landmark.is_empty():
+				var cell := CellDB.get_cell(first_landmark)
+				var landmarks := CellDB.cells_of(cell.theme, "landmark")
+				first_landmark = landmarks[(landmarks.find(cell) + 1) % landmarks.size()].id
 			_seed = randi()
 			build()
 		elif event.physical_keycode == KEY_ESCAPE:
@@ -55,7 +60,12 @@ func build() -> void:
 	rng.seed = _seed
 	layout = MapLayout.new()
 	var themes := CellDB.themes()
-	layout.place(PieceBuilder.generate(themes[rng.randi() % themes.size()], rng), Vector2i.ZERO)
+	if first_landmark.is_empty():
+		layout.place(PieceBuilder.generate(themes[rng.randi() % themes.size()], rng), Vector2i.ZERO)
+	else:
+		var first := CellDB.get_cell(first_landmark)
+		layout.place({"theme": first.theme, "layout": "landmark",
+			"cells": [{"id":first.id, "at":Vector2i.ZERO}]}, Vector2i.ZERO)
 	var order := [Vector2i.ZERO]
 	while layout.pieces.size() < pieces:
 		var offer := layout.offer(rng, 3)
@@ -74,6 +84,7 @@ func build() -> void:
 	var k := 0
 	for at in order:
 		var node := PieceBuilder.build(layout.pieces[at], _seed + k * 31)
+		node.get_node("Rim").connect_piece(at, layout)
 		var o := MapLayout.tile_origin(at)
 		node.position = CellBuilder.tile_pos(o.x, o.y)
 		node.set_meta("map_part", true)
@@ -137,3 +148,5 @@ func _process(_delta: float) -> void:
 			if rel.x >= -0.5 and rel.y >= -0.5 and rel.x < cell.size.x - 0.5 and rel.y < cell.size.y - 0.5:
 				where = "%s  (%s)" % [cell.name, cell.theme_title]
 	_label.text = "MAP TEST   seed %d   %d pieces   N: new map   Esc: menu\nStanding in: %s" % [_seed, layout.pieces.size(), where]
+	if not first_landmark.is_empty():
+		_label.text = "%s     [N] Next block     [Esc] Menu" % CellDB.get_cell(first_landmark).name

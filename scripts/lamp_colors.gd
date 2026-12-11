@@ -58,6 +58,7 @@ const LIGHT := {
 @onready var _head: Sprite2D = get_node_or_null("HeadGlow")
 
 var colour := ""
+var atlas_light := false   # Cell-run fixtures share a shader across their y-sorted slices.
 var _wait := 0.0
 var _tween: Tween
 var _down := false              # betty head pushed down
@@ -164,10 +165,13 @@ func _change_to(next: String) -> void:
 
 func _set_colour(c: String) -> void:
 	colour = c
-	var art: Texture2D = load((down_path if _down and down_path != "" else art_path) % c)
-	for s in _art_sprites():
-		s.texture = art
-	_update_head()
+	if atlas_light:
+		_sprite.material.set_shader_parameter("tube", LIGHT[c])
+	else:
+		var art: Texture2D = load((down_path if _down and down_path != "" else art_path) % c)
+		for s in _art_sprites():
+			s.texture = art
+		_update_head()
 	if _beam:
 		_beam.texture = load(beam_path % c)
 	if _light:
@@ -186,6 +190,8 @@ func _art_sprites() -> Array:
 
 # Flip everything left-right around the light's base point.
 func _mirror() -> void:
+	if atlas_light and has_node("Shadow"):
+		$Shadow.scale.x *= -1
 	for s in _art_sprites() + [_beam, _head]:
 		if s == null or s.texture == null:
 			continue
@@ -246,6 +252,9 @@ func _zone_radius() -> float:
 # Betty head down (true) or up (false): swaps the art, keeps the colour.
 func _set_down(down: bool) -> void:
 	_down = down
+	if atlas_light:
+		_sprite.scale.y = _art_scale[_sprite].y * (.72 if down else 1.0)
+		return
 	if colour != "":
 		var art: Texture2D = load((down_path if _down else art_path) % colour)
 		for s in _art_sprites():
@@ -273,12 +282,16 @@ func _set_spread(k: float) -> void:
 
 # Spring bounce: stretches the art up from its base (1 = normal).
 func _set_bounce(f: float) -> void:
+	if atlas_light and _down:
+		f *= .72
 	for s in _art_scale:
 		s.scale = Vector2(_art_scale[s].x, _art_scale[s].y * f)
 
 
 # 0 = light off, 1 = fully on. The lamp art stays; only the beam and the light dim.
 func _set_power(p: float) -> void:
+	if atlas_light:
+		_sprite.material.set_shader_parameter("power", p)
 	if _beam:
 		_beam.modulate.a = beam_strength * p
 	if _light:

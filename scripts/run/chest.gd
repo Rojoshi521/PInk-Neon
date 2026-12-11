@@ -2,7 +2,7 @@ extends Node2D
 ## The chest that drops when an area is cleared. It falls in on a beam of light; walk up to it
 ## and press E to open it and choose a microchip.
 
-const TEX := preload("res://art/props/chest/chest.png")
+const City = preload("res://scripts/map/city_art.gd")
 const FloatText = preload("res://scripts/effects/float_text.gd")
 
 @export var height_px := 120.0        ## how tall it is on screen
@@ -18,10 +18,7 @@ var _near := false
 
 
 func _ready() -> void:
-	_sprite = Sprite2D.new()
-	_sprite.texture = TEX
-	_sprite.scale = Vector2.ONE * (height_px / TEX.get_height())
-	_sprite.offset = Vector2(0, -TEX.get_height() * 0.42)
+	_sprite = City.sprite("chip", height_px * .94, Vector2(.5,.9))
 	add_child(_sprite)
 	_light = PointLight2D.new()
 	var g := GradientTexture2D.new()
