@@ -72,8 +72,8 @@ func _ready() -> void:
 	_grenade_cd = grenade_first_delay
 	_laser = Laser.new()
 	_laser.hench = self
-	add_child.call_deferred(_laser)
 	_laser.top_level = true
+	add_child(_laser)
 
 
 ## Where the rifle tip is drawn, in world space.
@@ -82,8 +82,30 @@ func muzzle_world() -> Vector2:
 
 
 func _muzzle_offset() -> Vector2:
+	# Tracking may turn the guard before this tick's animation update.
+	var pose := aim_anim + "_" + facing
+	if sprite.animation == "hurt_aim_" + facing:
+		pose = sprite.animation
+	var frames := sprite.sprite_frames
+	if frames.has_animation(pose):
+		var tex := frames.get_frame_texture(pose, sprite.frame if sprite.animation == pose else 0)
+		if tex and tex.has_meta("effect_origin"):
+			return tex.get_meta("effect_origin") * sprite.scale
 	var art: Vector2 = muzzle_px.get(facing, MUZZLE[facing]) if not muzzle_px.is_empty() else MUZZLE[facing]
 	return (art - ART_FEET) * sprite.scale
+
+
+func _update_animation(delta: float) -> void:
+	super(delta)
+	# A flinch can interrupt playback. Resume the matching pose on the
+	# move's clock, including when a status effect slows or pauses it.
+	if _move == "throw" and sprite.animation == "throw_" + facing and _move_len > 0.0:
+		var count := sprite.sprite_frames.get_frame_count(sprite.animation)
+		var frame := mini(floori(count * _move_t / _move_len), count - 1)
+		if _fired:
+			frame = maxi(frame, mini(ceili(count * grenade_release), count - 1))
+		sprite.speed_scale = 0.0
+		sprite.set_frame_and_progress(frame, 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -227,6 +249,16 @@ func _throw_grenade() -> void:
 	var g := Grenade.new()
 	g.from = global_position + to_target.normalized() * 20.0
 	g.from_height = 190.0 + height
+	var clip := "throw_" + facing
+	var frames := sprite.sprite_frames
+	if frames.has_animation(clip):
+		var count := frames.get_frame_count(clip)
+		var held := clampi(floori(count * grenade_release), 0, count-1)
+		var tex := frames.get_frame_texture(clip, held)
+		if tex and tex.has_meta("effect_origin"):
+			var hand: Vector2 = tex.get_meta("effect_origin") * sprite.scale
+			g.from = global_position + Vector2(hand.x, 0)
+			g.from_height = height - hand.y
 	g.to = target
 	g.to_height = float(player.get("height"))
 	g.thrower = self

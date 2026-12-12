@@ -44,7 +44,7 @@ var indices: PackedInt32Array
 var effect: Vector2
 
 
-func _bake(output: String, aim_action: String) -> void:
+func _bake(output: String, aim_action: String, clips: Dictionary = CLIPS) -> void:
 	if sheet.get_size() != Vector2(1774, 2661):
 		push_error("Unexpected guard sheet size. Check the registration points.")
 		quit(1)
@@ -56,14 +56,14 @@ func _bake(output: String, aim_action: String) -> void:
 		view = mini(d, 8 - d)
 		mirror = -1.0 if d > 4 else 1.0
 		forward = Vector2.DOWN.rotated(-d * PI / 4.0)
-		for action in CLIPS:
+		for action in clips:
 			var clip_id: String = action
 			if action == "aim":
 				clip_id = aim_action
 			elif action == "advance":
 				clip_id = aim_action + "_walk"
 			var name: String = clip_id + "_" + DIRS[d]
-			var clip: Array = CLIPS[action]
+			var clip: Array = clips[action]
 			frames.add_animation(name)
 			frames.set_animation_speed(name, clip[1])
 			frames.set_animation_loop(name, clip[2])
@@ -140,11 +140,12 @@ func _cap(outline: PackedVector2Array, rect: Rect2, center: Vector2, top: bool) 
 
 
 # Underpaint with the black of the jacket outline at the pivot.
-func _rim(at: Vector2, radius: float) -> void:
+func _rim(at: Vector2, radius: float, swatch := Vector2.ZERO) -> void:
+	var uv := (ink if swatch == Vector2.ZERO else swatch) / sheet.get_size()
 	var first := vertices.size()
 	for i in 20:
 		vertices.append(FEET + at + Vector2.from_angle(i*TAU/20) * radius)
-		uvs.append(ink/sheet.get_size())
+		uvs.append(uv)
 	for i in range(1,19):
 		indices.append_array(PackedInt32Array([first, first+i, first+i+1]))
 

@@ -8,9 +8,9 @@ var actor: String
 var failures := 0
 
 
-func _check_guard(id: String, aim: String) -> void:
+func _check_guard(id: String, aim: String, special := "") -> void:
 	actor = id
-	actions = ["idle", "walk", "run", aim, aim + "_walk", "hurt", "hurt_aim", "down"]
+	actions = ["idle", "walk", "run", aim, special if special else aim + "_walk", "hurt", "hurt_aim", "down"]
 	_run.call_deferred()
 
 
@@ -48,7 +48,7 @@ func _run() -> void:
 				_check(false, "Missing " + clip)
 				continue
 			_check(guard.sprite.animation == clip, "Expected %s, got %s" % [clip, guard.sprite.animation])
-			_check(frames.get_animation_loop(clip) == (action not in ["hurt", "hurt_aim", "down"]), "Bad loop in " + clip)
+			_check(frames.get_animation_loop(clip) == (action not in ["hurt", "hurt_aim", "down", "throw"]), "Bad loop in " + clip)
 			_check(frames.get_frame_count(clip) >= (12 if moving else 5), "Missing poses in " + clip)
 			for i in frames.get_frame_count(clip):
 				var tex := frames.get_frame_texture(clip, i) as MeshTexture
@@ -66,6 +66,7 @@ func _run() -> void:
 				poses += 1
 	guard.dead = false
 	guard.shake_timer = 0
+	_check_special(guard)
 	guard.anim_action = "run"
 	guard.velocity = Vector2.RIGHT * 250
 	guard._update_animation(0.0)
@@ -95,6 +96,10 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
+func _check_special(_guard: Node) -> void:
+	pass
+
+
 func _gallery(src: AnimatedSprite2D) -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(1770, 1752)
@@ -105,11 +110,12 @@ func _gallery(src: AnimatedSprite2D) -> void:
 	bg.color = Color("#201933")
 	bg.size = vp.size
 	vp.add_child(bg)
-	var samples := [0, 1, 0, 0, 9, 2, 2, 9]
+	var throwing := actions[4] == "throw"
+	var samples := [0, 1, 0, 0, 14 if throwing else 9, 2, 2, 9]
 	for col in 8:
 		_label(vp, DIRS[col].to_upper(), 214 + 206 * col, 12)
 	for row in actions.size():
-		_label(vp, ["Idle","Walk","Run","Aim","Advance","Hit","Hit in aim","Down"][row], 21, 135 + row * 212)
+		_label(vp, ["Idle","Walk","Run","Aim","Throw" if throwing else "Advance","Hit","Hit in aim","Down"][row], 21, 135 + row * 212)
 		for col in 8:
 			var sprite := Sprite2D.new()
 			sprite.texture = src.sprite_frames.get_frame_texture(actions[row]+"_"+DIRS[col], samples[row])

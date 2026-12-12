@@ -969,12 +969,20 @@ func _on_eliminated() -> void:
 			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
 	var chance := drop_chance + Run.add("drop")
 	if randf() < chance:
-		var pack = load("res://scenes/pickups/buff.tscn").instantiate()
-		pack.kind = "health"
-		pack.respawn_time = 0.0
-		pack.lifetime = 20.0
-		get_parent().call_deferred("add_child", pack)
-		pack.position = global_position
+		_drop_health_pack.call_deferred(global_position)
+
+
+# The cell may unload on the same frame as the fall. Defer creation too,
+# so there is no orphaned pickup if the guard and its parent are freed.
+func _drop_health_pack(at: Vector2) -> void:
+	if not is_inside_tree():
+		return
+	var pack = load("res://scenes/pickups/buff.tscn").instantiate()
+	pack.kind = "health"
+	pack.respawn_time = 0.0
+	pack.lifetime = 20.0
+	pack.position = at
+	get_parent().add_child(pack)
 
 
 # ---------------------------------------------------------------- Neural Augments used on him
