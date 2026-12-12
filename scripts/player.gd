@@ -217,7 +217,7 @@ var overshield_timer: float:
 		return maxf(reserves.timed_left if reserves.timed > 0.0 else 0.0,
 				reserves.glow_left if reserves.afterglow > 0.0 else 0.0)
 var shield_flash := 0.0             # 1 right after the shield blocks a hit, fades to 0 (the bubble flashes)
-var overheal := 0.0                 # Preservation chip: health over the maximum, slowly fades
+var overheal := 0.0                 # Bonus health from Biological Overflow or Mutation
 var base_max_health := 150.0        # max health before chips
 var ammo := {}                      # weapon -> rounds left in the magazine
 var reload_timer := 0.0             # > 0 while reloading
@@ -235,9 +235,6 @@ var statuses := {}                  # bleed / poison -> [damage per second, seco
 var abilities: Node                 # the four abilities (scripts/player_abilities.gd)
 var passives := preload("res://scripts/player_passives.gd").new()
 var _since_hit := 99.0              # seconds since he last took damage
-var _recent_lost := 0.0             # Reclamation: health he can win back by hitting enemies
-var _recent_timer := 0.0
-var _adapt := {}                    # Adaptation: damage type -> resistance built up
 var _momentum := 0                  # Momentum chip: stacks of extra damage
 var _momentum_timer := 0.0
 var _move_time := 0.0               # Momentum Drive: seconds of moving without stopping
@@ -984,9 +981,9 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		return
 	damage *= _incoming_mult(kind)
 	if info.get("bleed", 0.0) > 0.0:
-		_add_status("bleed", info.bleed * Run.mult("bleed_taken"), 4.0 * Run.mult("bleed_taken"))
+		_add_status("bleed", info.bleed, 4.0)
 	if info.get("poison", 0.0) > 0.0:
-		_add_status("poison", info.poison * Run.mult("poison_taken"), 5.0 * Run.mult("poison_taken"))
+		_add_status("poison", info.poison, 5.0)
 	var push: float = info.get("knockback", 0.0)
 	if aegis_time <= 0.0 and push > 0.0 and direction != Vector2.ZERO:
 		velocity += direction.normalized() * push
@@ -995,8 +992,6 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		_reactive_stacks.append(5.0)       # blue Advanced: 3% resistance per hit, 10 at most
 		if _reactive_stacks.size() > 10:
 			_reactive_stacks.pop_front()
-	if Run.has("adaptation"):
-		_adapt[kind] = minf(_adapt.get(kind, 0.0) + 0.03, 0.3)
 	# shields soak it up first: the extra shield, then your own
 	var soaked := reserves.absorb(damage)
 	damage -= soaked
@@ -1027,8 +1022,6 @@ func _lose_health(damage: float, point: Vector2, big: bool) -> void:
 	health = maxf(health - damage, 0.0)
 	if rebirth_time > 0.0:
 		health = maxf(health, 1.0)        # green Ascension: can't die during Rebirth
-	_recent_lost += damage
-	_recent_timer = 4.0
 	if big:
 		blink_timer = hit_blink_time
 		shake_timer = hit_shake_time
@@ -1079,13 +1072,6 @@ func _fatal() -> void:
 		invulnerable = 0.8
 		_say("BORROWED TIME  -20 MAX HP", "red")
 		return
-	if Run.has("resuscitation") and not Run.resuscitation_used:
-		Run.resuscitation_used = true
-		health = max_health * 0.25
-		invulnerable = 2.0
-		statuses.clear()
-		_say("RESUSCITATED", "green")
-		return
 	_go_down()
 
 
@@ -1097,8 +1083,6 @@ func _incoming_mult(kind: String) -> float:
 			m *= Run.mult("proj_taken")
 		"explosive":
 			m *= Run.mult("expl_taken")
-		"hazard":
-			m *= Run.mult("hazard_taken")
 	if kind in ["bullet", "explosive", "melee"]:
 		m *= 100.0 / (100.0 + armor())
 	m *= 1.0 - 0.03 * _reactive_stacks.size()
@@ -1106,7 +1090,6 @@ func _incoming_mult(kind: String) -> float:
 		m *= 1.0 - 0.25 * exposure / 100.0
 	if Run.has("immovable") and velocity.length() < 5.0:
 		m *= 0.5
-	m *= 1.0 - _adapt.get(kind, 0.0)
 	return m
 
 
@@ -1120,10 +1103,7 @@ func take_status_damage(amount: float, kind: String) -> void:
 	if dead or invulnerable > 0.0:
 		return
 	if kind == "hazard":
-		amount *= Run.mult("hazard_taken") * Run.mult("dmg_taken")
-	if Run.has("adaptation"):
-		_adapt[kind] = minf(_adapt.get(kind, 0.0) + 0.01, 0.3)
-		amount *= 1.0 - _adapt.get(kind, 0.0)
+		amount *= Run.mult("dmg_taken")
 	_since_hit = 0.0
 	_lose_health(amount, global_position + Vector2(randf_range(-20, 20), -height - 120), false)
 
@@ -1152,28 +1132,18 @@ func _deflect(attacker) -> void:
 	b.global_position = global_position - Vector2(0, 110.0 + height)
 
 
-## Heals him. Healing past full turns into overheal with Preservation.
+## Biological Overflow converts healing past full into bonus health.
 func heal(amount: float) -> void:
 	if dead or amount <= 0.0:
 		return
 	amount *= Run.mult("heal_recv")
 	var room := max_health - health
 	health = minf(max_health, health + amount)
-	# Preservation / green Major: healing past full becomes bonus health
-	if amount > room and (Run.has("preservation") or Run.syn("green", 3)):
-		overheal = minf(overheal + (amount - room), max_health * (0.5 if Run.syn("green", 3) else 0.4))
+	if amount > room and Run.syn("green", 3):
+		overheal = minf(overheal + (amount - room), max_health * 0.5)
 	# green Ascension: healing fills the Rebirth reserve
 	if Run.syn("green", 4) and rebirth_time <= 0.0:
 		immortal_reserve = minf(1.0, immortal_reserve + amount / (max_health * 0.75))
-
-
-## Reclamation: hitting enemies wins back some of the health you just lost.
-func reclaim(damage_dealt: float) -> void:
-	if _recent_lost <= 0.0:
-		return
-	var amt := minf(_recent_lost, damage_dealt * 0.4)
-	_recent_lost -= amt
-	heal(amt)
 
 
 func add_overshield(amount: float, seconds: float) -> void:
@@ -1197,15 +1167,12 @@ func apply_buff(kind: String, _from_pickup := false) -> String:
 	var t := Run.mult("buff_time")
 	match kind:
 		"health":
-			if health >= max_health and not Run.has("preservation") and not Run.syn("green", 3):
+			if health >= max_health and not Run.syn("green", 3):
 				return ""
 			if Run.has("blood_money"):
 				return "INEFFECTIVE"
-			var amount := heal_amount * Run.mult("heal")
-			if Run.has("triage") and health < max_health * 0.4:
-				amount *= 1.5
 			var before := health
-			heal(amount)
+			heal(heal_amount)
 			return "+%d HEALTH" % int(round(maxf(health - before, 0.0) + 0.0))
 		"speed":
 			_start_buff("speed", speed_boost_time * t)
@@ -1521,12 +1488,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		_momentum_timer -= delta
 		if _momentum_timer <= 0.0:
 			_momentum = 0
-	if _recent_timer > 0.0:
-		_recent_timer -= delta
-	else:
-		_recent_lost = maxf(_recent_lost - 15.0 * delta, 0.0)
-	for k in _adapt.keys():
-		_adapt[k] = maxf(_adapt[k] - 0.01 * delta, 0.0)
 	# dash charges come back one at a time
 	if dash_charges < max_dash_charges():
 		dash_charge_timer -= delta
@@ -1574,8 +1535,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	var regen := 0.0
 	if Run.has("regenerator"):
 		regen += 1.5
-	if Run.has("lifeline") and health < max_health * 0.25:
-		regen += 4.0
 	if Run.has("photosynthesis") and in_light:
 		regen += 3.0
 	if Run.has("pacemaker") and _since_hit > 6.0:
@@ -1763,11 +1722,6 @@ func on_light_destroyed(light: Node) -> void:
 func on_round_start() -> void:
 	_round_flags.clear()
 	passives.reset()
-
-
-func on_round_end() -> void:
-	if Run.has("recovery"):
-		heal(max_health * 0.05)
 
 
 # ================================================================ colour synergies (scripts/run/synergies.gd)

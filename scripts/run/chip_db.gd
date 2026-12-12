@@ -10,9 +10,9 @@ extends RefCounted
 ##   dmg fire_rate spread reload mag crit crit_dmg                 (guns)
 ##   move dash_dist dash_cd dash_charges                           (movement)
 ##   ability_cd equip_cd ability_dmg ability_area ability_dur ability_range
-##   max_shield shield_regen dmg_taken armor proj_taken expl_taken hazard_taken bleed_taken poison_taken
+##   max_shield shield_regen dmg_taken armor proj_taken expl_taken
 ##   light_res res_red res_orange res_purple res_blue res_green res_pink exposure_gain light_debuff_time
-##   max_health heal drop buff_time
+##   max_health heal_recv buff_time
 
 const COLORS := {
 	"pink": Color(1.0, 0.3, 0.75), "red": Color(1.0, 0.25, 0.25), "orange": Color(1.0, 0.6, 0.15),
@@ -94,23 +94,11 @@ const CHIPS := [
 	# ---------------------------------------------------------------- green: health & recovery
 	{"id": "vitality", "color": "green", "name": "VITALITY", "desc": "Increases maximum health by 10%.", "mods": {"max_health": 0.10}},
 	{"id": "regenerator", "color": "green", "name": "REGENERATOR", "desc": "Slowly regenerate health over time.", "mods": {}},
-	{"id": "medic", "color": "green", "name": "MEDIC", "desc": "Health packs restore 20% more health.", "mods": {"heal": 0.20}},
-	{"id": "scavenger", "color": "green", "name": "SCAVENGER", "desc": "Enemies have an increased chance to drop health packs.", "mods": {"drop": 0.15}},
 	{"id": "vampire", "color": "green", "name": "VAMPIRE", "desc": "Eliminations restore a small amount of health.", "mods": {}},
-	{"id": "lifeline", "color": "green", "name": "LIFELINE", "desc": "Health regeneration increases below 25% health.", "mods": {}},
-	{"id": "resuscitation", "color": "green", "name": "RESUSCITATION", "desc": "Revives you once per run with 25% health.", "mods": {}},
-	{"id": "coagulation", "color": "green", "name": "COAGULATION", "desc": "Reduces bleeding damage and duration.", "mods": {"bleed_taken": -0.5}},
-	{"id": "detox", "color": "green", "name": "DETOX", "desc": "Reduces poison damage and duration.", "mods": {"poison_taken": -0.5}},
 	{"id": "metabolism", "color": "green", "name": "METABOLISM", "desc": "Increases the duration of temporary pickup buffs.", "mods": {"buff_time": 0.30}},
-	{"id": "recovery", "color": "green", "name": "RECOVERY", "desc": "Restores 5% maximum health at the end of each round.", "mods": {}},
-	{"id": "endurance", "color": "green", "name": "ENDURANCE", "desc": "Reduces damage from environmental hazards.", "mods": {"hazard_taken": -0.35}},
-	{"id": "reclamation", "color": "green", "name": "RECLAMATION", "desc": "Recover a portion of recently lost health by damaging enemies.", "mods": {}},
 	{"id": "transfusion", "color": "green", "name": "TRANSFUSION", "desc": "Critical hits have a chance to restore health.", "mods": {}},
 	{"id": "harvest", "color": "green", "name": "HARVEST", "desc": "Elite enemy eliminations permanently increase max health.", "mods": {}},
-	{"id": "preservation", "color": "green", "name": "PRESERVATION", "desc": "Excess healing converts into temporary additional health.", "mods": {}},
-	{"id": "triage", "color": "green", "name": "TRIAGE", "desc": "Health packs are more effective when health is low.", "mods": {}},
 	{"id": "parasite", "color": "green", "name": "PARASITE", "desc": "Damage dealt to marked enemies restores health.", "mods": {}},
-	{"id": "adaptation", "color": "green", "name": "ADAPTATION", "desc": "Repeated exposure to a damage type grants resistance.", "mods": {}},
 	{"id": "pacemaker", "color": "green", "name": "PACEMAKER", "desc": "After avoiding damage for several seconds, regenerate rapidly.", "mods": {}},
 	# ---------------------------------------------------------------- corrupted: high risk / high reward
 	{"id": "glass_cannon", "color": "corrupted", "name": "GLASS CANNON", "desc": "+50% weapon damage", "bad": "-30% maximum health", "mods": {"dmg": 0.50, "max_health": -0.30}},

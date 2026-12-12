@@ -46,7 +46,6 @@ var _chip_set := {}          # id -> true, for fast has()
 var _counts := {}            # colour -> how many chips of it
 
 # things that last the whole run
-var resuscitation_used := false
 var harvest_health := 0.0          # max health gained from Harvest
 var borrowed_health := 0.0         # max health lost to Borrowed Time
 var capacitor_slot := -1           # which ability Capacitor gave an extra charge (0-3)
@@ -69,7 +68,6 @@ func new_run() -> void:
 	loadout_done = false
 	enemy_time = 1.0
 	chips.clear()
-	resuscitation_used = false
 	harvest_health = 0.0
 	borrowed_health = 0.0
 	capacitor_slot = -1

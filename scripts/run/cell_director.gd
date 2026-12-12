@@ -326,8 +326,6 @@ func on_enemy_down(npc: Node) -> void:
 func _round_cleared() -> void:
 	stations.end_round()
 	var player := _player()
-	if player:
-		player.on_round_end()
 	if Run.round_num >= VICTORY_ROUND:
 		phase = Phase.WON
 		_banner("RUN COMPLETE", "YOU SURVIVED %d ROUNDS" % VICTORY_ROUND)

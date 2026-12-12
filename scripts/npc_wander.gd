@@ -869,8 +869,6 @@ func _after_player_hit(damage: float, info: Dictionary, p: Node) -> void:
 		p.on_crit(self)
 	if Run.has("parasite") and mark_timer > 0.0 and p.has_method("heal"):
 		p.heal(damage * 0.08)
-	if Run.has("reclamation") and p.has_method("reclaim"):
-		p.reclaim(damage)
 	if info.get("ability", false) and Run.has("parasite"):
 		mark_timer = 6.0
 
@@ -973,8 +971,7 @@ func _on_eliminated() -> void:
 	if Run.has("chain_reaction") and randf() < 0.25:
 		Explosion.blast(get_parent(), global_position, 150.0, 35.0, Color(1.0, 0.45, 0.2),
 			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
-	var chance := drop_chance + Run.add("drop")
-	if randf() < chance:
+	if randf() < drop_chance:
 		_drop_health_pack.call_deferred(global_position)
 
 
