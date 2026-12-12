@@ -20,6 +20,8 @@ const CHARACTERS := {
 		"frames": "res://art/protagonist/neon/player_frames.res"},
 	"photographer": {"name": "Photographer", "accent": Color("#ffb634"),
 		"frames": "res://art/photographer/neon/player_frames.res"},
+	"volt": {"name": "Volt", "accent": Color("#bcf33d"),
+		"frames": "res://art/volt/neon/player_frames.res"},
 }
 var character := "protagonist":
 	set(id):

@@ -30,12 +30,15 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var picker = loadout.get_child(0)
-	_check(paused and picker.previews.size() == 2, "Missing character previews")
+	_check(paused and picker.previews.size() == run.CHARACTERS.size(), "Missing character previews")
+	var slot: int = picker.ids.find(character)
+	_check(slot != -1, "Missing slot for " + character)
 	_press(KEY_E)
 	_press(KEY_S)
-	_check(picker.previews[1].animation == "walk_w", "Pose and rotation controls failed")
-	var preview: SpriteFrames = picker.previews[1].sprite_frames
-	_press(KEY_2)
+	var expected_pose := "walk_w" if character == "photographer" else "walk_e"
+	_check(picker.previews[slot].animation == expected_pose, "Pose and rotation controls failed")
+	var preview: SpriteFrames = picker.previews[slot].sprite_frames
+	_press(KEY_1 + slot)
 	await process_frame
 	_check(run.character == character and player.sprite.sprite_frames == preview, "Player did not switch")
 	_check(paused and loadout.get_child(0).kind == "augment", "Expected augment choice")

@@ -43,7 +43,8 @@ func _show_pose() -> void:
 	var action: String = POSES.keys()[pose]
 	for i in previews.size():
 		var actor := previews[i]
-		var direction: String = FACING[posmod(turn if i == 0 else -turn, 8)]
+		# The three-quarter right view shows Volt's lens and the hero's wristband.
+		var direction: String = FACING[posmod(-turn if ids[i] == "photographer" else turn, FACING.size())]
 		actor.play(action + "_" + direction)
 		actor.position = _card(i).get_center() + Vector2(0, 177)
 		actor.scale = Vector2.ONE * (0.96 if action.begins_with("run") else 1.0)
@@ -99,7 +100,7 @@ func _step_pose(step: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
-	if event is InputEventKey and event.physical_keycode in [KEY_1, KEY_2]:
+	if event is InputEventKey and event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + ids.size():
 		choose(event.physical_keycode - KEY_1)
 	elif event.is_action_pressed("ui_accept"):
 		choose(selected)

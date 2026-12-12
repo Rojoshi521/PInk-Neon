@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## Shared player movement, equipment and animation for both characters.
+## Shared player movement, equipment and animation for the playable roster.
 ##
 ## Anything marked @export shows up in Godot's Inspector panel when you click
 ## the Player node, so you can tweak these numbers without touching code.
