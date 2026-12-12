@@ -1,5 +1,36 @@
 # Pink Neon - Map Cells
 
+## Build your own cell in Godot
+
+Open `res://Cell_Workshop.tscn` in the FileSystem dock and press **F6** (Run Current Scene).
+You can create, test and save the entire layout here without writing code.
+
+1. Start with the blank **6 × 6** for complete control over a whole map piece.
+   **New** also offers 3 × 3, 3 × 6 and 6 × 3 cells that the game joins with other cells.
+   **Open / Copy** reopens saved designs or copies one of the built-in layouts.
+2. Select a floor on the left and drag to paint. **Rotate** changes the next stroke.
+   **Fill floor** repaints every tile. Right-click to finish painting.
+3. Pick an object and click to place its base. Shift-click to place several.
+   **Working lights** affect gameplay. **Climbable** has functional stairs and ramps.
+   **Details** can be walked over. Decorative lights and structures are scenery.
+4. Drag an object or its base dot to move it. For overlapping objects, select one in
+   the **Objects** list. Use **Collision** to see blocked ground. Scroll to zoom,
+   middle-drag to pan, and choose **Free move** in the snap menu for fine placement.
+   Right-click an object in Move mode to delete it. Ctrl+Z undoes, Ctrl+Y redoes.
+5. Use **Set start** to place the turquoise marker on open ground. **Playtest** lets
+   you walk with WASD. Press Esc or click **Stop playtest** to return.
+6. Name the layout, select a run theme and click **Save draft** (Ctrl+S) before
+   stopping the scene. Files live in `res://cells/` and end in `.cell.tres`.
+
+**Add to runs** checks the layout, measures its open edges and makes it eligible for
+random selection in the chosen theme the next time you launch the game with F5.
+A full 6 × 6 needs a working light, some cover and a clear exit. Smaller cells can
+share lights and cover with their neighbours. Each layout keeps your exact object list.
+Later draft edits stay separate until you choose **Update in runs**. **Remove from
+runs** keeps the draft. **Save copy** starts a separate draft with a new identity.
+
+## Built-in library
+
 > **97 playable cells in nine themes.** The original 88 layouts below share the new terrain
 > renderer with nine [After Hours blocks](city_art.md). To explore them in Godot, run
 > `scenes/levels/sakura_crossing.tscn` with F6 and press N to cycle through the blocks.

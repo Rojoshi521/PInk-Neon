@@ -388,6 +388,7 @@ const THEME_RULES := {
 }
 
 
+const Design = preload("res://scripts/map/cell_design.gd")
 static var _cells: Array = []
 static var _by_id := {}
 
@@ -407,6 +408,13 @@ static func all_cells() -> Array:
 				}
 				_cells.append(d)
 				_by_id[d.id] = d
+		for path in Design.files():
+			var design := Design.read(path)
+			if design and not design.live.is_empty():
+				var cell: Dictionary = design.live
+				if THEMES.has(cell.theme) and not _by_id.has(cell.id):
+					_cells.append(cell)
+					_by_id[cell.id] = cell
 	return _cells
 
 
@@ -523,7 +531,8 @@ static func segments(cell: Dictionary) -> Array:
 
 ## The open stretches of one segment: [[from, to], ...] in tiles along it (0..3).
 static func openings(cell: Dictionary, side: String, index: int) -> Array:
-	return Openings.OPENINGS.get(cell.id, {}).get(side + str(index), [])
+	var edges: Dictionary = cell.get("openings", Openings.OPENINGS.get(cell.id, {}))
+	return edges.get(side + str(index), [])
 
 
 static func is_open(cell: Dictionary, side: String, index: int) -> bool:

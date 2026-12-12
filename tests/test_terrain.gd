@@ -47,7 +47,10 @@ func _run() -> void:
 		layout.place(piece, Vector2i(seen.size(),0))
 		seen[cell.id] = true
 		var fixtures := get_nodes_in_group("light_fixture")
-		check(fixtures.size() == 1, "Unexpected fixture count: " + cell.id)
+		var expected := 1
+		if cell.get("handmade", false):
+			expected = cell.props.filter(func(p): return p[0] in ["Streetlamp", "LampOff", "Betty", "HalfWall", "FloorLight"]).size()
+		check(fixtures.size() == expected, "Unexpected fixture count: " + cell.id)
 		for fixture in fixtures:
 			var s: Sprite2D = fixture.get_node("Sprite")
 			var sheet := s.texture

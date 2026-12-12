@@ -136,10 +136,19 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 	var n := 0
 	for pr in cell.props:
 		n += 1
+		var first := root.get_child_count()
+		var first_decal := decals.get_child_count()
 		if pr[0].begins_with("city:"):
 			_city_prop(cell, pr, n, rng, root, decals, info)
+		elif pr[0].begins_with("detail:"):
+			City.scatter(decals, pr[0].substr(7), tile_pos(pr[1], pr[2]), pr[3], pr[4])
 		else:
 			_place(cell, pr, n, root, decals, info)
+		if cell.get("handmade", false):
+			for k in range(first, root.get_child_count()):
+				root.get_child(k).set_meta("prop_index", n - 1)
+			for k in range(first_decal, decals.get_child_count()):
+				decals.get_child(k).set_meta("prop_index", n - 1)
 	var spot := Marker2D.new()
 	spot.name = "PlayerStart"
 	spot.position = tile_pos(cell.spot.x, cell.spot.y)
@@ -162,7 +171,13 @@ static func _build_floor(cell: Dictionary, root: Node2D, rng: RandomNumberGenera
 	root.add_child(fl)
 	for j in cell.size.y:
 		for i in cell.size.x:
-			fl.add_child(Ground.tile(Ground.choose(cell, i, j, rng), tile_pos(i, j)))
+			var tile := Ground.tile(Ground.choose(cell, i, j, rng), tile_pos(i, j))
+			# Rotate the painted surface within the isometric diamond.
+			var turns: int = cell.get("turns", {}).get(Vector2i(i,j), 0)
+			if turns:
+				var uv := tile.uv
+				tile.uv = uv.slice(4 - turns) + uv.slice(0, 4 - turns)
+			fl.add_child(tile)
 
 
 # ---------------------------------------------------------------- props
@@ -268,7 +283,7 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	var at := tile_pos(pr[1], pr[2])
 	var source: String = pr[0].substr(5)
 	var key := source
-	if City.VARIANTS.has(pr[0]):
+	if not cell.get("handmade", false) and City.VARIANTS.has(pr[0]):
 		var variants: Array = City.VARIANTS[pr[0]]
 		key = variants[rng.randi() % variants.size()]
 	var body := StaticBody2D.new()
@@ -284,6 +299,7 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	var rect: Rect2 = City.Atlas.REGIONS[source][1]
 	var s := Sprite2D.new()
 	s.name = "Sprite"
+	s.flip_h = pr.size() > 6 and pr[6]
 	City.skin(s, key, pr[3], pr[5], pr[3] * rect.size.y / rect.size.x)
 	body.add_child(s)
 	_add_solid_shapes(cell, body, [foot], s.get_rect().position.y * s.scale.y, at, key, info)

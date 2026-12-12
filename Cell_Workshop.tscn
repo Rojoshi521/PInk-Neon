@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/workshop/cell_workshop.gd" id="1"]
+
+[node name="CellWorkshop" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Instructions" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.06, 0.055, 0.11, 1)
+
+[node name="Heading" type="Label" parent="Instructions"]
+offset_left = 140.0
+offset_top = 320.0
+offset_right = 1770.0
+offset_bottom = 415.0
+theme_override_colors/font_color = Color(1, 0.42, 0.69, 1)
+theme_override_font_sizes/font_size = 64
+text = "PINK NEON   /   Cell Workshop"
+
+[node name="Guide" type="Label" parent="Instructions"]
+offset_left = 140.0
+offset_top = 453.0
+offset_right = 1770.0
+offset_bottom = 725.0
+theme_override_font_sizes/font_size = 36
+text = "Press F6 (Run Current Scene) to open the visual editor.
+
+Start with a blank cell or use Open / Copy for an existing layout.
+Paint floors, place terrain and walk through your design with Playtest.
+Save draft keeps your work in res://cells/ until you choose Add to runs."

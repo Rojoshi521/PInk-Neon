@@ -44,7 +44,7 @@ static func tags(piece: Dictionary) -> Array:
 		for pr in cell.props:
 			var what: String = pr[0]
 			var file := what.substr(2).get_file() if what.contains(":") else what
-			if CellBuilder.CLIMBS.has(file) or CellBuilder.BUILDINGS.has(file):
+			if what.begins_with("p:") and (CellBuilder.CLIMBS.has(file) or CellBuilder.BUILDINGS.has(file)):
 				high = true
 			if file.begins_with("room_"):
 				indoors = true
