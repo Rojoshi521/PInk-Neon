@@ -105,7 +105,6 @@ var aim_cone_color: Color
 @export var overexposed_mult := 1.5    ## At full exposure, light effects on you are this much stronger.
 
 const Explosion = preload("res://scripts/effects/explosion.gd")
-const Decoy = preload("res://scripts/effects/decoy.gd")
 const MuzzleFlash = preload("res://scripts/effects/muzzle_flash.gd")
 const AimCone = preload("res://scripts/aim_cone.gd")
 const Bullet = preload("res://scripts/effects/bullet.gd")
@@ -218,8 +217,7 @@ var reload_length := 1.0
 var invulnerable := 0.0             # seconds he can't be hurt (dashing, Last Stand, Blink)
 var invisible: bool:
 	get:
-		return _invis_timer > 0.0 or passives.shadow > 0.0
-var _invis_timer := 0.0
+		return passives.shadow > 0.0
 var dash_charges := 1
 var dash_charge_timer := 0.0        # counts down to the next dash charge
 var exposure := 0.0                 # 0-100: builds up while standing in coloured light
@@ -237,13 +235,11 @@ var _momentum := 0                  # Momentum chip: stacks of extra damage
 var _momentum_timer := 0.0
 var _move_time := 0.0               # Momentum Drive: seconds of moving without stopping
 var _fire_slow := 0.0               # moves a little slower right after a shot
-var _afterimage_cd := 0.0
-var _phantom_cd := 0.0
 var _sovereign_cd := 0.0
 var _status_tick := 0.0
 var _vaulting := false
 var _vault_lift := 0.0              # how high he is in the air mid-vault (drawn only)
-var _ghosting := false              # dashing through enemies (Ghost Step / Impact Dash)
+var _ghosting := false              # Temporarily ignore enemy collisions during a dash.
 var _dash_hit := []                 # enemies this Impact Dash already hit
 var _round_flags := {}              # once-a-round chips already used: emergency, last_stand, second_skin, borrowed
 # colour synergies (see scripts/run/synergies.gd)
@@ -442,9 +438,9 @@ func _physics_process(delta: float) -> void:
 			target_speed = sprint_speed
 		elif aiming_down:
 			target_speed = walk_speed * (0.85 if Run.has("strafe") else aim_move_speed)
-		target_speed *= _speed_mods(input_dir, stairs != null or on_piece != null)
+		target_speed *= _speed_mods(input_dir)
 		if debuffs.has("slow"):
-			target_speed *= 1.0 - debuff_strength["slow"] * (0.6 if Run.has("surefooted") else 1.0)
+			target_speed *= 1.0 - debuff_strength["slow"]
 		if input_dir != Vector2.ZERO:
 			velocity = velocity.move_toward(input_dir * target_speed, acceleration * delta)
 		else:
@@ -559,7 +555,6 @@ func _hop_down(dir: Vector2) -> void:
 		var cam := get_node_or_null("Camera2D") as Camera2D
 		if cam:
 			cam.reset_smoothing()
-		_shockwave()
 		return
 
 
@@ -757,7 +752,7 @@ func start_dash(input_dir: Vector2) -> void:
 	if dash_charge_timer <= 0.0:
 		dash_charge_timer = dash_cooldown_length()
 	trail_timer = 0.0
-	invulnerable = maxf(invulnerable, dash_time + Run.add("dash_iframe"))
+	invulnerable = maxf(invulnerable, dash_time)
 	_dash_hit.clear()
 	_trail_drop = 0.0
 	# orange Ascension: a charged dash starts Phantom Mode
@@ -773,7 +768,7 @@ func start_dash(input_dir: Vector2) -> void:
 		ai.sprite_scale = sprite.scale
 		get_parent().add_child(ai)
 		ai.global_position = global_position
-	if Run.has("ghost_step") or Run.has("impact_dash") or phantom_time > 0.0:
+	if Run.has("impact_dash") or phantom_time > 0.0:
 		_ghosting = true
 		for n in get_tree().get_nodes_in_group("npc"):
 			add_collision_exception_with(n)
@@ -781,16 +776,6 @@ func start_dash(input_dir: Vector2) -> void:
 		var w := weapon()
 		ammo[w] = mini(mag_size(w), ammo[w] + maxi(1, int(mag_size(w) * 0.3)))
 		reload_timer = 0.0
-	if Run.has("afterimage") and _afterimage_cd <= 0.0:
-		_afterimage_cd = 5.0
-		var d := Decoy.new()
-		d.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
-		d.flip = sprite.flip_h
-		d.sprite_offset = sprite.offset
-		d.sprite_scale = sprite.scale
-		d.height = height
-		get_parent().add_child(d)
-		d.global_position = global_position
 
 
 func _end_dash() -> void:
@@ -799,9 +784,6 @@ func _end_dash() -> void:
 		_ghosting = false
 		for n in get_tree().get_nodes_in_group("npc"):
 			remove_collision_exception_with(n)
-	if Run.has("phantom") and _phantom_cd <= 0.0:
-		_phantom_cd = 6.0
-		_invis_timer = 1.5
 
 
 # Impact Dash: enemies he dashes through take a hit.
@@ -1502,32 +1484,25 @@ func weapon_damage_mult() -> float:
 
 
 # Movement speed from chips and buffs.
-func _speed_mods(input_dir: Vector2, climbing: bool) -> float:
+func _speed_mods(input_dir: Vector2) -> float:
 	var m := Run.mult("move")
 	if has_buff("speed"):
 		m *= speed_boost
 	if Run.has("momentum_drive"):
 		m *= 1.0 + minf(_move_time * 0.04, 0.2)
-	if Run.has("adrenaline") and health < max_health * 0.3:
-		m *= 1.25
 	if Run.has("nightcrawler") and not in_light:
 		m *= 1.12
-	if input_dir != Vector2.ZERO and (Run.has("pursuit") or Run.has("retreat")):
-		var toward := false
-		var away := false
+	if input_dir != Vector2.ZERO and Run.has("retreat"):
+		var direction := input_dir.normalized()
 		for n in get_tree().get_nodes_in_group("npc"):
 			if n.get("dead") == true:
 				continue
 			var to: Vector2 = n.global_position - global_position
 			var d := to.length()
-			var dot := input_dir.normalized().dot(to / maxf(d, 1.0))
-			if Run.has("pursuit") and d < 650.0 and n.health < n.max_health * 0.5 and dot > 0.7:
-				toward = true
-			if Run.has("retreat") and d < 350.0 and dot < -0.5:
-				away = true
-		if toward or away:
-			m *= 1.15
-	if weapon() == "rifle" and not Run.has("featherweight"):
+			if d < 350.0 and direction.dot(to / maxf(d, 1.0)) < -0.5:
+				m *= 1.15
+				break
+	if weapon() == "rifle":
 		m *= 0.92                      # the rifle is heavy
 	if surge_time > 0.0:
 		m *= 1.0 + surge_amt                # Adrenal Surge
@@ -1541,8 +1516,6 @@ func _speed_mods(input_dir: Vector2, climbing: bool) -> float:
 		m *= 1.0 + 0.25 * _engine          # orange Advanced: Momentum Engine
 	if phantom_time > 0.0:
 		m *= 1.3                           # orange Ascension: Phantom Mode
-	if climbing:
-		m *= Run.mult("climb")
 	return m
 
 
@@ -1554,8 +1527,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	_reactive = maxf(_reactive - delta, 0.0)
 	shield_flash = maxf(shield_flash - delta * 3.0, 0.0)
 	_fire_slow = maxf(_fire_slow - delta, 0.0)
-	_afterimage_cd = maxf(_afterimage_cd - delta, 0.0)
-	_phantom_cd = maxf(_phantom_cd - delta, 0.0)
 	_sovereign_cd = maxf(_sovereign_cd - delta, 0.0)
 	queue_redraw()
 	if velocity.length() > 40.0:
@@ -1572,8 +1543,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		_recent_lost = maxf(_recent_lost - 15.0 * delta, 0.0)
 	for k in _adapt.keys():
 		_adapt[k] = maxf(_adapt[k] - 0.01 * delta, 0.0)
-	# Phantom
-	_invis_timer = maxf(0.0, _invis_timer - delta)
 	# dash charges come back one at a time
 	if dash_charges < max_dash_charges():
 		dash_charge_timer -= delta
@@ -1681,7 +1650,7 @@ func _do_vault(spot: Vector2) -> void:
 	velocity = Vector2.ZERO
 	var mask := collision_mask
 	collision_mask = 0
-	var t := 0.4 / Run.mult("climb")
+	var t := 0.4
 	var tw := create_tween()
 	tw.tween_property(self, "global_position", spot, t).set_trans(Tween.TRANS_SINE)
 	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * 55.0, 0.0, 1.0, t)
@@ -1689,15 +1658,7 @@ func _do_vault(spot: Vector2) -> void:
 		_vaulting = false
 		_vault_lift = 0.0
 		collision_mask = mask
-		_update_height()
-		_shockwave())
-
-
-## Shockwave chip: landing (after a vault or a drop) knocks nearby enemies off balance.
-func _shockwave() -> void:
-	if Run.has("shockwave"):
-		Explosion.blast(get_parent(), global_position, 190.0, 10.0, Color(1.0, 0.6, 0.2),
-			{"player": true, "stagger": 1.0, "knockback": 260.0})
+		_update_height())
 
 
 # ---------------------------------------------------------------- Sovereign (T)

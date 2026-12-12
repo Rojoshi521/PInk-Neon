@@ -1,6 +1,5 @@
 extends "res://scripts/effects/neon_paint.gd"
-## A flickering copy of the player left behind by a dash (the Afterimage chip). Enemies that
-## can see it shoot at it instead of you until it fades.
+## A flickering copy of the player used by the Afterimage and False Reality augments.
 
 var texture: Texture2D
 var flip := false

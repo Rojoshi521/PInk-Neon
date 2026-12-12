@@ -232,7 +232,7 @@ func _physics_process(delta: float) -> void:
 	weak_timer = maxf(weak_timer - delta, 0.0)
 	mark_timer = maxf(mark_timer - delta, 0.0)
 	if stagger_timer > 0.0 and not dead:
-		# knocked off balance (a blast, Shockwave): pushed back, can't do anything for a moment
+		# Knocked off balance and pushed back for a moment.
 		stagger_timer -= delta
 		velocity = _knock
 		_knock = _knock.move_toward(Vector2.ZERO, 900.0 * delta)

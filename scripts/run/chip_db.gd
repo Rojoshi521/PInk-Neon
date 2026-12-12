@@ -8,7 +8,7 @@ extends RefCounted
 ##
 ## Stat names used in mods (all add up; 0.10 = +10%):
 ##   dmg fire_rate spread reload mag crit crit_dmg                 (guns)
-##   move dash_dist dash_cd dash_charges dash_iframe climb          (movement)
+##   move dash_dist dash_cd dash_charges                           (movement)
 ##   ability_cd equip_cd ability_dmg ability_area ability_dur ability_range
 ##   max_shield shield_regen dmg_taken armor proj_taken expl_taken hazard_taken bleed_taken poison_taken
 ##   light_res res_red res_orange res_purple res_blue res_green res_pink exposure_gain light_debuff_time
@@ -63,22 +63,12 @@ const CHIPS := [
 	{"id": "runner", "color": "orange", "name": "RUNNER", "desc": "Increases movement speed by 10%.", "mods": {"move": 0.10}},
 	{"id": "slipstream", "color": "orange", "name": "SLIPSTREAM", "desc": "Reduces dash cooldown by 15%.", "mods": {"dash_cd": -0.15}},
 	{"id": "double_step", "color": "orange", "name": "DOUBLE STEP", "desc": "Grants one additional dash charge.", "mods": {"dash_charges": 1}},
-	{"id": "ghost_step", "color": "orange", "name": "GHOST STEP", "desc": "Allows you to dash through enemies.", "mods": {}},
-	{"id": "evasive", "color": "orange", "name": "EVASIVE", "desc": "Extends invulnerability during a dash.", "mods": {"dash_iframe": 0.15}},
-	{"id": "parkour", "color": "orange", "name": "PARKOUR", "desc": "Increases vaulting and climbing speed by 30%.", "mods": {"climb": 0.30}},
 	{"id": "momentum_drive", "color": "orange", "name": "MOMENTUM DRIVE", "desc": "Movement speed increases while continuously moving.", "mods": {}},
-	{"id": "adrenaline", "color": "orange", "name": "ADRENALINE", "desc": "Increases movement speed when health is below 30%.", "mods": {}},
-	{"id": "pursuit", "color": "orange", "name": "PURSUIT", "desc": "Move faster toward wounded enemies.", "mods": {}},
 	{"id": "retreat", "color": "orange", "name": "RETREAT", "desc": "Move faster when retreating from nearby enemies.", "mods": {}},
 	{"id": "strafe", "color": "orange", "name": "STRAFE", "desc": "Reduces the movement penalty while firing.", "mods": {}},
 	{"id": "combat_roll", "color": "orange", "name": "COMBAT ROLL", "desc": "Automatically reloads a portion of your magazine when dashing.", "mods": {}},
-	{"id": "afterimage", "color": "orange", "name": "AFTERIMAGE", "desc": "Leaves a temporary decoy behind after dashing.", "mods": {}},
 	{"id": "impact_dash", "color": "orange", "name": "IMPACT DASH", "desc": "Dashing through enemies damages them.", "mods": {}},
-	{"id": "shockwave", "color": "orange", "name": "SHOCKWAVE", "desc": "Landing after a vault or drop staggers nearby enemies.", "mods": {}},
-	{"id": "featherweight", "color": "orange", "name": "FEATHERWEIGHT", "desc": "Reduces the movement penalty from heavy weapons.", "mods": {}},
-	{"id": "surefooted", "color": "orange", "name": "SUREFOOTED", "desc": "Reduces the strength of enemy slowing effects.", "mods": {}},
 	{"id": "kinetic_recovery", "color": "orange", "name": "KINETIC RECOVERY", "desc": "Eliminations have a chance to restore a dash charge.", "mods": {}},
-	{"id": "phantom", "color": "orange", "name": "PHANTOM", "desc": "Briefly become invisible to enemies after a dash.", "mods": {}},
 	# ---------------------------------------------------------------- purple: abilities & cooldowns
 	{"id": "overclock", "color": "purple", "name": "OVERCLOCK", "desc": "Reduces combat ability cooldowns by 10%.", "mods": {"ability_cd": -0.10}},
 	{"id": "amplifier", "color": "purple", "name": "AMPLIFIER", "desc": "Increases ability damage by 15%.", "mods": {"ability_dmg": 0.15}},

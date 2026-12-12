@@ -77,6 +77,8 @@ func _run() -> void:
 	workshop._toggle_play()
 	await _frames(12)
 	hub = c.stations
+	for id in hub.RARE:
+		check(not run.ChipDB.get_chip(id).is_empty(), "Unknown rare chip reward " + id)
 	check(hub.machines.size() == 10,"Workshop registration")
 	check(hub.nearest() == _machine("microchips"),"Nearest machine")
 	_interact()

@@ -245,13 +245,14 @@ func _ronin() -> void:
 	light.position.x += 400
 	p._update_run(.01, false)
 	_check(not p.invisible, "Shadow Walker ignored cooldown")
-	run.add_chip("phantom")
+	run.add_chip("impact_dash")
 	p.start_dash(Vector2.RIGHT)
 	_check(not traits.step_used, "New dash did not refresh the counter")
+	_check(p._ghosting, "Impact Dash did not allow passage through enemies")
 	p._end_dash()
-	_check(p.invisible, "Phantom chip stopped working")
+	_check(not p._ghosting and not p.invisible, "Dash ended with collision bypass or invisibility")
 	p.on_round_start()
-	_check(not traits.lone and traits.shadow_cd == 0 and run.has("phantom"), "Round reset lost chips or kept passive state")
+	_check(not traits.lone and traits.shadow_cd == 0 and run.has("impact_dash"), "Round reset lost chips or kept passive state")
 
 
 func _run() -> void:
