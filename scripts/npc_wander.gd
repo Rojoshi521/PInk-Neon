@@ -104,6 +104,7 @@ const ART_FEET := Vector2(240, 550)
 
 const Explosion = preload("res://scripts/effects/explosion.gd")
 var stagger_timer := 0.0         # knocked off balance: can't act
+var frozen_time := 0.0           # Freeze Frame also stops bursts and teleport sequences.
 var _knock := Vector2.ZERO       # being pushed back
 var _slow := 0.0                 # Suppression: how much slower (0-0.4)
 var _slow_timer := 0.0
@@ -210,6 +211,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Freeze Frame pauses actions in real seconds. Other augment effects
+	# (including damage over time) keep ticking on the enemy clock.
+	var elapsed := delta
 	delta *= Run.enemy_time           # Time Fracture slows enemies down
 	root_timer = maxf(root_timer - delta, 0.0)
 	stasis_timer = maxf(stasis_timer - delta, 0.0)
@@ -218,6 +222,12 @@ func _physics_process(delta: float) -> void:
 	if stasis_timer > 0.0:
 		delta *= 0.25                  # Stasis Projector
 	_update_augment_marks(delta)
+	if frozen_time > 0.0:
+		frozen_time = maxf(0.0, frozen_time - elapsed)
+		if frozen_time > 0.0 and not dead:
+			sprite.pause()
+			return
+		sprite.play()
 	if player == null or not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player")
 	state_timer += delta
@@ -640,7 +650,7 @@ const LIGHT_COLORS := {
 ## Called by scripts/light_effects.gd when they stand in a coloured light. Returns the light they
 ## teleported into (green), so that one doesn't hit them straight away.
 func light_hit(colour: String, light: Node) -> Variant:
-	if dead:
+	if dead or frozen_time > 0:
 		return null
 	if emp_timer > 0.0:
 		return null                    # EMP: his light buffs are fried
@@ -787,6 +797,11 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	var from_player: bool = info.get("player", false)
 	var real_player := get_tree().get_first_node_in_group("player")
 	if from_player:
+		if real_player and real_player.get("passives"):
+			# Piercing and ricocheting shots must keep their roll for the next target.
+			if info.has("weapon"):
+				info = info.duplicate()
+			damage = real_player.passives.resolve_hit(self, damage, info)
 		damage *= _player_damage_mult(info)
 	var shatter := 1.25 if from_player and Run.has("shatterpoint") else 1.0
 	# A blue light's shield soaks damage first.
@@ -815,7 +830,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	nameplate.health = health
 	blink_timer = hit_blink_time
 	shake_timer = hit_shake_time
-	if String(sprite.animation).begins_with("hurt_"):
+	if frozen_time <= 0 and String(sprite.animation).begins_with("hurt_"):
 		sprite.play()
 		sprite.frame = 0
 	var number := DamageNumber.new()
@@ -898,6 +913,9 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 
 func _go_down() -> void:
 	dead = true
+	if frozen_time > 0.0:
+		frozen_time = 0.0
+		sprite.play()
 	walking = false
 	_set_state(State.DOWN)
 	nameplate.status = ""

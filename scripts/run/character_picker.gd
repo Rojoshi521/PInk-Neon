@@ -7,7 +7,9 @@ const POSES := {
 	"aim_pistol": "Pistol", "aim_rifle": "Rifle", "run_rifle": "Rifle sprint",
 }
 const FACING := ["s", "se", "e", "ne", "n", "nw", "w", "sw"]
-const CARD := Vector2(530, 644)
+const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
+const CARD := Vector2(556, 790)
+const POSE_Y := 448
 const PINK := Color("#ff579f")
 const SOFT := Color("#c1b7d7")
 
@@ -49,8 +51,8 @@ func _show_pose() -> void:
 		# The three-quarter right view shows Ronin's lens and Gunslinger's wristband.
 		var direction: String = FACING[posmod(-turn if ids[i] == "photographer" else turn, FACING.size())]
 		actor.play(clip + "_" + direction)
-		actor.position = _card(i).get_center() + Vector2(0, 177)
-		actor.scale = Vector2.ONE * (0.96 if action.begins_with("run") else 1.0)
+		actor.position = _card(i).get_center() + Vector2(0, 69)
+		actor.scale = Vector2.ONE * (.79 if action.begins_with("run") else .85)
 
 
 func _process(delta: float) -> void:
@@ -91,7 +93,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _pose_button(point: Vector2) -> int:
-	var delta := point - (size * .5 + Vector2(0, 380))
+	var delta := point - (size * .5 + Vector2(0, POSE_Y))
 	return int(signf(delta.x)) if absf(delta.y) <= 24 and absf(absf(delta.x) - 131) <= 24 else 0
 
 
@@ -132,14 +134,14 @@ func _text(at: Vector2, caption: String, px: int, ink: Color) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.036, 0.021, 0.075, 0.96))
 	var center := size * .5
-	_text(center + Vector2(0, -427), "01   /   03      •      LOADOUT", 18, PINK)
-	_text(center + Vector2(0, -364), "CHOOSE YOUR CHARACTER", 48, Color.WHITE)
+	_text(center + Vector2(0, -488), "01   /   03      •      LOADOUT", 18, PINK)
+	_text(center + Vector2(0, -428), "CHOOSE YOUR CHARACTER", 48, Color.WHITE)
 	for i in ids.size():
 		_draw_card(_card(i), i)
-	_text(center + Vector2(-131, 389), "‹", 31, PINK)
-	_text(center + Vector2(0, 389), POSES.values()[pose].to_upper(), 23, Color.WHITE)
-	_text(center + Vector2(131, 389), "›", 31, PINK)
-	_text(center + Vector2(0, 441), "A / D   Select      •      W / S or scroll   Pose      •      Q / E   Rotate      •      Click or Enter   Confirm", 19, SOFT)
+	_text(center + Vector2(-131, POSE_Y + 9), "‹", 31, PINK)
+	_text(center + Vector2(0, POSE_Y + 9), POSES.values()[pose].to_upper(), 23, Color.WHITE)
+	_text(center + Vector2(131, POSE_Y + 9), "›", 31, PINK)
+	_text(center + Vector2(0, 503), "A / D   Select      •      W / S or scroll   Pose      •      Q / E   Rotate      •      Click or Enter   Confirm", 19, SOFT)
 
 
 func _draw_card(rect: Rect2, i: int) -> void:
@@ -155,7 +157,7 @@ func _draw_card(rect: Rect2, i: int) -> void:
 	outline.append(outline[0])
 	draw_colored_polygon(outline, Color("#120f20"))
 	for j in range(24, 0, -1):
-		draw_circle(center + Vector2(0, -30), 10.5 * j, Color(color, .016 if active else .009))
+		draw_circle(center + Vector2(0, -121), 9.6 * j, Color(color, .016 if active else .009))
 	draw_polyline(outline, trim, 3.0 if active else 1.5, true)
 	draw_line(corner + Vector2(25, 0), corner + Vector2(134, 0), color, 6)
 	var tag := Rect2(corner + Vector2(26, 26), Vector2(44, 36))
@@ -163,7 +165,7 @@ func _draw_card(rect: Rect2, i: int) -> void:
 	draw_rect(tag, trim, false, 1.5)
 	_text(tag.get_center() + Vector2(0, 8), str(i + 1), 22, Color("#120f20") if active else color)
 	# Rings sit behind the feet so even the low crouches stay grounded.
-	draw_set_transform(center + Vector2(0, 176), 0, Vector2(1, .2))
+	draw_set_transform(center + Vector2(0, 68), 0, Vector2(1, .2))
 	draw_circle(Vector2.ZERO, 178, Color(color, .1 if active else .045))
 	draw_circle(Vector2.ZERO, 132, Color("#0b0815"))
 	draw_arc(Vector2.ZERO, 178, 0, TAU, 128, trim, 3, true)
@@ -171,9 +173,17 @@ func _draw_card(rect: Rect2, i: int) -> void:
 		for side in [0.0, PI]:
 			draw_arc(Vector2.ZERO, 180, side + time, side + time + .65, 32, color, 10, true)
 	draw_set_transform(Vector2.ZERO)
-	draw_line(corner + Vector2(0, 543), edge - Vector2(0, 101), trim, 2)
-	_text(center + Vector2(0, 268), character.name.to_upper(), 32, color if active else Color.WHITE)
-	_text(center + Vector2(0, 301), "  +  ".join(character.weapons).to_upper(), 18, SOFT)
+	_text(center + Vector2(0, -343), character.name.to_upper(), 32, color)
+	_text(center + Vector2(0, -313), "  +  ".join(character.weapons).to_upper(), 18, SOFT)
+	draw_line(corner + Vector2(0, 507), edge - Vector2(0, 283), trim, 2)
+	var font := ThemeDB.fallback_font
+	for j in character.passives.size():
+		var id: String = character.passives[j]
+		var row := corner + Vector2(57, 555 + j * 90)
+		PassiveIcons.draw(self, id, row, 62, color)
+		var copy: Array = PassiveIcons.LABELS[id]
+		draw_string(font, row + Vector2(54, -12), copy[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+		draw_multiline_string(font, row + Vector2(54, 13), copy[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 2, Color("#d1cada"))
 	for j in 3:
-		var p := edge - Vector2(58 - j * 11, 17)
+		var p := corner + Vector2(CARD.x - 70 + j * 11, 49)
 		draw_line(p, p + Vector2(6, -10), trim, 5, true)

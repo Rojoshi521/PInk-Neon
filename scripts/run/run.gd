@@ -18,14 +18,17 @@ signal character_changed
 const CHARACTERS := {
 	"protagonist": {"name": "Gunslinger", "accent": Color("#ff4994"),
 		"weapons": ["pistol", "rifle"],
+		"passives": ["quickdraw", "encore", "hot_swap"],
 		"cone": Color(1.0, 0.35, 0.75),
 		"frames": "res://art/protagonist/neon/player_frames.res"},
 	"photographer": {"name": "Snapshot", "accent": Color("#ffb634"),
 		"weapons": ["rifle"],
+		"passives": ["freeze_frame", "perfect_focus", "double_exposure"],
 		"cone": Color("#ffb634"),
 		"frames": "res://art/photographer/neon/player_frames.res"},
 	"volt": {"name": "Ronin", "accent": Color("#bcf33d"),
 		"weapons": ["rifle"],
+		"passives": ["perfect_step", "lone_wolf", "shadow_walker"],
 		"cone": Color("#66ff80"),
 		"frames": "res://art/volt/neon/player_frames.res"},
 }

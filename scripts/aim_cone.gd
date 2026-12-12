@@ -41,9 +41,8 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-func _draw() -> void:
-	if not visible or player.weapon() == "":
-		return
+# Snapshot uses the very same world-space sector, including the faded tail.
+static func sector(player: Node) -> Dictionary:
 	var muzzle: Vector2 = player.muzzle_position()
 	var target: Vector2 = player.aim_point() - player.global_position
 	var dir := target - muzzle
@@ -58,6 +57,18 @@ func _draw() -> void:
 	var gun_range: float = player.WEAPON_STATS[player.weapon()].range
 	var reach := clampf(dist, 120.0, gun_range * 0.85)
 	var tail := minf(reach + maxf(90.0, reach * 0.3), gun_range)
+	return {"origin": player.global_position + muzzle, "dir": dir, "spread": spread, "reach": reach, "tail": tail}
+
+
+func _draw() -> void:
+	if not visible or player.weapon() == "":
+		return
+	var cone := sector(player)
+	var muzzle: Vector2 = cone.origin - player.global_position
+	var dir: Vector2 = cone.dir
+	var spread: float = cone.spread
+	var reach: float = cone.reach
+	var tail: float = cone.tail
 	var a: float = player.aim_cone_opacity
 	var c: Color = player.aim_cone_color
 

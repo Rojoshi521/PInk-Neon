@@ -29,8 +29,9 @@ static func blast(parent: Node, where: Vector2, r: float, dmg: float, col: Color
 	e.stagger = hit_info.get("stagger", 0.0)
 	e.knockback = hit_info.get("knockback", 0.0)
 	e.exclude = hit_info.get("exclude", null)
+	# _ready creates the sparks immediately, so place the blast before it runs.
+	e.position = parent.to_local(where) if parent is Node2D else where
 	parent.add_child(e)
-	e.global_position = where
 	return e
 
 
@@ -43,7 +44,7 @@ func _ready() -> void:
 	call_deferred("_hurt")
 	for i in 4:
 		var s := Sparks.new()
-		s.global_position = global_position - Vector2(0, 20)
+		s.position = position - Vector2(0, 20)
 		s.direction = Vector2.UP.rotated(i * PI / 2.0 + 0.4)
 		s.color = color
 		s.count = 8

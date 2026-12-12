@@ -216,7 +216,9 @@ var ammo := {}                      # weapon -> rounds left in the magazine
 var reload_timer := 0.0             # > 0 while reloading
 var reload_length := 1.0
 var invulnerable := 0.0             # seconds he can't be hurt (dashing, Last Stand, Blink)
-var invisible := false              # Phantom chip: enemies can't see him
+var invisible: bool:
+	get:
+		return _invis_timer > 0.0 or passives.shadow > 0.0
 var _invis_timer := 0.0
 var dash_charges := 1
 var dash_charge_timer := 0.0        # counts down to the next dash charge
@@ -225,6 +227,7 @@ var overexposed := false
 var in_light := false
 var statuses := {}                  # bleed / poison -> [damage per second, seconds left]
 var abilities: Node                 # the four abilities (scripts/player_abilities.gd)
+var passives := preload("res://scripts/player_passives.gd").new()
 var _since_hit := 99.0              # seconds since he last took damage
 var _recent_lost := 0.0             # Reclamation: health he can win back by hitting enemies
 var _recent_timer := 0.0
@@ -330,6 +333,8 @@ func _ready() -> void:
 	hit_material.shader = shader
 	sprite.material = hit_material
 	sprite.self_modulate = Color(brightness, brightness, brightness)
+	passives.name = "Passives"
+	add_child(passives)
 	Run.character_changed.connect(_apply_character)
 	_apply_character()
 	var cone := AimCone.new()
@@ -358,6 +363,7 @@ func _apply_character() -> void:
 	var equipped := weapon()
 	weapon_slots = [""] + character.weapons
 	weapon_index = weapon_slots.find(equipped) if equipped in weapon_slots else 1
+	passives.reset()
 	reload_timer = 0.0
 	_history.clear() # Deja Vu cannot restore a previous character's inventory.
 	var previous := ammo
@@ -383,6 +389,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if step != 0:
 		weapon_index = posmod(weapon_index + step, weapon_slots.size())
 		reload_timer = 0.0
+		passives.draw_weapon(weapon())
 
 
 func _physics_process(delta: float) -> void:
@@ -459,6 +466,7 @@ func _physics_process(delta: float) -> void:
 	update_facing(screen_input)
 	update_shooting(delta)
 	update_animation(delta)
+	passives.frame_targets(delta)
 	update_trail(delta)
 
 
@@ -741,6 +749,7 @@ func fire(stats: Dictionary) -> void:
 
 func start_dash(input_dir: Vector2) -> void:
 	Run.dashes += 1
+	passives.step_used = false
 	# Dash the way you're pressing; if you're standing still, dash the way you face.
 	if input_dir != Vector2.ZERO:
 		dash_direction = input_dir.normalized()
@@ -796,7 +805,6 @@ func _end_dash() -> void:
 	if Run.has("phantom") and _phantom_cd <= 0.0:
 		_phantom_cd = 6.0
 		_invis_timer = 1.5
-		invisible = true
 
 
 # Impact Dash: enemies he dashes through take a hit.
@@ -980,6 +988,8 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		return
 	var kind: String = info.get("kind", "bullet")
 	if invulnerable > 0.0:
+		if dash_timer > 0.0 and kind == "bullet" and not info.get("player", false):
+			passives.dodge(direction)
 		return
 	if Run.has("emergency_protocol") and not _round_flags.has("emergency"):
 		_round_flags["emergency"] = true
@@ -1462,11 +1472,13 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	bullet.storm = storm_time > 0.0
 	bullet.max_distance = stats.range * (1.0 - debuff_strength.get("short_range", 0.0) if debuffs.has("short_range") else 1.0)
 	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
-	var crit := randf() < crit_chance + Run.add("crit")
+	var crit_margin := randf() - (crit_chance + Run.add("crit"))
+	var crit := crit_margin < 0.0
 	if crit:
 		dmg *= crit_multiplier * Run.mult("crit_dmg")
 	bullet.damage = dmg
-	bullet.info = {"player": true, "crit": crit, "from": global_position, "kind": "bullet"}
+	bullet.info = {"player": true, "crit": crit, "from": global_position, "kind": "bullet",
+		"weapon": weapon(), "crit_margin": crit_margin}
 	bullet.pierce = 99 if onslaught_time > 0.0 else (1 if Run.has("penetrator") else 0)
 	bullet.ricochet = 0.15 if Run.has("ricochet") else 0.0
 	bullet.exclude = [get_rid(), hitbox.get_rid(), feet_hitbox.get_rid()]
@@ -1564,11 +1576,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	for k in _adapt.keys():
 		_adapt[k] = maxf(_adapt[k] - 0.01 * delta, 0.0)
 	# Phantom
-	if invisible:
-		_invis_timer -= delta
-		if _invis_timer <= 0.0:
-			invisible = false
-	sprite.modulate.a = 0.35 if invisible else 1.0
+	_invis_timer = maxf(0.0, _invis_timer - delta)
 	# dash charges come back one at a time
 	if dash_charges < max_dash_charges():
 		dash_charge_timer -= delta
@@ -1584,6 +1592,8 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		if l.is_lit() and l.covers(global_position):
 			in_light = true
 			break
+	passives.tick(delta)
+	sprite.modulate.a = 0.35 if invisible else 1.0
 	if in_light:
 		exposure = minf(100.0, exposure + exposure_rate * Run.mult("exposure_gain") * delta)
 	else:
@@ -1720,6 +1730,8 @@ func _use_sovereign() -> void:
 ## An enemy went down (from anything).
 func on_kill(npc: Node, info: Dictionary) -> void:
 	Run.kills += 1
+	if info.get("player", false):
+		passives.elimination()
 	if harvest_time > 0.0 and npc.global_position.distance_to(global_position) < 500.0:
 		heal(max_health * 0.06)            # Harvest Drone
 	# colour synergies
@@ -1816,6 +1828,7 @@ func on_light_destroyed(light: Node) -> void:
 
 func on_round_start() -> void:
 	_round_flags.clear()
+	passives.reset()
 	if abilities:
 		abilities.on_round_start()
 

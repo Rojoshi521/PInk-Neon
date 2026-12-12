@@ -12,6 +12,7 @@ extends Node2D
 @export var low_color := Color(1.0, 0.75, 0.2)    ## Bar color when health is low.
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
+const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
 const SYN_ORDER := ["pink", "red", "orange", "purple", "blue", "green"]
 
@@ -168,6 +169,7 @@ func _draw() -> void:
 		x += tb.size.x + 8.0
 
 	_draw_abilities(view, font)
+	_draw_passives(view, font)
 	_draw_ammo(view, font)
 	_draw_chips(font)
 	_draw_ascensions(view, font)
@@ -257,6 +259,59 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 
 
 # The gun and its ammo, bottom right.
+func _draw_passives(view: Vector2, font: Font) -> void:
+	var traits = player.passives
+	var character: Dictionary = Run.CHARACTERS[traits.hero]
+	for i in character.passives.size():
+		var id: String = character.passives[i]
+		var at := view + Vector2(-189 + 64*i, -168)
+		var lit := true
+		var caption := ""
+		match id:
+			"quickdraw":
+				lit = traits.quickdraw > 0
+				if lit:
+					caption = "%.1fs" % traits.quickdraw
+			"encore":
+				lit = traits.encore > 0
+				if lit:
+					caption = "+25%"
+			"hot_swap":
+				lit = false
+				for mark in traits.marks.values():
+					if mark.weapon != "":
+						lit = true
+						break
+			"freeze_frame":
+				lit = traits.flash_cd <= 0
+				caption = "%d/3" % mini(3, traits.focus.size()) if lit else "%ds" % ceili(traits.flash_cd)
+			"perfect_focus":
+				var best := 0.0
+				for held in traits.focus.values():
+					best = maxf(best, held)
+				lit = best > 0
+				caption = "+%d%%" % floori(5 * best)
+			"double_exposure":
+				lit = traits.hits == 4
+				caption = "%d/5" % traits.hits
+			"perfect_step":
+				lit = player.dash_charges > 0 or (player.dash_timer > 0 and not traits.step_used)
+			"lone_wolf":
+				lit = traits.lone
+				if lit:
+					caption = "+25%"
+			"shadow_walker":
+				lit = traits.shadow > 0 or traits.shadow_cd <= 0
+				if traits.shadow > 0:
+					caption = "%.1fs" % traits.shadow
+				elif not lit:
+					caption = "%ds" % ceili(traits.shadow_cd)
+		PassiveIcons.draw(self, id, at, 46, character.accent, lit)
+		if caption != "":
+			var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			_text(font, at + Vector2(-w * .5, 40), caption, 15, Color.WHITE)
+
+
 func _draw_ammo(view: Vector2, font: Font) -> void:
 	var w: String = player.weapon()
 	var right := view.x - 40.0
