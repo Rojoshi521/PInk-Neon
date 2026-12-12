@@ -362,8 +362,8 @@ func chest_opened() -> void:
 	add_child(p)
 
 
-func _on_chips_picked(ids: Array) -> void:
-	Run.add_chips(ids)
+func _on_chips_picked(ids: Array, target: int) -> void:
+	Run.add_chips(ids, target)
 	Run.round_num += 1
 	if chest:
 		chest.vanish()

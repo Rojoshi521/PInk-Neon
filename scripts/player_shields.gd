@@ -3,8 +3,6 @@ extends RefCounted
 ## actual change in the base shield, never a change to a temporary layer.
 
 const CastFX = preload("res://scripts/effects/cast_fx.gd")
-const PULSE_RADIUS := 260.0
-const RESERVE := 15.0
 
 var timed := 0.0
 var timed_left := 0.0
@@ -42,6 +40,8 @@ func absorb(damage: float) -> float:
 
 func sync_chips(p) -> void:
 	var maximum: float = p.max_shield()
+	stored = minf(stored, Run.power("cold_storage"))
+	afterglow = minf(afterglow, Run.power("afterglow"))
 	if not Run.has("cold_storage") or maximum <= 0.0:
 		stored = 0.0
 		_full_time = 0.0
@@ -55,7 +55,14 @@ func sync_chips(p) -> void:
 		_exit_cd = 0.0
 	if not Run.has("full_circuit"):
 		_pulse_cd = 0.0
-	if not Run.has("circuit_breaker") or (maximum > 0.0 and p.shield >= maximum):
+	if not Run.has("circuit_breaker"):
+		_breaker_ready = true
+	else:
+		check_rearm(p)
+
+
+func check_rearm(p) -> void:
+	if not _breaker_ready and p.shield > 0.0 and p.shield >= p.max_shield() * Run.power("circuit_breaker"):
 		_breaker_ready = true
 
 
@@ -73,17 +80,17 @@ func tick(p, delta: float) -> void:
 		_full_time = 0.0
 		return
 	_breaker_ready = true
-	if Run.has("cold_storage") and stored < RESERVE:
+	if stored < Run.power("cold_storage"):
 		_full_time += delta
 		if _full_time >= 5.0 or is_equal_approx(_full_time, 5.0):
-			stored = RESERVE
+			stored = Run.power("cold_storage")
 			_full_time = 0.0
 			p._say("COLD STORAGE", "blue")
 
 
 func leave_light(p) -> void:
 	if Run.has("afterglow") and _glow_cd <= 0.0 and p.max_shield() > 0.0:
-		afterglow = RESERVE
+		afterglow = Run.power("afterglow")
 		glow_left = 5.0
 		_glow_cd = 8.0
 		p._say("AFTERGLOW", "blue")
@@ -100,7 +107,7 @@ func on_damage(p, excess: float) -> float:
 		p.dash_cooldown_timer = 0.0
 		if p.dash_charges == p.max_dash_charges():
 			p.dash_charge_timer = 0.0
-		_exit_cd = 8.0
+		_exit_cd = Run.power("exit_plan")
 	if Run.has("circuit_breaker") and _breaker_ready:
 		_breaker_ready = false
 		if excess > 0.0:
@@ -117,16 +124,17 @@ func on_refill(p) -> void:
 		return
 	_pulse_cd = 8.0
 	var tree: SceneTree = p.get_tree()
+	var radius := Run.power("full_circuit")
 	for b in tree.get_nodes_in_group("enemy_bullet"):
-		_intercept(b, b.global_position + Vector2(0, b.height) - p.global_position)
+		_intercept(b, b.global_position + Vector2(0, b.height) - p.global_position, radius)
 	for g in tree.get_nodes_in_group("enemy_grenade"):
-		_intercept(g, g.floor_position() - p.global_position)
-	CastFX.play(p.get_parent(), "full_circuit", p.global_position - Vector2(0, p.height), PULSE_RADIUS, Color("#42bcff"), 0.46)
+		_intercept(g, g.floor_position() - p.global_position, radius)
+	CastFX.play(p.get_parent(), "full_circuit", p.global_position - Vector2(0, p.height), radius, Color("#42bcff"), 0.46)
 	p._say("FULL CIRCUIT", "blue")
 
 
-func _intercept(projectile: Node, offset: Vector2) -> void:
-	if Vector2(offset.x, offset.y * 2.0).length_squared() <= PULSE_RADIUS * PULSE_RADIUS:
+func _intercept(projectile: Node, offset: Vector2, radius: float) -> void:
+	if Vector2(offset.x, offset.y * 2.0).length_squared() <= radius * radius:
 		# Prevent a final collision before queued deletion at the end of this frame.
 		projectile.set_physics_process(false)
 		projectile.set_process(false)

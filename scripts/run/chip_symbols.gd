@@ -83,10 +83,13 @@ const SYMBOLS := {
 
 
 static func paint(canvas: Control, id: String, tint: Color) -> void:
+	draw_symbol(canvas, id, tint, canvas.size * .5, canvas.size.x * .0165)
+
+
+static func draw_symbol(canvas: CanvasItem, id: String, tint: Color, center_at: Vector2, unit: float) -> void:
 	if not SYMBOLS.has(id):
 		return
-	var unit := canvas.size.x * .0165
-	var origin := canvas.size * .5 - Vector2.ONE * 12 * unit
+	var origin := center_at - Vector2.ONE * 12 * unit
 	var width := maxf(1.55, unit * 2.0)
 	var ink := tint.lerp(Color.WHITE, .65)
 	for stroke in SYMBOLS[id]:

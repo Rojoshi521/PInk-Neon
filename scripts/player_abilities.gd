@@ -27,7 +27,7 @@ var charges := [1, 1, 1, 1, 1]
 var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes back
 var last_id := ""                        # Neural Echo repeats this augment
 var _used_at := [-99.0, -99.0, -99.0, -99.0]
-var _clock := 0.0                        # game seconds (for Neural Fusion's 8-second window)
+var _clock := 0.0                        # game seconds for Neural Fusion and Stem Cells
 var _stem_cells_ready_at := 0.0          # shared across all four augment slots
 var _activations := 0                    # purple Major: every 4th one repeats
 var _od_used := [false, false, false, false]   # purple Ascension: which you've used toward Neural Overdrive
@@ -35,20 +35,31 @@ var overdrive_ready := false
 var overdrive_time := 0.0
 var _fracture_time := 0.0
 var _beacon: Node2D = null               # Extraction Beacon that's been dropped
-var _equipment_rate := 1.0
+var _equipment_scale := 1.0
+var _augment_scale := 1.0
+var _capacitors := [0, 0, 0, 0]
 
 
 func _ready() -> void:
-	Run.chips_changed.connect(_sync_equipment_rate)
-	_sync_equipment_rate()
+	Run.chips_changed.connect(_sync_chip_bonuses)
+	_sync_chip_bonuses()
 	refresh()
 
 
-func _sync_equipment_rate() -> void:
-	# Preserve the portion already recharged when Power Trip is bought or sold.
-	var rate := 1.75 if Run.has("power_trip") else 1.0
-	cd_left[EQ] *= _equipment_rate / rate
-	_equipment_rate = rate
+func _sync_chip_bonuses() -> void:
+	# Keep the fraction of a cooldown already earned across a purchase or sale.
+	var equip := Run.mult("equip_cd") / (1.75 if Run.has("power_trip") else 1.0)
+	cd_left[EQ] *= equip / _equipment_scale
+	_equipment_scale = equip
+	var augments := Run.mult("ability_cd")
+	for i in EQ:
+		cd_left[i] *= augments / _augment_scale
+		var count := Run.capacitor_slots.count(i)
+		charges[i] = mini(1 + count, charges[i] + maxi(0, count - _capacitors[i]))
+		_capacitors[i] = count
+		if charges[i] == 1 + count:
+			cd_left[i] = 0.0
+	_augment_scale = augments
 
 
 ## Takes the loadout (Run.augments + Run.equipment, from the loadout screen) and fills every charge.
@@ -97,14 +108,14 @@ func slot_color(i: int) -> Color:
 func max_charges(i: int) -> int:
 	if i == EQ and Run.equipment_level >= 3:
 		return 2
-	return 2 if Run.capacitor_slot == i else 1
+	return 1 + _capacitors[i] if i < EQ else 1
 
 
 func length(i: int) -> float:
 	var a := aug(i)
 	if i == EQ:
-		return a.get("cd", 20.0) * Run.mult("equip_cd") * (.8 if Run.equipment_level >= 2 else 1.0) / _equipment_rate
-	return a.get("cd", 10.0) * Run.mult("ability_cd") * (.8 if Run.upgraded_augments.has(slots[i]) else 1.0)
+		return a.get("cd", 20.0) * _equipment_scale * (.8 if Run.equipment_level >= 2 else 1.0)
+	return a.get("cd", 10.0) * _augment_scale * (.8 if Run.upgraded_augments.has(slots[i]) else 1.0)
 
 
 func dmg_mult() -> float:
@@ -137,9 +148,9 @@ func _physics_process(delta: float) -> void:
 	# how fast cooldowns run right now
 	var rate := 1.0
 	if Run.has("temporal_shift") and player.velocity.length() < 5.0:
-		rate *= 1.4
+		rate *= 1.0 + Run.power("temporal_shift")
 	if Run.has("photonic_charge"):
-		rate *= 1.0 + player.exposure / 100.0 * 0.6
+		rate *= 1.0 + player.exposure / 100.0 * Run.power("photonic_charge")
 	if player.debuffs.has("slow_dash"):
 		rate /= player.debuff_strength["slow_dash"]
 	var aug_rate := rate                 # augments only:
@@ -220,7 +231,7 @@ func use(i: int) -> void:
 	# Only a committed augment use counts. Automatic repeats bypass use().
 	if Run.has("stem_cells") and _clock + 0.000001 >= _stem_cells_ready_at:
 		_stem_cells_ready_at = _clock + 5.0
-		player.heal(player.max_health * 0.03)
+		player.heal(player.max_health * Run.power("stem_cells"))
 	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
 		last_id = id
 	if Run.syn("purple", 2):
@@ -237,13 +248,13 @@ func use(i: int) -> void:
 		if all_od:
 			overdrive_ready = true
 			player._say("NEURAL OVERDRIVE READY - G", "purple")
-	# Neural Fusion chip: all four (all you have - at least two) within 8 seconds gives one back
+	# Extra copies extend the window. Only one charge is refunded per full cycle.
 	var now := _clock
 	_used_at[i] = now
 	if Run.has("neural_fusion") and filled().size() >= 2:
 		var all_used := true
 		for k in filled():
-			if now - _used_at[k] > 8.0:
+			if now - _used_at[k] > Run.power("neural_fusion"):
 				all_used = false
 		if all_used:
 			_used_at = [-99.0, -99.0, -99.0, -99.0]

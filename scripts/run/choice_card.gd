@@ -116,9 +116,18 @@ func _paint() -> void:
 	for n in [12, 6, 3]:
 		panel.draw_line(Vector2(mid - 49, split), Vector2(mid + 49, split), Color(color, 2.5 / n), n)
 	panel.draw_line(Vector2(mid - 47, split), Vector2(mid + 47, split), Color.WHITE, 1.4)
+	if kind == "chip":
+		var tag := "ONCE PER RUN"
+		if data.has("stack"):
+			tag = "COPY   %d / %d" % [data.stack, Run.STACK_LIMIT]
+		var badge := Rect2(mid - 78, split - 16, 156, 30)
+		panel.draw_rect(badge, Color("#160e1d"))
+		panel.draw_rect(badge, Color(accent, .8), false, 1.5)
+		_text(font, tag, split + 5, 16, accent)
 	_text(font, data.name, split + 47, 29, Color.WHITE)
 	if compact:
-		_text(font, key_label + "   /   +1 CHARGE", edge - 30, 18, accent)
+		var current := 1 + Run.capacitor_slots.count(index)
+		_text(font, "%s   /   %d → %d CHARGES" % [key_label, current, current + 1], edge - 30, 18, accent)
 		return
 	var desc_color := Color("ded9eb") if not data.has("bad") else Color("86f8b2")
 	panel.draw_multiline_string(font, Vector2(24, split + 88), data.desc, HORIZONTAL_ALIGNMENT_CENTER, size.x - 48, 20, -1, desc_color)

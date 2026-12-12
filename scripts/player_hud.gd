@@ -12,6 +12,7 @@ extends Node2D
 @export var low_color := Color(1.0, 0.75, 0.2)    ## Bar color when health is low.
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
+const ChipSymbols = preload("res://scripts/run/chip_symbols.gd")
 const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
 const SYN_ORDER := ["pink", "red", "orange", "purple", "blue", "green"]
@@ -221,7 +222,9 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 			var secs := "%.1f" % ab.cd_left[i] if ab.cd_left[i] < 10.0 else "%d" % ceili(ab.cd_left[i])
 			var sw := font.get_string_size(secs, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 			_text(font, r.position + Vector2(box / 2.0 - sw / 2.0, box / 2.0 + 14), secs, 20, Color(1, 0.9, 1))
-		if ab.max_charges(i) > 1:
+		if ab.max_charges(i) > 3:
+			_text(font, r.position + Vector2(box - 34, 18), "%d/%d" % [ab.charges[i], ab.max_charges(i)], 14, col)
+		elif ab.max_charges(i) > 1:
 			for c in ab.max_charges(i):
 				draw_circle(r.position + Vector2(box - 10 - c * 12, 10), 4.0, col if c < ab.charges[i] else Color(0.3, 0.3, 0.3))
 		var nm: String = ab.slot_name(i)
@@ -310,12 +313,12 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 				elif not lit:
 					caption = "%ds" % ceili(traits.shadow_cd)
 		PassiveIcons.draw(self, id, at, 46, character.accent, lit)
-		if Run.has(Run.PASSIVE_CHIPS[i]):
+		var stacks := Run.copies(Run.PASSIVE_CHIPS[i])
+		if stacks > 0:
 			var badge := at + Vector2(19, -19)
 			draw_circle(badge, 10, Color("#120a1e"))
 			draw_circle(badge, 8, ChipDB.COLORS.pink)
-			draw_line(badge - Vector2(4, 0), badge + Vector2(4, 0), Color.WHITE, 2)
-			draw_line(badge - Vector2(0, 4), badge + Vector2(0, 4), Color.WHITE, 2)
+			_text(font, badge + Vector2(-4, 5), str(stacks), 13, Color.WHITE, 2)
 		if caption != "":
 			var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 			_text(font, at + Vector2(-w * .5, 40), caption, 15, Color.WHITE)
@@ -357,23 +360,33 @@ func _draw_chips(font: Font) -> void:
 		return
 	var x := 24.0
 	var y := 100.0
-	var s := 34.0
+	var s := 40.0
 	_text(font, Vector2(x, y), "MICROCHIPS (%d)" % Run.chips.size(), 14, Color(1, 0.7, 0.9), 3)
 	y += 8.0
 	var i := 0
 	var mouse := get_viewport().get_mouse_position()
 	var hover_text := ""
-	for id in Run.chips:
-		var tex := _chip_icon(ChipDB.get_chip(id).color)
-		var rect := Rect2(Vector2(x + (i % 14) * (s + 4), y + int(i / 14) * (s + 4)), Vector2(s, s * tex.get_height() / tex.get_width()))
+	for id in Run.chip_ids():
+		var color_name: String = ChipDB.get_chip(id).color
+		var tint: Color = ChipDB.COLORS[color_name]
+		var tex := _chip_icon(color_name)
+		var rect := Rect2(Vector2(x + (i % 12) * (s + 5), y + int(i / 12) * (s + 6)), Vector2(s, s))
 		draw_texture_rect(tex, rect, false)
+		draw_rect(rect.grow(-6), Color("#130d1c"))
+		ChipSymbols.draw_symbol(self, id, tint, rect.get_center(), 1.05)
+		if Run.copies(id) > 1:
+			var badge := Rect2(rect.end - Vector2(22, 13), Vector2(24, 17))
+			draw_rect(badge, Color("#120b19"))
+			draw_rect(badge, tint, false)
+			_text(font, badge.position + Vector2(3, 13), "×%d" % Run.copies(id), 13, Color.WHITE, 1)
 		if rect.has_point(mouse):
 			var c := Run.chip_details(id)
-			hover_text = c.name + ": " + c.desc + ("  /  " + c.bad if c.has("bad") else "")
+			var rank := " ×%d/%d" % [c.stack, Run.STACK_LIMIT] if c.has("stack") else ""
+			hover_text = c.name + rank + "   /   " + c.desc + ("  /  " + c.bad if c.has("bad") else "")
 		i += 1
 	if hover_text != "":
 		_text(font, Vector2(mouse.x + 16, mouse.y + 4), hover_text, 15, Color(1, 0.9, 1), 4)
-	_draw_synergy_list(font, y + 8.0 + (int((i - 1) / 14) + 1) * (s * 150.0 / 134.0 + 4.0))
+	_draw_synergy_list(font, y + 22.0 + ceili(i / 12.0) * (s + 6))
 
 
 # Under the chips: each colour you're collecting, its synergy tier and how many for the next.

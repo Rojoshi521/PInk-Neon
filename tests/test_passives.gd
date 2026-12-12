@@ -265,8 +265,9 @@ func _upgrades() -> void:
 	var a = _foe(Vector2(340, 0))
 	run.add_chip("passive_3")
 	run.add_chip("passive_3")
-	_check(run.count("pink") == 1 and run.passive_value("quickdraw") == 20 and run.passive_value("encore") == 25,
-			"Third upgrade stacked or affected another slot")
+	_check(run.count("pink") == 2 and run.passive_value("hot_swap") == 65 and run.passive_value("quickdraw") == 20 and run.passive_value("encore") == 25,
+			"Stacking the third passive should affect only that slot")
+	run.exchange_chips(["passive_3"])
 	_hit(a, "pistol")
 	_hit(a, "rifle")
 	await _frames(3)

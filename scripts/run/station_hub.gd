@@ -234,14 +234,14 @@ func end_round() -> void:
 
 
 func reward(reason: String) -> void:
-	var pool := RARE.filter(func(id): return not Run.has(id))
+	var pool := RARE.filter(Run.can_take)
 	if pool.is_empty():
 		Run.scrap += 30
 		notice(reason + "   /   Rare set complete   +30 Scrap")
 	else:
 		var id: String = pool.pick_random()
 		Run.add_chip(id)
-		notice(reason + "   /   Rare chip   " + Chips.get_chip(id).name)
+		notice("%s   /   Rare chip   %s ×%d" % [reason, Chips.get_chip(id).name, Run.copies(id)])
 
 
 func on_enemy_down(npc: Node) -> void:

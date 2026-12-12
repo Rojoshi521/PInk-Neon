@@ -4,12 +4,14 @@ extends Node
 ##
 ## Other scripts ask it things like:
 ##   Run.has("vampire")        - do you have that chip?
+##   Run.copies("vampire")     - how many copies are installed?
 ##   Run.mult("dmg")           - 1 + all the chips' "dmg" bonuses (1.1 with Gunsmith)
 ##   Run.add("dash_charges")   - just the bonuses added up (1 with Double Step)
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
+const STACK_LIMIT := 5
 
 signal chips_changed
 signal character_changed
@@ -58,12 +60,14 @@ var round_num := 1
 var chips: Array[String] = []
 var _mods := {}              # stat -> total from all chips
 var _tiers := {}             # colour -> synergy tier (0-4)
-var _chip_set := {}          # id -> true, for fast has()
+var _copies := {}            # one entry per ID, in pickup order
+var _powers := {}            # current magnitude of each special effect
+var _taken_corrupted := {}   # selling or fusing one doesn't put it back into the run
 var _counts := {}            # colour -> how many chips of it
 
 # things that last the whole run
 var harvest_health := 0.0          # max health gained from Harvest
-var capacitor_slot := -1           # which ability Capacitor gave an extra charge (0-3)
+var capacitor_slots: Array[int] = []  # one target per copy, newest removed first
 var kills := 0
 var scrap := 20
 var equipment_level := 1
@@ -83,8 +87,9 @@ func new_run() -> void:
 	loadout_done = false
 	enemy_time = 1.0
 	chips.clear()
+	_taken_corrupted.clear()
 	harvest_health = 0.0
-	capacitor_slot = -1
+	capacitor_slots.clear()
 	kills = 0
 	scrap = 20
 	equipment_level = 1
@@ -94,43 +99,104 @@ func new_run() -> void:
 
 
 func has(id: String) -> bool:
-	return _chip_set.has(id)
+	return _copies.has(id)
+
+
+func copies(id: String) -> int:
+	return _copies.get(id, 0)
+
+
+func power(id: String) -> float:
+	return _powers.get(id, 0.0)
+
+
+func chip_ids() -> Array:
+	return _copies.keys()
+
+
+func can_take(id: String) -> bool:
+	var data := ChipDB.get_chip(id)
+	if data.is_empty():
+		return false
+	if data.color == "corrupted":
+		return not _taken_corrupted.has(id)
+	return chips.count(id) < STACK_LIMIT
+
+
+func _install(id: String, target: int) -> void:
+	if not can_take(id):
+		return
+	if ChipDB.get_chip(id).color == "corrupted":
+		_taken_corrupted[id] = true
+	if id == "capacitor":
+		capacitor_slots.append(target if target >= 0 and target < active_augments().size() else 0)
+	chips.append(id)
 
 
 func passive_value(id: String) -> float:
 	var slot: int = CHARACTERS[character].passives.find(id)
-	var upgraded := slot >= 0 and has(PASSIVE_CHIPS[slot])
-	return PASSIVE_UPGRADES[id][1 if upgraded else 0]
+	return _passive_at(id, copies(PASSIVE_CHIPS[slot]) if slot >= 0 else 0)
 
 
-func chip_details(id: String) -> Dictionary:
+func _passive_at(id: String, n: int) -> float:
+	var values: Array = PASSIVE_UPGRADES[id]
+	var amount: float = values[0] + n * (values[1] - values[0])
+	return maxf(1.0, amount) if id == "freeze_frame" else amount
+
+
+func flash_cooldown(n: int) -> float:
+	# Once Freeze Frame can trigger on one enemy, copies shorten its cooldown.
+	return 8.0 - maxi(0, n - 2)
+
+
+## Offers preview the next copy. Installed chips show their current combined effect.
+func chip_details(id: String, offer := false) -> Dictionary:
 	var data := ChipDB.get_chip(id)
 	if id == "black_market" and has("high_roller"):
 		data = data.duplicate()
 		data.desc = "Adds one chip to the High Roller draw pool each round."
 		return data
+	if data.is_empty() or data.color == "corrupted":
+		return data
+	var n := clampi(copies(id) + int(offer), 1, STACK_LIMIT)
+	data = data.duplicate()
+	data.stack = n
+	data.desc = ChipDB.description(data, n)
+	if id == "capacitor" and offer:
+		data.desc = "Give a chosen augment one more charge. You can pick the same slot again."
+	if id == "capacitor" and not offer and not capacitor_slots.is_empty():
+		var assigned := PackedStringArray()
+		for i in 4:
+			var count_here := capacitor_slots.count(i)
+			if count_here > 0:
+				assigned.append("%s +%d" % [["Q", "F", "C", "V"][i], count_here])
+		data.desc = "Extra charges   /   " + "   ".join(assigned)
 	var slot := PASSIVE_CHIPS.find(id)
 	if slot < 0:
 		return data
 	var passive: String = CHARACTERS[character].passives[slot]
 	var upgrade: Array = PASSIVE_UPGRADES[passive]
-	data = data.duplicate()
 	data.passive_slot = slot + 1
 	data.name = passive.replace("_", " ").to_upper() + "+"
-	data.desc = upgrade[2] % [upgrade[0], upgrade[1]]
+	var before := n - 1 if offer else 0
+	data.desc = upgrade[2] % [String.num(_passive_at(passive, before), 1).trim_suffix(".0"),
+			String.num(_passive_at(passive, n), 1).trim_suffix(".0")]
+	if passive == "freeze_frame" and n >= 2:
+		data.desc = "Hold one foe in your cone for 0.5s to freeze. %ds cooldown." % flash_cooldown(n)
 	return data
 
 
-func add_chip(id: String) -> void:
-	add_chips([id])
+func add_chip(id: String, target := 0) -> void:
+	add_chips([id], target)
 
 
 ## Install a pair together so stat changes and synergies resolve only once.
-func add_chips(ids: Array) -> void:
+func add_chips(ids: Array, target := 0) -> void:
 	var before := chips.size()
+	if "power_trip" in ids and target == 3 and can_take("power_trip"):
+		target = 0
 	for id in ids:
-		if not chips.has(id) and not ChipDB.get_chip(id).is_empty():
-			chips.append(id)
+		_install(id, target)
 	if chips.size() != before:
 		_rebuild()
 
@@ -144,18 +210,21 @@ func active_augments() -> Array:
 
 
 ## Recalculate stats and color bonuses once for the whole transaction.
-func exchange_chips(give: Array, receive := "") -> void:
-	if receive != "" and ChipDB.get_chip(receive).is_empty():
-		return
+func exchange_chips(give: Array, receive := "", target := 0) -> bool:
+	if receive != "" and not can_take(receive):
+		return false
+	# Validate both inputs before consuming either, including two of one ID.
+	for id in give:
+		if copies(id) < give.count(id):
+			return false
 	for id in give:
 		chips.erase(id)
 		if id == "capacitor":
-			capacitor_slot = -1
+			capacitor_slots.pop_back()
 	if receive != "":
-		if receive == "capacitor":
-			capacitor_slot = 0
-		chips.append(receive)
+		_install(receive, target)
 	_rebuild()
+	return true
 
 
 func add(stat: String) -> float:
@@ -169,16 +238,19 @@ func mult(stat: String) -> float:
 
 func _rebuild() -> void:
 	_mods.clear()
-	_chip_set.clear()
+	_copies.clear()
+	_powers.clear()
 	_counts.clear()
 	for id in chips:
-		_chip_set[id] = true
-		var col: String = ChipDB.get_chip(id).get("color", "")
-		_counts[col] = _counts.get(col, 0) + 1
-	for id in chips:
+		_copies[id] = copies(id) + 1
+	for id in _copies:
 		var c := ChipDB.get_chip(id)
+		var col: String = c.color
+		_counts[col] = _counts.get(col, 0) + copies(id)
+		if c.has("value"):
+			_powers[id] = ChipDB.power(c, copies(id))
 		for k in c.get("mods", {}):
-			_mods[k] = _mods.get(k, 0.0) + float(c.mods[k])
+			_mods[k] = _mods.get(k, 0.0) + float(c.mods[k]) * copies(id)
 	# colour synergies (3 / 6 / 9 / 12 chips of one colour)
 	_tiers.clear()
 	for col in Synergies.SYNERGIES:
@@ -242,13 +314,12 @@ func chest_offers(bonus := 0) -> Array:
 	return offer
 
 
-## Picks the chips a chest offers: `count` different ones you don't have yet. Each card has a
-## small chance to be a corrupted chip.
+## Distinct IDs within a draw. Earlier pickups can reappear until their limit.
 func roll_chips(count: int) -> Array:
 	var normal := []
 	var corrupted := []
 	for c in ChipDB.CHIPS:
-		if chips.has(c.id):
+		if not can_take(c.id):
 			continue
 		if c.color == "corrupted":
 			corrupted.append(c.id)

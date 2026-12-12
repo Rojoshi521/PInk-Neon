@@ -6,7 +6,6 @@ const FX = preload("res://scripts/effects/passive_fx.gd")
 const DUEL_RADIUS := 500.0
 const FOCUS_CAP := 5.0
 const FRAME_TIME := 0.5
-const FLASH_CD := 8.0
 const SHADOW_CD := 8.0
 const COMBO_CD := 5.0
 
@@ -176,7 +175,7 @@ func frame_targets(delta: float) -> void:
 	queue_redraw()
 	if flash_cd > 0 or ready.size() < Run.passive_value("freeze_frame"):
 		return
-	flash_cd = FLASH_CD
+	flash_cd = Run.flash_cooldown(Run.copies("passive_1"))
 	FX.flash(p)
 	for foe in ready:
 		var duration := .5 if foe.is_elite or foe.get("is_boss") == true else 1.5

@@ -172,13 +172,15 @@ func _run() -> void:
 	var chest = load("res://scripts/run/chip_picker.gd").new()
 	chest.choices = ["lightborn","marksman","vitality","capacitor","heavy_metal"]
 	root.add_child(chest)
-	chest.picked.connect(func(ids): _record(ids[0]))
+	chest.picked.connect(func(ids, target):
+		run.add_chips(ids, target)
+		_record(ids[0]))
 	await _show(chest, "pick_chip")
 	_number(4)
 	_check(chest._asking_ability and chest._cards.size() == 4 and paused, "Extra charge picker")
 	await _show(chest, "pick_charge")
 	_click(chest._cards[2])
-	_check(not paused and selection == "capacitor" and run.capacitor_slot == 2, "Capacitor target")
+	_check(not paused and selection == "capacitor" and run.capacitor_slots == [2], "Capacitor target")
 	await process_frame
 	var labels = load("res://scripts/run/passive_icons.gd").LABELS
 	for character in run.CHARACTERS:
@@ -186,7 +188,7 @@ func _run() -> void:
 		var pink = load("res://scripts/run/chip_picker.gd").new()
 		pink.choices = run.PASSIVE_CHIPS.duplicate()
 		root.add_child(pink)
-		pink.picked.connect(func(ids): _record(ids[0]))
+		pink.picked.connect(func(ids, _target): _record(ids[0]))
 		await _show(pink, "pick_pink_" + character)
 		for i in 3:
 			var card: Dictionary = pink._cards[i].data

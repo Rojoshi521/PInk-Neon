@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Normal chests offer a choice. High Roller reveals both rewards as a single draw.
 
-signal picked(ids: Array)
+signal picked(ids: Array, capacitor_target: int)
 
 const Card = preload("res://scripts/run/choice_card.gd")
 const AugDB = preload("res://scripts/run/augment_db.gd")
@@ -67,7 +67,7 @@ func _make_cards() -> void:
 		if _asking_ability:
 			card.setup(i, "augment", AugDB.get_aug(ids[i]), ["Q","F","C","V"][i], Vector2(cw, ch), true)
 		else:
-			card.setup(i, "chip", Run.chip_details(ids[i]), "", Vector2(cw, ch))
+			card.setup(i, "chip", Run.chip_details(ids[i], true), "", Vector2(cw, ch))
 		if _reveal:
 			for id in ids:
 				if Run.ChipDB.get_chip(id).color == card.data.color:
@@ -102,8 +102,7 @@ func choose(i: int) -> void:
 	if is_queued_for_deletion():
 		return
 	if _asking_ability:
-		Run.capacitor_slot = i       # (only the keys that have an augment are offered, in order)
-		_finish()
+		_finish(i)
 		return
 	_chosen = choices if _reveal else [choices[i]]
 	if "capacitor" in _chosen and Run.active_augments().size() > 1:
@@ -113,14 +112,12 @@ func choose(i: int) -> void:
 		_asking_ability = true
 		_make_cards()
 		return
-	if "capacitor" in _chosen:
-		Run.capacitor_slot = 0       # only one augment so far: it gets the extra charge
 	_finish()
 
 
-func _finish() -> void:
+func _finish(target := 0) -> void:
 	get_tree().paused = false
-	picked.emit(_chosen)
+	picked.emit(_chosen, target)
 	queue_free()
 
 

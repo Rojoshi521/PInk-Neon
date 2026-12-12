@@ -218,9 +218,9 @@ func main() -> void:
 			_option("Beat the clock", "Clear the next round in under 40 seconds.", _contract.bind("fast"),0,PINK)
 		"fence":
 			_page("Choose a chip to sell or fuse")
-			for id in Run.chips:
+			for id in Run.chip_ids():
 				var data := Run.chip_details(id)
-				_option(data.name, _description(data), _fence.bind(id),0,Chips.COLORS[data.color], "chip", data)
+				_option(_chip_label(data), _description(data), _fence.bind(id),0,Chips.COLORS[data.color], "chip", data)
 			if Run.chips.is_empty():
 				feedback.text = "Come back with a chip to sell or trade."
 		"rehab":
@@ -247,16 +247,22 @@ func _description(data: Dictionary) -> String:
 	return data.desc + ("   /   " + data.bad if data.has("bad") else "")
 
 
+func _chip_label(data: Dictionary) -> String:
+	if data.color == "corrupted":
+		return data.name + "   /   Once per run"
+	return "%s   ×%d/%d" % [data.name, data.stack, Run.STACK_LIMIT]
+
+
 func _stock() -> void:
 	_page("Choose a microchip")
 	var ids: Array = body.get_meta("stock", [])
-	ids = ids.filter(func(id): return not Run.has(id))
+	ids = ids.filter(Run.can_take)
 	if ids.is_empty():
 		ids = Run.roll_chips(3)
 	body.set_meta("stock", ids)
 	for id in ids:
-		var data := Run.chip_details(id)
-		_option(data.name, _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color], "chip", data)
+		var data := Run.chip_details(id, true)
+		_option(_chip_label(data), _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color], "chip", data)
 	if ids.is_empty():
 		feedback.text = "All chips collected."
 	else:
@@ -272,50 +278,59 @@ func _reroll() -> void:
 
 
 func _buy(id: String, slot := -1) -> void:
-	if Run.scrap < PRICE or Run.has(id):
+	if Run.scrap < PRICE or not Run.can_take(id):
 		return
 	if id == "capacitor" and slot < 0 and Run.active_augments().size() > 1:
 		_page("Choose the extra charge")
 		for i in Run.active_augments().size():
 			var a := Aug.get_aug(Run.augments[i])
-			_option(KEYS[i], a.name, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
+			var charges := 1 + Run.capacitor_slots.count(i)
+			var detail := "%s   /   %d → %d charges" % [a.name, charges, charges + 1]
+			_option(KEYS[i], detail, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
 		_back()
 		return
 	Run.scrap -= PRICE
-	if id == "capacitor":
-		Run.capacitor_slot = maxi(0,slot)
-	Run.add_chip(id)
-	_done("Installed   /   " + Run.chip_details(id).name)
+	Run.add_chip(id, maxi(0, slot))
+	_done("Installed   /   " + _chip_label(Run.chip_details(id)))
 
 
 func _fence(id: String) -> void:
 	var chip := Run.chip_details(id)
-	_page(chip.name)
-	_option("Sell for %d Scrap" % SELL, "Remove this chip and its color bonus contribution.", _sell.bind(id),0,GOLD, "chip", chip)
-	for other in Run.chips:
+	_page(_chip_label(chip))
+	var detail := "Remove one copy and its color bonus contribution."
+	if chip.color == "corrupted":
+		detail = "You cannot collect this chip again this run."
+	elif id == "capacitor":
+		detail = "Remove the most recent extra charge from %s." % KEYS[Run.capacitor_slots.back()]
+	_option("Sell one for %d Scrap" % SELL, detail, _sell.bind(id),0,GOLD, "chip", chip)
+	for other in Run.chip_ids():
 		var data := Run.chip_details(other)
-		if other != id and data.color == chip.color:
-			_option("Fuse with " + data.name, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color], "chip", data)
+		if data.color == chip.color and (other != id or Run.copies(id) >= 2):
+			var title: String = "Fuse two copies" if other == id else "Fuse with " + data.name
+			_option(title, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color], "chip", data)
 	_back()
 
 
 func _sell(id: String) -> void:
-	if not Run.has(id):
+	if not Run.exchange_chips([id]):
 		return
-	Run.exchange_chips([id])
 	Run.scrap += SELL
 	_done("Sold   /   +%d Scrap" % SELL, false)
 
 
 func _fuse(first: String, second: String) -> void:
+	if not Run.has(first) or not Run.has(second):
+		return
 	var color_name: String = Run.chip_details(first).color
-	var candidates := Chips.CHIPS.filter(func(c): return c.color == color_name and not Run.has(c.id))
+	if Run.chip_details(second).color != color_name:
+		return
+	var candidates := Chips.CHIPS.filter(func(c): return c.color == color_name and c.id not in [first, second] and Run.can_take(c.id))
 	if candidates.is_empty():
 		feedback.text = "No other chip of this color is available."
 		return
 	var id: String = candidates.pick_random().id
-	Run.exchange_chips([first,second], id)
-	_done("Fused   /   " + Run.chip_details(id).name, false)
+	if Run.exchange_chips([first,second], id):
+		_done("Fused   /   " + _chip_label(Run.chip_details(id)), false)
 
 
 func _rehab(index: int) -> void:
@@ -376,11 +391,11 @@ func _spin() -> void:
 	Run.scrap -= SPIN
 	var result := randi_range(0,3)
 	if result < 2:
-		var pool := Chips.CHIPS.filter(func(c): return (c.color == "corrupted") == (result == 1) and not Run.has(c.id))
+		var pool := Chips.CHIPS.filter(func(c): return (c.color == "corrupted") == (result == 1) and Run.can_take(c.id))
 		if not pool.is_empty():
 			var chip: Dictionary = pool.pick_random()
 			Run.exchange_chips([], chip.id)
-			_done("Spin   /   " + Run.chip_details(chip.id).name + "   /   " + chip.color.capitalize())
+			_done("Spin   /   " + _chip_label(Run.chip_details(chip.id)) + "   /   " + chip.color.capitalize())
 			return
 	elif result == 2 and hub.player.health < hub.player.max_health:
 		hub.player.heal(hub.player.max_health * .35)
@@ -402,16 +417,14 @@ func _power(choice: String) -> void:
 			feedback.text = "All chips collected."
 			return
 		if Run.has("high_roller"):
-			if "capacitor" in rewards:
-				Run.capacitor_slot = 0
 			Run.add_chips(rewards)
 			var names := rewards.map(func(id): return Run.chip_details(id).name)
 			_done("High Roller   /   " + " + ".join(names))
 			return
 		_page("Playtest chest   /   +1 choice")
 		for id in rewards:
-			var data := Run.chip_details(id)
-			_option(data.name, _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
+			var data := Run.chip_details(id, true)
+			_option(_chip_label(data), _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
 		return
 	hub.next_power = choice
 	if not hub.director:
@@ -421,7 +434,7 @@ func _power(choice: String) -> void:
 
 func _sample_chip(id: String) -> void:
 	Run.exchange_chips([], id)
-	_done("Playtest chest   /   " + Run.chip_details(id).name)
+	_done("Playtest chest   /   " + _chip_label(Run.chip_details(id)))
 
 
 func _tune(color_name: String) -> void:

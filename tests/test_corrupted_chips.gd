@@ -95,7 +95,7 @@ func _high_roller() -> void:
 	panel._continue.pressed.emit()
 	_check(paused and panel._asking_ability and panel._cards.size() == 3, "Capacitor offered the locked slot")
 	panel.choose(1)
-	_check(not paused and run.has("capacitor") and run.has("power_trip") and run.capacitor_slot == 1,
+	_check(not paused and run.has("capacitor") and run.has("power_trip") and run.capacitor_slots == [1],
 			"Both chips should install with the selected extra charge")
 	await process_frame
 	panel = picker.new()
@@ -108,7 +108,8 @@ func _high_roller() -> void:
 	await process_frame
 	for chip in run.ChipDB.CHIPS:
 		if chip.id != "wanted":
-			run.add_chip(chip.id)
+			for i in run.STACK_LIMIT:
+				run.add_chip(chip.id)
 	_check(run.chest_offers() == ["wanted"], "One remaining reward")
 	run.add_chip("wanted")
 	_check(run.count("corrupted") == 10 and run.tier("corrupted") == 0, "Corrupted pool and synergies")
@@ -125,6 +126,7 @@ func _high_roller() -> void:
 
 func _wanted() -> void:
 	for wave in [1, 4, 6, 10]:
+		run.new_run()
 		run.round_num = wave
 		var normal: Array = run.wave_roster()
 		run.add_chip("wanted")

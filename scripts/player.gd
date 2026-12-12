@@ -220,6 +220,7 @@ var shield_flash := 0.0             # 1 right after the shield blocks a hit, fad
 var overheal := 0.0                 # Bonus health from Biological Overflow or Mutation
 var base_max_health := 150.0        # max health before chips
 var ammo := {}                      # weapon -> rounds left in the magazine
+var _opener_spent := {}             # unlimited ammo keeps the magazine full after its first shot
 var reload_timer := 0.0             # > 0 while reloading
 var reload_length := 1.0
 var invulnerable := 0.0             # seconds he can't be hurt (dashing, Blink)
@@ -439,7 +440,7 @@ func _physics_process(delta: float) -> void:
 		elif sprinting:
 			target_speed = sprint_speed
 		elif aiming_down:
-			target_speed = walk_speed * (0.85 if Run.has("strafe") else aim_move_speed)
+			target_speed = walk_speed * (1.0 - 3.0 * Run.power("strafe") if Run.has("strafe") else aim_move_speed)
 		target_speed *= _speed_mods(input_dir)
 		if debuffs.has("slow"):
 			target_speed *= 1.0 - debuff_strength["slow"]
@@ -668,13 +669,8 @@ func muzzle_position() -> Vector2:
 func fire(stats: Dictionary) -> void:
 	fire_timer = stats.fire_rate * (rapid_fire if has_buff("gun") else 1.0) / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
-	# First Impression boosts the first shot from a full magazine.
 	var w := weapon()
-	var shot_mult := 1.0
-	if ammo[w] == mag_size(w) and Run.has("first_impression"):
-		shot_mult *= 1.5
-	if onslaught_time <= 0.0 and storm_time <= 0.0:
-		ammo[w] -= 1                   # (red Ascension: unlimited ammo during the Onslaught)
+	var shot_mult := _magazine_shot(w)
 	_fire_slow = 0.25
 	# Gunshots are loud: henchmen nearby come to look.
 	get_tree().call_group("npc", "heard_gunshot", global_position)
@@ -707,7 +703,7 @@ func fire(stats: Dictionary) -> void:
 
 	var rate := (target_height - start_height) / maxf(to_target.length(), 60.0)
 	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate)
-	if Run.has("double_tap") and randf() < 0.05:
+	if Run.has("double_tap") and randf() < Run.power("double_tap"):
 		_spawn_bullet(aim_dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread))), stats, shot_mult, muzzle_global, start_height, rate)
 	if ammo[w] <= 0:
 		start_reload()                 # empty: reload straight away
@@ -774,7 +770,7 @@ func start_dash(input_dir: Vector2) -> void:
 			add_collision_exception_with(n)
 	if Run.has("combat_roll") and weapon() != "":
 		var w := weapon()
-		ammo[w] = mini(mag_size(w), ammo[w] + maxi(1, int(mag_size(w) * 0.3)))
+		ammo[w] = mini(mag_size(w), ammo[w] + maxi(1, floori(mag_size(w) * Run.power("combat_roll") + 0.00001)))
 		reload_timer = 0.0
 
 
@@ -810,7 +806,7 @@ func _update_dash_hits() -> void:
 		if n.global_position.distance_to(global_position) < 70.0:
 			_dash_hit.append(n)
 			if Run.has("impact_dash"):
-				n.hit(25.0 * Run.mult("dmg"), n.global_position - Vector2(0, 100), dash_direction, {"player": true, "kind": "melee", "dash": true})
+				n.hit(Run.power("impact_dash") * Run.mult("dmg"), n.global_position - Vector2(0, 100), dash_direction, {"player": true, "kind": "melee", "dash": true})
 			if _phase_damage > 0.0:
 				n.hit(_phase_damage, n.global_position - Vector2(0, 100), dash_direction, {"player": true, "ability": true, "kind": "ability", "dash": true})
 			if n.has_method("stagger"):
@@ -1037,7 +1033,7 @@ func _lose_health(damage: float, point: Vector2, big: bool) -> void:
 	if Run.has("second_skin") and before >= max_health * 0.3 and health < max_health * 0.3 and health > 0.0 \
 			and not _round_flags.has("second_skin"):
 		_round_flags["second_skin"] = true
-		add_overshield(40.0, 8.0)
+		add_overshield(Run.power("second_skin"), 8.0)
 		_say("SECOND SKIN", "blue")
 	if Run.syn("green", 4) and immortal_reserve >= 1.0 and rebirth_time <= 0.0 and health < max_health * 0.25:
 		_start_rebirth()
@@ -1145,13 +1141,14 @@ func restore_shield(amount: float) -> void:
 		return
 	var before := shield
 	shield = minf(maximum, shield + amount)
+	reserves.check_rearm(self)
 	if Run.has("symbiosis"):
 		_symbiosis_charge += shield - before
 		# Keep partial progress across hits and tolerate fractional regen ticks.
 		var batches := floori((_symbiosis_charge + 0.000001) / 10.0)
 		if batches > 0:
 			_symbiosis_charge = maxf(0.0, _symbiosis_charge - 10.0 * batches)
-			heal(2.0 * batches)
+			heal(Run.power("symbiosis") * batches)
 	if shield >= maximum:
 		reserves.on_refill(self)
 
@@ -1368,6 +1365,16 @@ func dash_cooldown_length() -> float:
 			* (debuff_strength["slow_dash"] if debuffs.has("slow_dash") else 1.0) * (0.1 if phantom_time > 0.0 else 1.0)
 
 
+func _magazine_shot(w: String) -> float:
+	var first: bool = ammo[w] == mag_size(w) and not _opener_spent.has(w)
+	if onslaught_time > 0.0 or storm_time > 0.0:
+		_opener_spent[w] = true
+	else:
+		ammo[w] -= 1
+		_opener_spent.erase(w)
+	return 1.0 + Run.power("first_impression") if first else 1.0
+
+
 func mag_size(w: String) -> int:
 	var base := pistol_mag if w == "pistol" else rifle_mag
 	return maxi(1, roundi(base * Run.mult("mag")))
@@ -1397,7 +1404,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	bullet.info = {"player": true, "crit": crit, "kind": "bullet",
 		"weapon": weapon(), "crit_margin": crit_margin}
 	bullet.pierce = 99 if onslaught_time > 0.0 else 0
-	bullet.ricochet = 0.15 if Run.has("ricochet") else 0.0
+	bullet.ricochet = Run.power("ricochet")
 	bullet.exclude = [get_rid(), hitbox.get_rid(), feet_hitbox.get_rid()]
 	bullet.height = start_height       # flies at gun height; what it hits is judged on the floor
 	bullet.height_rate = rate
@@ -1407,9 +1414,9 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 
 ## Damage bonuses that depend on the moment (Momentum, in the dark / in the light).
 func weapon_damage_mult() -> float:
-	var m := (1.0 + 0.06 * _momentum) * (1.0 + surge_amt)
-	if Run.has("darkwalker") and not in_light:
-		m *= 1.15
+	var m := (1.0 + Run.power("momentum") * _momentum) * (1.0 + surge_amt)
+	if not in_light:
+		m *= 1.0 + Run.power("darkwalker")
 	if Run.syn("green", 3) and overheal > 0.0:
 		m *= 1.0 + 0.25 * clampf(overheal / (max_health * 0.5), 0.0, 1.0)   # green Major
 	if onslaught_time > 0.0:
@@ -1425,9 +1432,9 @@ func _speed_mods(input_dir: Vector2) -> float:
 	if has_buff("speed"):
 		m *= speed_boost
 	if Run.has("momentum_drive"):
-		m *= 1.0 + minf(_move_time * 0.04, 0.2)
-	if Run.has("nightcrawler") and not in_light:
-		m *= 1.12
+		m *= 1.0 + minf(_move_time / 5.0, 1.0) * Run.power("momentum_drive")
+	if not in_light:
+		m *= 1.0 + Run.power("nightcrawler")
 	if input_dir != Vector2.ZERO and Run.has("retreat"):
 		var direction := input_dir.normalized()
 		for n in get_tree().get_nodes_in_group("npc"):
@@ -1436,7 +1443,7 @@ func _speed_mods(input_dir: Vector2) -> float:
 			var to: Vector2 = n.global_position - global_position
 			var d := to.length()
 			if d < 350.0 and direction.dot(to / maxf(d, 1.0)) < -0.5:
-				m *= 1.15
+				m *= 1.0 + Run.power("retreat")
 				break
 	if weapon() == "rifle":
 		m *= 0.92                      # the rifle is heavy
@@ -1447,7 +1454,7 @@ func _speed_mods(input_dir: Vector2) -> float:
 	if thrust_time > 0.0:
 		m *= 1.5                            # Thruster Pack
 	if _fire_slow > 0.0 and phantom_time <= 0.0 and velocity_time <= 0.0:
-		m *= 0.95 if Run.has("strafe") else 0.82
+		m *= 1.0 - Run.power("strafe") if Run.has("strafe") else 0.82
 	if Run.syn("orange", 2):
 		m *= 1.0 + 0.25 * _engine          # orange Advanced: Momentum Engine
 	if phantom_time > 0.0:
@@ -1505,24 +1512,22 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	var ms := max_shield()
 	if shield < ms:
 		var rate := 0.0
-		var delay := maxf(0.0, shield_delay - (1.0 if Run.has("jumpstart") else 0.0))
+		var delay := maxf(0.0, shield_delay - Run.power("jumpstart"))
 		if _since_hit >= delay:
 			rate = shield_regen * Run.mult("shield_regen")
 		if Run.has("static_shield") and velocity.length() < 5.0:
-			rate += 8.0
+			rate += Run.power("static_shield")
 		restore_shield(rate * delta)
 	elif shield > ms:
 		shield = ms
 	if overheal > 0.0 and mutation_time <= 0.0:
 		overheal = maxf(0.0, overheal - 3.0 * delta)
 	# health regeneration
-	var regen := 0.0
-	if Run.has("regenerator"):
-		regen += 1.5
-	if Run.has("photosynthesis") and in_light:
-		regen += 3.0
-	if Run.has("pacemaker") and _since_hit > 6.0:
-		regen += 8.0
+	var regen := Run.power("regenerator")
+	if in_light:
+		regen += Run.power("photosynthesis")
+	if _since_hit > 6.0:
+		regen += Run.power("pacemaker")
 	if Run.syn("green", 2) and health < max_health * 0.3:
 		regen *= 2.0                       # green Advanced
 	if rebirth_time > 0.0:
@@ -1620,24 +1625,24 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 		get_parent().add_child(f)
 		f.global_position = npc.global_position
 	if Run.has("vampire"):
-		heal(8.0)
+		heal(Run.power("vampire"))
 	if Run.has("momentum"):
 		_momentum = mini(_momentum + 1, 5)
 		_momentum_timer = 6.0
-	if Run.has("kinetic_recovery") and dash_charges < max_dash_charges() and randf() < 0.35:
+	if Run.has("kinetic_recovery") and dash_charges < max_dash_charges() and randf() < Run.power("kinetic_recovery"):
 		dash_charges += 1
 	if npc.get("is_elite") == true and Run.has("harvest"):
-		Run.harvest_health += 10.0
+		Run.harvest_health += Run.power("harvest")
 		_apply_run_stats(false)
-		_say("HARVEST  +10 MAX HP", "green")
+		_say("HARVEST  +%d MAX HP" % Run.power("harvest"), "green")
 
 
 ## One of his shots was a critical hit.
 func on_crit(npc: Node = null) -> void:
 	if Run.has("feedback_loop") and abilities:
-		abilities.reduce_all(0.2)
+		abilities.reduce_all(Run.power("feedback_loop"))
 	if Run.has("transfusion") and randf() < 0.25:
-		heal(4.0)
+		heal(Run.power("transfusion"))
 	# red Major: crits fire an extra bullet at a nearby enemy; every 10th crit explodes
 	if Run.syn("red", 3) and npc != null:
 		_crit_count += 1
@@ -1672,7 +1677,7 @@ func on_light_destroyed(light: Node) -> void:
 	if Run.has("blackout"):
 		for l in get_tree().get_nodes_in_group("light_fixture"):
 			if l != light and l.has_method("switch_off") and l.global_position.distance_to(light.global_position) < 500.0:
-				l.switch_off(8.0)
+				l.switch_off(Run.power("blackout"))
 		_say("BLACKOUT", "pink")
 
 
@@ -1888,6 +1893,8 @@ func rewind(seconds: float) -> void:
 	reserves.afterglow = s.glow if reserves.glow_left > 0.0 else 0.0
 	reserves.sync_chips(self)
 	ammo = s.ammo.duplicate()
+	for w in ammo:
+		ammo[w] = mini(ammo[w], mag_size(w))
 	reload_timer = 0.0
 	statuses.clear()
 	velocity = Vector2.ZERO
