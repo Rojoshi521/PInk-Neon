@@ -70,6 +70,40 @@ func _catalog(kind: String, rows: Array) -> void:
 	group.free()
 
 
+## Compare both sets at the station menu's 68-unit thumbnail size.
+func _thumbnail_preview() -> void:
+	var group := Control.new()
+	root.add_child(group)
+	for column in 2:
+		var kind := "augment" if column == 0 else "equipment"
+		var rows := Augments.AUGMENTS if column == 0 else Equipment.EQUIPMENT
+		var x := 48 + column * 940
+		var heading := Label.new()
+		heading.text = "NEURAL AUGMENTS" if column == 0 else "EQUIPMENT"
+		heading.position = Vector2(x, 46)
+		heading.add_theme_font_size_override("font_size", 28)
+		heading.add_theme_color_override("font_color", Color("ff65b4"))
+		group.add_child(heading)
+		for i in rows.size():
+			var base := Vector2(x + 176 * (i % 5), 124 + 152 * floori(i / 5.0))
+			var art := Art.new()
+			art.setup(kind, rows[i], 68)
+			art.position = base + Vector2(54, 0)
+			group.add_child(art)
+			var caption := Label.new()
+			caption.position = base + Vector2(0, 76)
+			caption.size = Vector2(176, 48)
+			caption.text = rows[i].name
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			caption.add_theme_font_size_override("font_size", 15)
+			caption.add_theme_color_override("font_color", art.tint.lerp(Color.WHITE, .44))
+			group.add_child(caption)
+	await process_frame
+	await _save("choice_thumbnails")
+	group.free()
+
+
 func _show(picker: Node, which: String) -> void:
 	for i in (32 if preview else 2):
 		await process_frame
@@ -111,6 +145,8 @@ func _run() -> void:
 	await _catalog("augment", Augments.AUGMENTS)
 	await _catalog("equipment", Equipment.EQUIPMENT)
 	await _catalog("chip", Chips.CHIPS)
+	if preview:
+		await _thumbnail_preview()
 	run.augments = []
 	for kind in ["augment", "equipment"]:
 		var picker = load("res://scripts/run/offer_picker.gd").new()
