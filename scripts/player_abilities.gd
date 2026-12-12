@@ -28,6 +28,7 @@ var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes b
 var last_id := ""                        # Neural Echo repeats this augment
 var _used_at := [-99.0, -99.0, -99.0, -99.0]
 var _clock := 0.0                        # game seconds (for Neural Fusion's 8-second window)
+var _stem_cells_ready_at := 0.0          # shared across all four augment slots
 var _activations := 0                    # purple Major: every 4th one repeats
 var _od_used := [false, false, false, false]   # purple Ascension: which you've used toward Neural Overdrive
 var overdrive_ready := false
@@ -207,6 +208,10 @@ func use(i: int) -> void:
 		# purple Ascension, Neural Overdrive: everything echoes at 50%
 		if overdrive_time > 0.0:
 			_repeat(id, 0.5)
+	# Only a committed augment use counts. Automatic repeats bypass use().
+	if Run.has("stem_cells") and _clock + 0.000001 >= _stem_cells_ready_at:
+		_stem_cells_ready_at = _clock + 5.0
+		player.heal(player.max_health * 0.03)
 	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
 		last_id = id
 	if Run.syn("purple", 2):

@@ -235,6 +235,7 @@ var statuses := {}                  # bleed / poison -> [damage per second, seco
 var abilities: Node                 # the four abilities (scripts/player_abilities.gd)
 var passives := preload("res://scripts/player_passives.gd").new()
 var _since_hit := 99.0              # seconds since he last took damage
+var _symbiosis_charge := 0.0        # base shield restored toward the next 10 points
 var _momentum := 0                  # Momentum chip: stacks of extra damage
 var _momentum_timer := 0.0
 var _move_time := 0.0               # Momentum Drive: seconds of moving without stopping
@@ -1150,13 +1151,20 @@ func add_overshield(amount: float, seconds: float) -> void:
 	reserves.add_timed(amount, seconds)
 
 
-## Only a real refill can fire Full Circuit. Spawning, rewinds and stat changes
-## set the shield directly without triggering a pulse.
+## Spawning, rewinds and stat changes bypass Symbiosis and Full Circuit.
 func restore_shield(amount: float) -> void:
 	var maximum := max_shield()
 	if amount <= 0.0 or shield >= maximum:
 		return
+	var before := shield
 	shield = minf(maximum, shield + amount)
+	if Run.has("symbiosis"):
+		_symbiosis_charge += shield - before
+		# Keep partial progress across hits and tolerate fractional regen ticks.
+		var batches := floori((_symbiosis_charge + 0.000001) / 10.0)
+		if batches > 0:
+			_symbiosis_charge = maxf(0.0, _symbiosis_charge - 10.0 * batches)
+			heal(2.0 * batches)
 	if shield >= maximum:
 		reserves.on_refill(self)
 
@@ -1364,6 +1372,8 @@ func _apply_run_stats(first: bool) -> void:
 		shield = minf(shield, max_shield())
 		dash_charges = mini(dash_charges, max_dash_charges())
 	reserves.sync_chips(self)
+	if not Run.has("symbiosis"):
+		_symbiosis_charge = 0.0
 	for w in ammo:
 		ammo[w] = mini(ammo[w], mag_size(w))
 

@@ -100,6 +100,8 @@ const CHIPS := [
 	{"id": "harvest", "color": "green", "name": "HARVEST", "desc": "Elite enemy eliminations permanently increase max health.", "mods": {}},
 	{"id": "parasite", "color": "green", "name": "PARASITE", "desc": "Damage dealt to marked enemies restores health.", "mods": {}},
 	{"id": "pacemaker", "color": "green", "name": "PACEMAKER", "desc": "After avoiding damage for several seconds, regenerate rapidly.", "mods": {}},
+	{"id": "symbiosis", "color": "green", "name": "SYMBIOSIS", "desc": "Heal 2 HP for every 10 shield points restored.", "mods": {}},
+	{"id": "stem_cells", "color": "green", "name": "STEM CELLS", "desc": "Using a neural augment heals 3% of max HP. 5s cooldown.", "mods": {}},
 	# ---------------------------------------------------------------- corrupted: high risk / high reward
 	{"id": "glass_cannon", "color": "corrupted", "name": "GLASS CANNON", "desc": "+50% weapon damage", "bad": "-30% maximum health", "mods": {"dmg": 0.50, "max_health": -0.30}},
 	{"id": "berserker", "color": "corrupted", "name": "BERSERKER", "desc": "+40% fire rate", "bad": "+30% bullet spread", "mods": {"fire_rate": 0.40, "spread": 0.30}},
