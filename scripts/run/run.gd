@@ -5,7 +5,7 @@ extends Node
 ## Other scripts ask it things like:
 ##   Run.has("vampire")        - do you have that chip?
 ##   Run.mult("dmg")           - 1 + all the chips' "dmg" bonuses (1.1 with Gunsmith)
-##   Run.add("armor")          - just the bonuses added up (15 with Plating)
+##   Run.add("dash_charges")   - just the bonuses added up (1 with Double Step)
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")

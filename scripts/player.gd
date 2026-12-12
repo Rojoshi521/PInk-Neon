@@ -214,7 +214,7 @@ var base_max_health := 150.0        # max health before chips
 var ammo := {}                      # weapon -> rounds left in the magazine
 var reload_timer := 0.0             # > 0 while reloading
 var reload_length := 1.0
-var invulnerable := 0.0             # seconds he can't be hurt (dashing, Last Stand, Blink)
+var invulnerable := 0.0             # seconds he can't be hurt (dashing, Blink)
 var invisible: bool:
 	get:
 		return passives.shadow > 0.0
@@ -229,7 +229,6 @@ var passives := preload("res://scripts/player_passives.gd").new()
 var _since_hit := 99.0              # seconds since he last took damage
 var _recent_lost := 0.0             # Reclamation: health he can win back by hitting enemies
 var _recent_timer := 0.0
-var _reactive := 0.0                # Reactive Armor: seconds of damage resistance left
 var _adapt := {}                    # Adaptation: damage type -> resistance built up
 var _momentum := 0                  # Momentum chip: stacks of extra damage
 var _momentum_timer := 0.0
@@ -241,7 +240,7 @@ var _vaulting := false
 var _vault_lift := 0.0              # how high he is in the air mid-vault (drawn only)
 var _ghosting := false              # Temporarily ignore enemy collisions during a dash.
 var _dash_hit := []                 # enemies this Impact Dash already hit
-var _round_flags := {}              # once-a-round chips already used: emergency, last_stand, second_skin, borrowed
+var _round_flags := {}              # once-a-round chips already used: second_skin, borrowed
 # colour synergies (see scripts/run/synergies.gd)
 var _blood_rush := 0                # red Advanced: stacks of +5% fire rate
 var _blood_rush_timer := 0.0
@@ -970,13 +969,9 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		if dash_timer > 0.0 and kind == "bullet" and not info.get("player", false):
 			passives.dodge(direction)
 		return
-	if Run.has("emergency_protocol") and not _round_flags.has("emergency"):
-		_round_flags["emergency"] = true
-		_say("PROTOCOL", "blue")
-		return
 	if (kind == "bullet" or kind == "beam" or kind == "explosive") and _dome_protects(info.get("attacker")):
 		return                             # Hardlight Dome
-	if (kind == "bullet" or kind == "beam") and (mirror_time > 0.0 or (Run.has("deflector") and randf() < 0.1) or (aegis_time > 0.0 and randf() < 0.5)):
+	if (kind == "bullet" or kind == "beam") and (mirror_time > 0.0 or (aegis_time > 0.0 and randf() < 0.5)):
 		_deflect(info.get("attacker"))
 		return
 	damage *= _incoming_mult(kind)
@@ -984,12 +979,10 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		_add_status("bleed", info.bleed * Run.mult("bleed_taken"), 4.0 * Run.mult("bleed_taken"))
 	if info.get("poison", 0.0) > 0.0:
 		_add_status("poison", info.poison * Run.mult("poison_taken"), 5.0 * Run.mult("poison_taken"))
-	var push: float = info.get("knockback", 0.0) * (0.3 if Run.has("juggernaut") else 1.0) * (0.0 if aegis_time > 0.0 else 1.0)
-	if push > 0.0 and direction != Vector2.ZERO:
+	var push: float = info.get("knockback", 0.0)
+	if aegis_time <= 0.0 and push > 0.0 and direction != Vector2.ZERO:
 		velocity += direction.normalized() * push
 	_since_hit = 0.0
-	if Run.has("reactive_armor"):
-		_reactive = 3.0
 	if Run.syn("blue", 2):
 		_reactive_stacks.append(5.0)       # blue Advanced: 3% resistance per hit, 10 at most
 		if _reactive_stacks.size() > 10:
@@ -1008,10 +1001,6 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		shield -= s2
 		damage -= s2
 		soaked += s2
-		if shield <= 0.0 and Run.has("shield_burst"):
-			Explosion.blast(get_parent(), global_position, 200.0, 40.0 * Run.mult("ability_dmg"), Color(0.3, 0.7, 1.0),
-				{"player": true, "stagger": 0.6, "knockback": 320.0})
-			_say("SHIELD BURST", "blue")
 	if soaked > 0.0:
 		shield_flash = 1.0
 		var blue := DamageNumber.new()
@@ -1019,8 +1008,6 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		blue.color = Color(0.4, 0.75, 1.0)
 		get_parent().add_child(blue)
 		blue.global_position = point + Vector2(0, -10)
-		if Run.has("absorption") and (kind == "bullet" or kind == "beam") and abilities:
-			abilities.reduce_all(soaked * 0.03)
 		_on_absorbed(soaked)
 	if overheal > 0.0 and damage > 0.0:
 		var o := minf(overheal, damage)
@@ -1028,9 +1015,6 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		damage -= o
 	if damage > 0.0:
 		_lose_health(damage, point, true)
-	var attacker = info.get("attacker")
-	if Run.has("retaliation") and attacker != null and is_instance_valid(attacker) and attacker.has_method("hit"):
-		attacker.hit((damage + soaked) * 0.3, attacker.global_position - Vector2(0, 100), Vector2.ZERO, {"player": true, "kind": "retaliation"})
 
 
 # Health actually going down (after shields). Big = a real hit (red number, shake, flash).
@@ -1083,12 +1067,6 @@ func _fatal() -> void:
 		invulnerable = 1.0
 		_say("LIFE SUPPORT", "green")
 		return
-	if Run.has("last_stand") and not _round_flags.has("last_stand"):
-		_round_flags["last_stand"] = true
-		health = 1.0
-		invulnerable = 1.5
-		_say("LAST STAND", "blue")
-		return
 	if Run.has("borrowed_time") and not _round_flags.has("borrowed"):
 		_round_flags["borrowed"] = true
 		Run.borrowed_health += 20.0
@@ -1119,8 +1097,6 @@ func _incoming_mult(kind: String) -> float:
 			m *= Run.mult("hazard_taken")
 	if kind in ["bullet", "explosive", "melee"]:
 		m *= 100.0 / (100.0 + armor())
-	if _reactive > 0.0:
-		m *= 0.85
 	m *= 1.0 - 0.03 * _reactive_stacks.size()
 	if Run.has("refraction"):
 		m *= 1.0 - 0.25 * exposure / 100.0
@@ -1130,14 +1106,9 @@ func _incoming_mult(kind: String) -> float:
 	return m
 
 
-## Physical armor: each point cuts bullet/explosive damage a little (100 armor = half damage).
+## Physical armor reduces bullet, explosive and melee damage.
 func armor() -> float:
-	var a := Run.add("armor")
-	if Run.has("fortification") and state == "crouch":
-		a += 30.0
-	if Run.has("hardlight") and max_shield() > 0.0 and shield >= max_shield():
-		a += 25.0
-	return a
+	return Run.add("armor")
 
 
 ## Damage over time and floor hazards (bleeding, poison, fire): goes straight to health.
@@ -1160,7 +1131,7 @@ func _add_status(kind: String, dps: float, seconds: float) -> void:
 	statuses[kind] = [maxf(old[0], dps), maxf(old[1], seconds)]
 
 
-# Deflector: the shot bounces back at whoever fired it.
+# Mirror Field and Aegis Mode can reflect a shot.
 func _deflect(attacker) -> void:
 	_say("DEFLECTED", "blue")
 	if attacker == null or not is_instance_valid(attacker):
@@ -1522,7 +1493,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	_since_hit += delta
 	_update_synergies(delta)
 	invulnerable = maxf(invulnerable - delta, 0.0)
-	_reactive = maxf(_reactive - delta, 0.0)
 	shield_flash = maxf(shield_flash - delta * 3.0, 0.0)
 	_fire_slow = maxf(_fire_slow - delta, 0.0)
 	_sovereign_cd = maxf(_sovereign_cd - delta, 0.0)
@@ -1573,8 +1543,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		var rate := 0.0
 		if _since_hit >= shield_delay:
 			rate = shield_regen * Run.mult("shield_regen")
-		if Run.has("kinetic_shield") and velocity.length() > 40.0:
-			rate += 8.0
 		if Run.has("static_shield") and velocity.length() < 5.0:
 			rate += 8.0
 		shield = minf(ms, shield + rate * delta)
@@ -1723,14 +1691,10 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 		_momentum_timer = 6.0
 	if Run.has("kinetic_recovery") and dash_charges < max_dash_charges() and randf() < 0.35:
 		dash_charges += 1
-	if npc.get("is_elite") == true:
-		if Run.has("guardian"):
-			shield = max_shield()
-			_say("GUARDIAN", "blue")
-		if Run.has("harvest"):
-			Run.harvest_health += 10.0
-			_apply_run_stats(false)
-			_say("HARVEST  +10 MAX HP", "green")
+	if npc.get("is_elite") == true and Run.has("harvest"):
+		Run.harvest_health += 10.0
+		_apply_run_stats(false)
+		_say("HARVEST  +10 MAX HP", "green")
 
 
 ## One of his shots was a critical hit.

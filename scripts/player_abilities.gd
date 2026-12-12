@@ -608,7 +608,7 @@ func _reduce(i: int, seconds: float) -> void:
 		cd_left[i] -= seconds
 
 
-## Cuts every running cooldown by this many seconds (Feedback Loop, Absorption).
+## Cuts every running cooldown by this many seconds.
 func reduce_all(seconds: float) -> void:
 	for i in 5:
 		_reduce(i, seconds)

@@ -96,7 +96,7 @@ const ART_FEET := Vector2(240, 550)
 @export var armor: float = 0.0                 ## Cuts the damage they take (0.2 = 20% less).
 
 @export_group("Run")
-@export var is_elite: bool = false             ## Elites (Light Addict, Overseer) count for chips like Guardian and Harvest.
+@export var is_elite: bool = false             ## Elites (Light Addict, Overseer) count for Harvest.
 @export var drop_chance: float = 0.08          ## Chance to drop a health pack when eliminated.
 @export var bullet_bleed: float = 0.0          ## Their bullets make you bleed (damage per second for a few seconds).
 @export var bullet_knockback: float = 0.0      ## Their bullets push you back this hard.
