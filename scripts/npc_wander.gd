@@ -106,8 +106,6 @@ const Explosion = preload("res://scripts/effects/explosion.gd")
 var stagger_timer := 0.0         # knocked off balance: can't act
 var frozen_time := 0.0           # Freeze Frame also stops bursts and teleport sequences.
 var _knock := Vector2.ZERO       # being pushed back
-var _slow := 0.0                 # Suppression: how much slower (0-0.4)
-var _slow_timer := 0.0
 var weak_timer := 0.0            # Disruptor: takes more damage while > 0
 var mark_timer := 0.0            # Parasite: hitting him heals you while > 0
 var _death_info := {}
@@ -233,9 +231,6 @@ func _physics_process(delta: float) -> void:
 	state_timer += delta
 	weak_timer = maxf(weak_timer - delta, 0.0)
 	mark_timer = maxf(mark_timer - delta, 0.0)
-	_slow_timer -= delta
-	if _slow_timer <= 0.0:
-		_slow = move_toward(_slow, 0.0, delta * 0.5)
 	if stagger_timer > 0.0 and not dead:
 		# knocked off balance (a blast, Shockwave): pushed back, can't do anything for a moment
 		stagger_timer -= delta
@@ -748,7 +743,7 @@ func _speed_mult() -> float:
 		s *= 2.0
 	if root_timer > 0.0:
 		return 0.0                     # Tether Mine
-	return s * (1.0 - _slow) * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0)
+	return s * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0)
 
 
 func _update_light_buffs(delta: float) -> void:
@@ -789,8 +784,7 @@ class TeleportFlash extends Node2D:
 # ---------------------------------------------------------------- health
 
 ## Called by bullets (and blasts, abilities...) that hit this character.
-## info: what hit him - {"player": true} for the player's shots, "crit", "ability", "from" (where
-## the shot came from), "kind"... Chips that change damage against him are worked out here.
+## info identifies player hits, critical hits, abilities and damage type.
 func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void:
 	if dead:
 		return
@@ -802,13 +796,12 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 			if info.has("weapon"):
 				info = info.duplicate()
 			damage = real_player.passives.resolve_hit(self, damage, info)
-		damage *= _player_damage_mult(info)
-	var shatter := 1.25 if from_player and Run.has("shatterpoint") else 1.0
+		damage *= _player_damage_mult()
 	# A blue light's shield soaks damage first.
 	if shield > 0.0:
-		var soaked := minf(shield, damage * shatter)
+		var soaked := minf(shield, damage)
 		shield -= soaked
-		damage = maxf(damage - soaked / shatter, 0.0)
+		damage = maxf(damage - soaked, 0.0)
 		var blue := DamageNumber.new()
 		blue.amount = int(round(soaked))
 		blue.color = Color(0.4, 0.75, 1.0)
@@ -825,7 +818,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 		armor_break_timer = 6.0
 		weak_timer = maxf(weak_timer, 6.0)
 	if armor > 0.0 and armor_break_timer <= 0.0:
-		damage *= 1.0 - armor / shatter
+		damage *= 1.0 - armor
 	health = maxf(health - damage, 0.0)
 	nameplate.health = health
 	blink_timer = hit_blink_time
@@ -855,16 +848,8 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 
 
 # Chips that make the player's hits on him stronger.
-func _player_damage_mult(info: Dictionary) -> float:
+func _player_damage_mult() -> float:
 	var m := 1.0
-	if Run.has("executioner") and health < max_health * 0.2:
-		m *= 1.25
-	if info.has("from"):
-		var d: float = (info.from as Vector2).distance_to(global_position)
-		if Run.has("longshot") and d > 500.0:
-			m *= 1.0 + clampf((d - 500.0) / 600.0, 0.0, 1.0) * 0.35     # up to +35% far away
-		if Run.has("point_blank") and d < 230.0:
-			m *= 1.2
 	if Run.has("prism") and _in_light():
 		m *= 1.2
 	if weak_timer > 0.0:
@@ -886,9 +871,6 @@ func _after_player_hit(damage: float, info: Dictionary, p: Node) -> void:
 		p.heal(damage * 0.08)
 	if Run.has("reclamation") and p.has_method("reclaim"):
 		p.reclaim(damage)
-	if Run.has("suppression") and not info.get("ability", false):
-		_slow = minf(_slow + 0.06, 0.4)
-		_slow_timer = 1.5
 	if info.get("ability", false):
 		if Run.has("disruptor"):
 			weak_timer = 4.0

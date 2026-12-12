@@ -222,7 +222,7 @@ D  dumpster            x  hazard (sparks / steam vent)
    ```
 
 ### Neon Street
-5. **Crosswalk** - wide open road, two lamps. Long sightlines (snipers love it, so do you with Longshot).
+5. **Crosswalk** - wide open road, two lamps. Long sightlines favor snipers.
 6. **Barricade Line** - a row of jersey barriers across the road; vault over them.
    ```
    L . . . .
@@ -243,7 +243,7 @@ D  dumpster            x  hazard (sparks / steam vent)
    . . . . c
    f . . . .
    ```
-10. **Crate Maze** - crate stacks making short lanes. Close-range fights (Point Blank, Execution).
+10. **Crate Maze** - crate stacks making short lanes. Close-range fights favor Execution.
     ```
     c . c . c
     . . . . .

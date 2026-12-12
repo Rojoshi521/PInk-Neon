@@ -5,7 +5,7 @@ extends Node
 ## Other scripts ask it things like:
 ##   Run.has("vampire")        - do you have that chip?
 ##   Run.mult("dmg")           - 1 + all the chips' "dmg" bonuses (1.1 with Gunsmith)
-##   Run.add("crit")           - just the bonuses added up (0.05 with Deadeye)
+##   Run.add("armor")          - just the bonuses added up (15 with Plating)
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
@@ -86,7 +86,7 @@ func has(id: String) -> bool:
 
 
 func add_chip(id: String) -> void:
-	if chips.has(id):
+	if chips.has(id) or ChipDB.get_chip(id).is_empty():
 		return
 	chips.append(id)
 	_rebuild()
@@ -94,6 +94,8 @@ func add_chip(id: String) -> void:
 
 ## Recalculate stats and color bonuses once for the whole transaction.
 func exchange_chips(give: Array, receive := "") -> void:
+	if receive != "" and ChipDB.get_chip(receive).is_empty():
+		return
 	for id in give:
 		chips.erase(id)
 		if id == "capacitor":

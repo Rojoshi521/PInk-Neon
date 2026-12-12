@@ -123,7 +123,7 @@ func resolve_hit(foe: Node, damage: float, info: Dictionary) -> float:
 		if hits == 5:
 			hits = 0
 			FX.afterimage(foe, Color("#ffb634"))
-			var echo := {"player": true, "kind": "echo", "from": info.get("from", p.global_position)}
+			var echo := {"player": true, "kind": "echo"}
 			get_tree().create_timer(.15, false, true).timeout.connect(_echo.bind(foe, damage * .5, echo))
 	return damage
 

@@ -676,11 +676,8 @@ func fire(stats: Dictionary) -> void:
 	var shot_mult := 1.0
 	if ammo[w] == mag_size(w) and Run.has("first_impression"):
 		shot_mult *= 1.5
-	if ammo[w] == 1:
-		if Run.has("last_word"):
-			shot_mult *= 2.0
-		if Run.has("empty_chamber"):
-			shot_mult *= 1.75
+	if ammo[w] == 1 and Run.has("empty_chamber"):
+		shot_mult *= 1.75
 	if onslaught_time <= 0.0 and storm_time <= 0.0:
 		ammo[w] -= 1                   # (red Ascension: unlimited ammo during the Onslaught)
 	_fire_slow = 0.25
@@ -711,7 +708,7 @@ func fire(stats: Dictionary) -> void:
 		dir = facing_vector()
 	var aim_dir := dir
 	dir = dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
-	bloom = minf(bloom + stats.bloom * Run.mult("recoil"), stats.max_bloom)
+	bloom = minf(bloom + stats.bloom, stats.max_bloom)
 
 	var rate := (target_height - start_height) / maxf(to_target.length(), 60.0)
 	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate)
@@ -727,7 +724,7 @@ func fire(stats: Dictionary) -> void:
 	flash.z_index = -1 if facing in FLASH_BEHIND else 1
 	add_child(flash)
 
-	recoil_offset = -dir * stats.recoil * Run.mult("recoil")
+	recoil_offset = -dir * stats.recoil
 	if screen_shake and Settings.screen_shake:
 		var cam := get_viewport().get_camera_2d()
 		if cam != null and cam.has_method("shake"):
@@ -1477,9 +1474,9 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	if crit:
 		dmg *= crit_multiplier * Run.mult("crit_dmg")
 	bullet.damage = dmg
-	bullet.info = {"player": true, "crit": crit, "from": global_position, "kind": "bullet",
+	bullet.info = {"player": true, "crit": crit, "kind": "bullet",
 		"weapon": weapon(), "crit_margin": crit_margin}
-	bullet.pierce = 99 if onslaught_time > 0.0 else (1 if Run.has("penetrator") else 0)
+	bullet.pierce = 99 if onslaught_time > 0.0 else 0
 	bullet.ricochet = 0.15 if Run.has("ricochet") else 0.0
 	bullet.exclude = [get_rid(), hitbox.get_rid(), feet_hitbox.get_rid()]
 	bullet.height = start_height       # flies at gun height; what it hits is judged on the floor

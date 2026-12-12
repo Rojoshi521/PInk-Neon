@@ -20,7 +20,7 @@ var height := 0.0                     ## How far above the floor it flies (scree
 var height_rate := 0.0                ## How much it climbs (+) or drops (-) per pixel it travels (shooting up/down between levels).
 var hit_layers := 1 | 8               ## Bases of things (layer 1) + characters' feet (layer 4).
 var info := {}                        ## Passed to what it hits: who fired it, crit, bleed... (see hit())
-var pierce := 0                       ## Enemies it goes through before stopping (Penetrator chip).
+var pierce := 0                       ## Enemies it goes through before stopping.
 var ricochet := 0.0                   ## Chance to bounce off to another enemy when it hits one (Ricochet chip).
 var width := 1.0                      ## how thick the streak is drawn (Rupture: 3)
 
@@ -80,7 +80,6 @@ func _physics_process(delta: float) -> void:
 		if is_npc and ricochet > 0.0 and randf() < ricochet:
 			_ricochet(target, at)
 		if is_npc and pierce > 0:
-			# goes on through him (Penetrator)
 			pierce -= 1
 			exclude.append(target.get_rid())
 			for part in ["Hitbox", "FeetHitbox"]:

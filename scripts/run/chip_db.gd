@@ -7,7 +7,7 @@ extends RefCounted
 ## by id in the code that does it, e.g. Run.has("vampire") in the player script.
 ##
 ## Stat names used in mods (all add up; 0.10 = +10%):
-##   dmg fire_rate spread reload mag crit crit_dmg recoil          (guns)
+##   dmg fire_rate spread reload mag crit crit_dmg                 (guns)
 ##   move dash_dist dash_cd dash_charges dash_iframe climb          (movement)
 ##   ability_cd equip_cd ability_dmg ability_area ability_dur ability_range
 ##   max_shield shield_regen dmg_taken armor proj_taken expl_taken hazard_taken bleed_taken poison_taken
@@ -53,19 +53,9 @@ const CHIPS := [
 	{"id": "gunsmith", "color": "red", "name": "GUNSMITH", "desc": "Increases weapon damage by 10%.", "mods": {"dmg": 0.10}},
 	{"id": "quickloader", "color": "red", "name": "QUICKLOADER", "desc": "Increases reload speed by 15%.", "mods": {"reload": 0.15}},
 	{"id": "extended_magazine", "color": "red", "name": "EXTENDED MAGAZINE", "desc": "Increases magazine capacity by 20%.", "mods": {"mag": 0.20}},
-	{"id": "deadeye", "color": "red", "name": "DEADEYE", "desc": "Increases critical hit chance by 5%.", "mods": {"crit": 0.05}},
-	{"id": "executioner", "color": "red", "name": "EXECUTIONER", "desc": "Deals 25% more damage to enemies below 20% health.", "mods": {}},
-	{"id": "hollow_point", "color": "red", "name": "HOLLOW POINT", "desc": "Increases critical hit damage by 25%.", "mods": {"crit_dmg": 0.25}},
-	{"id": "penetrator", "color": "red", "name": "PENETRATOR", "desc": "Bullets penetrate one additional enemy.", "mods": {}},
 	{"id": "ricochet", "color": "red", "name": "RICOCHET", "desc": "15% chance for bullets to ricochet to another enemy.", "mods": {}},
-	{"id": "longshot", "color": "red", "name": "LONGSHOT", "desc": "Deals increased damage to distant enemies.", "mods": {}},
-	{"id": "point_blank", "color": "red", "name": "POINT BLANK", "desc": "Deals 20% more damage to nearby enemies.", "mods": {}},
-	{"id": "suppression", "color": "red", "name": "SUPPRESSION", "desc": "Repeated hits gradually slow enemies.", "mods": {}},
 	{"id": "first_impression", "color": "red", "name": "FIRST IMPRESSION", "desc": "First shot in a magazine deals 50% additional damage.", "mods": {}},
-	{"id": "last_word", "color": "red", "name": "LAST WORD", "desc": "Final bullet in a magazine deals double damage.", "mods": {}},
-	{"id": "recoil_dampener", "color": "red", "name": "RECOIL DAMPENER", "desc": "Reduces weapon recoil by 20%.", "mods": {"recoil": -0.20}},
 	{"id": "double_tap", "color": "red", "name": "DOUBLE TAP", "desc": "5% chance to fire an additional projectile.", "mods": {}},
-	{"id": "shatterpoint", "color": "red", "name": "SHATTERPOINT", "desc": "Deals 25% more damage to enemy shields and armor.", "mods": {}},
 	{"id": "momentum", "color": "red", "name": "MOMENTUM", "desc": "Each elimination increases weapon damage temporarily.", "mods": {}},
 	{"id": "chain_reaction", "color": "red", "name": "CHAIN REACTION", "desc": "Eliminated enemies have a chance to explode, damaging nearby enemies.", "mods": {}},
 	# ---------------------------------------------------------------- orange: movement & agility
