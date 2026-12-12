@@ -68,7 +68,8 @@ const ART_FEET := Vector2(240, 550)
 @export var bullet_range: float = 1000.0
 @export var bullet_color: Color = Color(1.0, 0.45, 0.2)
 
-@export_group("Animation Speed")
+@export_group("Animation")
+@export var use_artist_colors := false         ## Keep the original palette on neon art.
 ## The speeds the animations were made for: moving faster or slower speeds the steps up or
 ## down so the feet don't slide.
 @export var walk_anim_match_speed: float = 90.0
@@ -128,8 +129,10 @@ const HIT_SHADER := """
 shader_type canvas_item;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
 uniform float flash_amount = 0.0;
+uniform bool artist_colors = false;
 void fragment() {
-	vec4 c = texture(TEXTURE, UV) * COLOR;
+	// COLOR includes the texture. Older sprites were shaded with a second sample.
+	vec4 c = artist_colors ? COLOR : texture(TEXTURE, UV) * COLOR;
 	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
 	COLOR = c;
 }
@@ -194,6 +197,7 @@ func _ready() -> void:
 	shader.code = HIT_SHADER
 	hit_material = ShaderMaterial.new()
 	hit_material.shader = shader
+	hit_material.set_shader_parameter("artist_colors", use_artist_colors)
 	sprite.material = hit_material
 	agent = NavigationAgent2D.new()
 	agent.path_desired_distance = 24.0
@@ -365,8 +369,17 @@ func heard_gunshot(from: Vector2) -> void:
 
 
 func _shoot() -> void:
-	var muzzle_art: Vector2 = muzzle_px.get(facing, MUZZLE[facing]) if not muzzle_px.is_empty() else MUZZLE[facing]
+	# The facing can change earlier in this tick, before _update_animation runs.
+	var pose := anim_action + "_" + facing
+	var frames := sprite.sprite_frames
+	var index := sprite.frame if pose == sprite.animation else 0
+	var art := frames.get_frame_texture(pose, index) if frames.has_animation(pose) else null
+	var muzzle_art: Vector2 = muzzle_px.get(facing, MUZZLE[facing])
 	var muzzle: Vector2 = (muzzle_art - ART_FEET) * sprite.scale
+	if art and art.has_meta("effect_origin"):
+		muzzle = art.get_meta("effect_origin") * sprite.scale
+		recoil_offset = Vector2(-signf(muzzle.x) * 3.0, -1.5)
+		create_tween().tween_property(self, "recoil_offset", Vector2.ZERO, 0.12)
 	var from := global_position + muzzle + Vector2(0, -height)
 	# Bullets fly at gun height and hit what's on their path along the floor (see bullet.gd), so
 	# aim so that path runs through his feet. If one of them is up on stairs or a landing, the
@@ -566,11 +579,15 @@ func _update_animation(delta: float) -> void:
 	var action := anim_action
 	if velocity.length() < 1.0 and action in ["walk", "run", aim_walk_anim]:
 		action = aim_anim if action == aim_walk_anim else "idle"
+	if dead and sprite.sprite_frames.has_animation("down_" + facing):
+		action = "down"
+	elif shake_timer > 0.0 and recoil_offset.is_zero_approx() and sprite.sprite_frames.has_animation("hurt_" + facing):
+		action = "hurt_aim" if action in [aim_anim, aim_walk_anim] and sprite.sprite_frames.has_animation("hurt_aim_" + facing) else "hurt"
 	var anim := action + "_" + facing
 	if not sprite.sprite_frames.has_animation(anim):
 		anim = "idle_" + facing
 	if sprite.animation != anim:
-		var same_kind := String(sprite.animation).begins_with(action + "_") and sprite.sprite_frames.get_frame_count(anim) > 1
+		var same_kind := String(sprite.animation).rsplit("_", true, 1)[0] == action and sprite.sprite_frames.get_frame_count(anim) > 1
 		var frame := sprite.frame
 		sprite.play(anim)
 		if same_kind:
@@ -580,7 +597,12 @@ func _update_animation(delta: float) -> void:
 		match_speed = run_anim_match_speed
 	elif action == aim_walk_anim and _can_aim_walk():
 		match_speed = aim_walk_anim_match_speed
-	sprite.speed_scale = (clampf(velocity.length() / match_speed, 0.5, 2.0) if velocity.length() > 1.0 else 1.0) * Run.enemy_time
+	if action == "down":
+		sprite.speed_scale = 1.0 # The existing fade runs in real time.
+	elif action in ["hurt", "hurt_aim"]:
+		sprite.speed_scale = Run.enemy_time
+	else:
+		sprite.speed_scale = (clampf(velocity.length() / match_speed, 0.5, 2.0) if velocity.length() > 1.0 else 1.0) * Run.enemy_time
 
 	# Getting shot: blink red for an instant and shake.
 	blink_timer = maxf(blink_timer - delta, 0.0)
@@ -779,6 +801,9 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	nameplate.health = health
 	blink_timer = hit_blink_time
 	shake_timer = hit_shake_time
+	if String(sprite.animation).begins_with("hurt_"):
+		sprite.play()
+		sprite.frame = 0
 	var number := DamageNumber.new()
 	number.amount = int(round(damage))
 	if info.get("crit", false):

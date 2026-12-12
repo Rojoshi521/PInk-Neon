@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/npc_wander.gd" id="1"]
-[ext_resource type="SpriteFrames" path="res://art/h1/h1_frames.tres" id="2"]
+[ext_resource type="SpriteFrames" path="res://art/h1/neon/h1_frames.res" id="2"]
 
 [sub_resource type="CircleShape2D" id="feet"]
 radius = 34.0
@@ -16,16 +16,19 @@ size = Vector2(80, 195)
 collision_mask = 17
 motion_mode = 1
 script = ExtResource("1")
+use_artist_colors = true
 
 [node name="FeetCollision" type="CollisionShape2D" parent="."]
 scale = Vector2(1, 0.5)
 shape = SubResource("feet")
 
 [node name="Sprite" type="AnimatedSprite2D" parent="."]
+self_modulate = Color(1.28, 1.28, 1.28, 1)
 texture_filter = 4
 scale = Vector2(0.4, 0.4)
 sprite_frames = ExtResource("2")
 animation = &"idle_s"
+autoplay = "idle_s"
 offset = Vector2(0, -210)
 
 [node name="Hitbox" type="Area2D" parent="."]
