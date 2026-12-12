@@ -170,7 +170,7 @@ func _run() -> void:
 		await process_frame
 	run.augments = ["spectral_pulse", "velocity", "reboot_aug", "mutation"]
 	var chest = load("res://scripts/run/chip_picker.gd").new()
-	chest.choices = ["lightborn","marksman","vitality","capacitor","unstable_core"]
+	chest.choices = ["lightborn","marksman","vitality","capacitor","heavy_metal"]
 	root.add_child(chest)
 	chest.picked.connect(_record)
 	await _show(chest, "pick_chip")

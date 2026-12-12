@@ -63,7 +63,6 @@ var _counts := {}            # colour -> how many chips of it
 
 # things that last the whole run
 var harvest_health := 0.0          # max health gained from Harvest
-var borrowed_health := 0.0         # max health lost to Borrowed Time
 var capacitor_slot := -1           # which ability Capacitor gave an extra charge (0-3)
 var kills := 0
 var scrap := 20
@@ -85,7 +84,6 @@ func new_run() -> void:
 	enemy_time = 1.0
 	chips.clear()
 	harvest_health = 0.0
-	borrowed_health = 0.0
 	capacitor_slot = -1
 	kills = 0
 	scrap = 20

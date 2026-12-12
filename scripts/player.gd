@@ -245,7 +245,7 @@ var _vaulting := false
 var _vault_lift := 0.0              # how high he is in the air mid-vault (drawn only)
 var _ghosting := false              # Temporarily ignore enemy collisions during a dash.
 var _dash_hit := []                 # enemies this Impact Dash already hit
-var _round_flags := {}              # once-a-round chips already used: second_skin, borrowed
+var _round_flags := {}              # once-a-round chips already used
 # colour synergies (see scripts/run/synergies.gd)
 var _blood_rush := 0                # red Advanced: stacks of +5% fire rate
 var _blood_rush_timer := 0.0
@@ -668,13 +668,11 @@ func muzzle_position() -> Vector2:
 func fire(stats: Dictionary) -> void:
 	fire_timer = stats.fire_rate * (rapid_fire if has_buff("gun") else 1.0) / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
-	# the magazine: first and last rounds can hit harder (chips)
+	# First Impression boosts the first shot from a full magazine.
 	var w := weapon()
 	var shot_mult := 1.0
 	if ammo[w] == mag_size(w) and Run.has("first_impression"):
 		shot_mult *= 1.5
-	if ammo[w] == 1 and Run.has("empty_chamber"):
-		shot_mult *= 1.75
 	if onslaught_time <= 0.0 and storm_time <= 0.0:
 		ammo[w] -= 1                   # (red Ascension: unlimited ammo during the Onslaught)
 	_fire_slow = 0.25
@@ -1047,7 +1045,7 @@ func _lose_health(damage: float, point: Vector2, big: bool) -> void:
 		_fatal()
 
 
-# Out of health: chips that save you, in this order, or down you go.
+# Check for a workshop reset or Life Support before going down.
 func _fatal() -> void:
 	# A workshop fight must never reload the scene and erase an unsaved design.
 	if get_meta("workshop_test", false):
@@ -1061,14 +1059,6 @@ func _fatal() -> void:
 		health = max_health * 0.15
 		invulnerable = 1.0
 		_say("LIFE SUPPORT", "green")
-		return
-	if Run.has("borrowed_time") and not _round_flags.has("borrowed"):
-		_round_flags["borrowed"] = true
-		Run.borrowed_health += 20.0
-		_apply_run_stats(false)
-		health = 1.0
-		invulnerable = 0.8
-		_say("BORROWED TIME  -20 MAX HP", "red")
 		return
 	_go_down()
 
@@ -1084,8 +1074,6 @@ func _incoming_mult(kind: String) -> float:
 	if kind in ["bullet", "explosive", "melee"]:
 		m *= 100.0 / (100.0 + armor())
 	m *= 1.0 - 0.03 * _reactive_stacks.size()
-	if Run.has("immovable") and velocity.length() < 5.0:
-		m *= 0.5
 	return m
 
 
@@ -1172,8 +1160,6 @@ func apply_buff(kind: String, _from_pickup := false) -> String:
 		"health":
 			if health >= max_health and not Run.syn("green", 3):
 				return ""
-			if Run.has("blood_money"):
-				return "INEFFECTIVE"
 			var before := health
 			heal(heal_amount)
 			return "+%d HEALTH" % int(round(maxf(health - before, 0.0) + 0.0))
@@ -1349,7 +1335,7 @@ func _draw() -> void:
 ## Re-works the stats chips change (max health, shield, magazines). first = when the level starts.
 func _apply_run_stats(first: bool) -> void:
 	var old_max := max_health
-	max_health = maxf(20.0, base_max_health * Run.mult("max_health") + Run.harvest_health - Run.borrowed_health)
+	max_health = maxf(20.0, base_max_health * Run.mult("max_health") + Run.harvest_health)
 	if first:
 		health = max_health
 		shield = max_shield()
@@ -1420,8 +1406,6 @@ func weapon_damage_mult() -> float:
 	var m := (1.0 + 0.06 * _momentum) * (1.0 + surge_amt)
 	if Run.has("darkwalker") and not in_light:
 		m *= 1.15
-	if Run.has("oversaturation") and in_light:
-		m *= 1.4
 	if Run.syn("green", 3) and overheal > 0.0:
 		m *= 1.0 + 0.25 * clampf(overheal / (max_health * 0.5), 0.0, 1.0)   # green Major
 	if onslaught_time > 0.0:
@@ -1633,8 +1617,6 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 		f.global_position = npc.global_position
 	if Run.has("vampire"):
 		heal(8.0)
-	if Run.has("blood_money"):
-		heal(12.0)
 	if Run.has("momentum"):
 		_momentum = mini(_momentum + 1, 5)
 		_momentum_timer = 6.0

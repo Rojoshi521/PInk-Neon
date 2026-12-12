@@ -187,8 +187,6 @@ func use(i: int) -> void:
 	charges[i] -= 1
 	if cd_left[i] <= 0.0:
 		cd_left[i] = length(i)
-	if Run.has("neural_burn"):
-		player.take_status_damage(minf(player.max_health * 0.06, player.health - 1.0), "neural")
 	if id == "reboot_aug":
 		for j in 4:
 			if j != i:
@@ -198,9 +196,6 @@ func use(i: int) -> void:
 		CastFX.play(_world(), id, player.global_position)
 	else:
 		_activate(id, 1.0, target)
-		if Run.has("unstable_core"):
-			_repeat(id, 1.0)
-			player._say("x2", "purple")
 		# purple Major: every 4th use repeats at 60%
 		_activations += 1
 		if Run.syn("purple", 3) and _activations % 4 == 0:
@@ -242,7 +237,7 @@ func use(i: int) -> void:
 			player._say("NEURAL FUSION", "purple")
 
 
-# Repeat an augment for Unstable Core, purple Major or Neural Overdrive.
+# Repeat an augment for purple Major or Neural Overdrive.
 func _repeat(id: String, eff: float) -> void:
 	get_tree().create_timer(0.35).timeout.connect(func():
 		if player and not player.dead:
