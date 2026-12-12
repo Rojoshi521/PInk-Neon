@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## A small drone that floats beside the player until its time runs out.
 ## kind:
 ##   guardian     - shoots down enemy bullets coming at you
@@ -72,11 +72,36 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var blink := life - _t > 2.0 or int(_t * 8.0) % 2 == 0
-	draw_circle(Vector2.ZERO, 11.0, Color(0.15, 0.13, 0.18))
-	draw_line(Vector2(-22, -2), Vector2(22, -2), Color(0.3, 0.28, 0.35), 3.0)
-	if blink:
-		draw_circle(Vector2(0, 2), 5.0, color)
-		draw_circle(Vector2(0, 2), 13.0, Color(color, 0.3))
+	var pulse := 0.5 + 0.5 * sin(9 * _t)
+	var blink := 1.0 if life - _t > 2.0 or int(_t * 8) % 2 == 0 else 0.45
+	_glow(Vector2.ZERO, 52, Color(color, blink * 0.55))
+	if kind == "guardian":
+		for side in [-1, 1]:
+			var tip := Vector2(side * 40, 2 - pulse * 10)
+			_panel([Vector2(0, -15), tip, Vector2(side * 12, 6), Vector2(side * 6, 20)], PINK_LOW)
+			_beam(Vector2(8 * side, -10), tip, ICE, 3)
+		_panel([Vector2(0, -19), Vector2(15, -9), Vector2(12, 9), Vector2(0, 21), Vector2(-12, 9), Vector2(-15, -9)], SHELL)
+		_lens(Vector2.ZERO, 6 + pulse * 2, ICE)
+	else:
+		for side in [-1, 1]:
+			for row in (2 if kind == "interference" else 1):
+				var pos := Vector2(side * (22 + row * 5), -11 + row * 20)
+				_strut(Vector2.ZERO, pos, 6, PINK_LOW)
+				draw_set_transform(pos, 0, ISO)
+				draw_circle(Vector2.ZERO, 16, INK)
+				draw_arc(Vector2.ZERO, 14, 0, TAU, 32, color, 3, true)
+				var rotor := Vector2.from_angle(_t * side * 20) * 12
+				_beam(-rotor, rotor, color, 4)
+				draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		_plate(Vector2(0, 2), Vector2(35, 26))
+		if kind == "interference":
+			_dish(Vector2(0, -13), sin(_t * 2) * 0.55, _tick, VIOLET)
+			_lens(Vector2(0, 3), 6, VIOLET)
+		else:
+			_plus(Vector2(0, 3), 9, MINT)
+			for i in 3:
+				var k := fmod(_t * 1.6 + i / 3.0, 1)
+				_plus(Vector2(10 * sin(i * 2 + k), 55 - 38 * k), 5, Color(MINT, k))
 	for z in _zaps:
-		draw_line(Vector2.ZERO, z[0], Color(color, 1.0), 2.0)
+		_beam(Vector2.ZERO, z[0], color, 5)
+		_star(z[0], 14, Color.WHITE)

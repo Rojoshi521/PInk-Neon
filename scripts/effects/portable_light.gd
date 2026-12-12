@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## A light the player puts down (Portable Emitter, Prism Grenade fields, Spectrum Drone). It
 ## works like the level's coloured lights (scripts/light_effects.gd treats it the same) but it's
 ## always friendly: standing in it gives the player that colour's GOOD effect, and enemies get
@@ -123,15 +123,27 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius, Color(c, 0.13 * fade))
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, Color(c, 0.55 * fade), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if follow == null:
-		# the emitter: a little tripod lamp
-		for a in [-0.6, 0.6]:
-			draw_line(Vector2(0, -30), Vector2(sin(a) * 16.0, 0), Color(0.3, 0.25, 0.3), 3.0)
-		draw_rect(Rect2(-8, -46, 16, 18), Color(0.2, 0.16, 0.2))
-		draw_circle(Vector2(0, -40), 6.0, c)
-		draw_circle(Vector2(0, -40), 16.0, Color(c, 0.35))
+	if cycle:
+		var pos := Vector2(0, -206 + sin(_t * 4) * 9)
+		draw_colored_polygon([pos, Vector2(-50, 0), Vector2(50, 0)], Color(c, 0.12 * fade))
+		_glow(pos, 66, Color(c, 0.6))
+		for i in 6:
+			var a := TAU * i / 6.0 + _t * 1.5
+			var axis := Vector2.from_angle(a)
+			var tip := pos + axis * (30 + 3 * sin(_t * 5 + i))
+			_strut(pos, tip, 11, PALETTE[i])
+			_star(tip, 5, Color.WHITE)
+		_lens(pos, 12, c)
+	elif enemy_effect:
+		var pos := Vector2(0, -23 - 8 * sin(_t * 4 + ORDER.find(colour)))
+		_glow(pos, 38, c)
+		_panel([pos + Vector2.UP * 19, pos + Vector2.RIGHT * 13, pos + Vector2.DOWN * 16, pos + Vector2.LEFT * 13], c)
+		_star(pos, 10, Color.WHITE, _t)
 	else:
-		draw_circle(Vector2(0, -170), 9.0, Color(0.15, 0.13, 0.18))
-		draw_circle(Vector2(0, -168), 6.0, c)
-		draw_circle(Vector2(0, -168), 18.0, Color(c, 0.35))
-		draw_line(Vector2(0, -160), Vector2(0, 0), Color(c, 0.12), 14.0)
+		_foot(25, c)
+		for side in [-1, 1]:
+			_strut(Vector2(side * 20, 0), Vector2(0, -46), 7, PINK_LOW)
+		draw_set_transform(Vector2(0, -50), sin(_t * 2.5) * 0.55, Vector2.ONE)
+		draw_colored_polygon([Vector2.ZERO, Vector2(-42, 52), Vector2(42, 52)], Color(c, 0.21 * fade))
+		_plate(Vector2(0, -6), Vector2(42, 38))
+		_lens(Vector2.ZERO, 13, c)

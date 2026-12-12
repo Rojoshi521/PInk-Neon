@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Singularity: a gravity well on the floor. For a couple of seconds it drags nearby enemies and
 ## their bullets toward the middle, then collapses in a damaging implosion.
 
@@ -15,9 +15,6 @@ var _t := 0.0
 func _ready() -> void:
 	z_index = 24
 	z_as_relative = false
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	material = mat
 
 
 func _process(delta: float) -> void:
@@ -44,12 +41,23 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var k := _t / pull_time
-	draw_set_transform(Vector2.ZERO, _t * 4.0, Vector2(1.0, 0.5))
-	for i in 4:
-		var r := pull_reach * fmod(1.0 - k * 2.0 + i * 0.25, 1.0)
-		draw_arc(Vector2.ZERO, r, 0.0, TAU * 0.8, 40, Color(0.35, 0.65, 1.0, 0.5 * (1.0 - r / pull_reach)), 3.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 30.0 + 20.0 * k, Color(0.05, 0.0, 0.15, 0.8))
-	draw_arc(Vector2.ZERO, 30.0 + 20.0 * k, 0.0, TAU, 32, Color(0.5, 0.8, 1.0, 0.9), 3.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var k := clampf(_t / pull_time, 0.0, 1.0)
+	var core := 23 + 30 * smoothstep(0, 0.83, k) - 39 * smoothstep(0.87, 1.0, k)
+	_glow(Vector2.ZERO, core * 3.5, Color(ICE, 0.64))
+	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.61))
+	for i in 6:
+		var phase := i * TAU / 6 + 5.0 * _t + 6.0 * k * k
+		var last := Vector2.from_angle(phase) * core
+		for j in range(1, 17):
+			var u := j / 16.0
+			var axis := Vector2.from_angle(phase - 2.5 * u)
+			var point := axis * (core + u * u * (pull_reach * 0.8 - core))
+			var c := ICE if i % 2 else Color("#367cff")
+			draw_line(last, point, Color(c, 1 - u * u), 2 + 23 * (1 - u), true)
+			last = point
+		var f := 1 - fposmod(_t * 1.7 + 0.21 * i, 1)
+		var rock := Vector2.from_angle(phase - 2.5 * f) * (core + f * f * pull_reach * 0.8)
+		_star(rock, 7 + 9 * f, EDGE if i % 2 else Color.WHITE, phase)
+	draw_circle(Vector2.ZERO, core, Color("#09041c"))
+	draw_arc(Vector2.ZERO, core, 0, TAU, 48, ICE, 8, true)
+	draw_arc(Vector2.ZERO, core + 2, _t * 9, _t * 9 + PI, 32, Color.WHITE, 4, true)

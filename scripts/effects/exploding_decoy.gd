@@ -9,6 +9,7 @@ var radius := 180.0
 
 
 func _ready() -> void:
+	explosive = true
 	life = 4.0
 	super._ready()
 

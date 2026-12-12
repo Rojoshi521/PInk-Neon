@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Rail Cannon: a stationary cannon. It picks the nearest enemy (or the way you aimed), charges
 ## up with a growing glow and an aiming line, then fires a beam that goes through everyone in
 ## its path. Three shots, then it's gone.
@@ -67,17 +67,24 @@ func _fire() -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 30.0, Color(0, 0, 0, 0.4))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_rect(Rect2(-22, -44, 44, 30), Color(0.22, 0.14, 0.16))
-	draw_line(Vector2(0, -36), Vector2(0, -36) + _target_dir * 50.0, Color(0.4, 0.25, 0.28), 10.0)
-	var k := clampf(_t / charge_time, 0.0, 1.0) if _beam_t < 0.0 else 0.0
-	if shots > 0 and _beam_t < 0.0:
-		draw_line(Vector2(0, -36), Vector2(0, -36) + _target_dir * 1600.0, Color(1.0, 0.2, 0.3, 0.15 + 0.35 * k), 1.5)
-		draw_circle(Vector2(0, -36) + _target_dir * 50.0, 4.0 + 12.0 * k, Color(1.0, 0.3, 0.35, 0.4 + 0.5 * k))
-	if _beam_t >= 0.0:
-		var f := 1.0 - _beam_t / 0.35
-		var to := _beam_to - global_position - Vector2(0, 36)
-		draw_line(Vector2(0, -36), to, Color(1.0, 0.25, 0.35, 0.6 * f), 22.0 * f)
-		draw_line(Vector2(0, -36), to, Color(1.0, 0.9, 0.9, f), 6.0 * f)
+	var origin := Vector2(0, -36)
+	var charging := _beam_t < 0.0
+	var k := clampf(_t / charge_time, 0, 1) if charging else 0.0
+	var axis := _target_dir if charging else global_position.direction_to(_beam_to)
+	_foot(34, SCARLET)
+	_plate(Vector2(0, -21), Vector2(42, 25))
+	var kick := 0.0 if charging else 1.0 - _beam_t / 0.35
+	draw_set_transform(origin - axis * kick * 14, axis.angle(), Vector2.ONE)
+	_plate(Vector2(8, 0), Vector2(85, 31))
+	_plate(Vector2(-17, 0), Vector2(25, 40), SHELL)
+	_beam(Vector2(-2, 0), Vector2(49, 0), SCARLET, 4 + k * 7)
+	for i in 3:
+		draw_rect(Rect2(-25 + i * 6, -10, 4, 20), GOLD if k * 3 > i else INK)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	if charging:
+		draw_line(origin + axis * 50, origin + axis * reach, Color(SCARLET, 0.15 + 0.35 * k), 2)
+		_glow(origin + axis * 50, 20 + k * 36, SCARLET)
+		_star(origin + axis * 50, 6 + k * 16, Color.WHITE, _t * 3)
+	else:
+		_beam(origin + axis * 35, origin + _beam_to - global_position, Color(SCARLET, kick), 18 * kick + 1)
+		_star(origin + axis * 43, 36 * kick, Color.WHITE, _t * 4)

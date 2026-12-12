@@ -1002,6 +1002,7 @@ func hijack(seconds: float) -> void:
 	if dead:
 		return
 	_hijacked = true
+	preload("res://scripts/effects/status_fx.gd").attach(self, "neural_hijack")
 	confuse_timer = maxf(confuse_timer, seconds)
 
 
@@ -1011,3 +1012,4 @@ func infect(dps: float, seconds: float) -> void:
 		return
 	infect_dps = maxf(infect_dps, dps)
 	infect_timer = maxf(infect_timer, seconds)
+	preload("res://scripts/effects/status_fx.gd").attach(self, "contagion")

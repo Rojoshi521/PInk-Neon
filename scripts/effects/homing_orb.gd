@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Ricochet Array: a homing bolt. It curves onto an enemy, hits it, then bounces on to the nearest
 ## enemy it hasn't hit yet - a bit weaker each time - until it runs out of bounces.
 
@@ -16,6 +16,8 @@ var _trail := []
 func _ready() -> void:
 	z_index = 27
 	z_as_relative = false
+	if explode_radius > 0:
+		return
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = mat
@@ -69,8 +71,16 @@ func _next() -> Node:
 
 
 func _draw() -> void:
-	for i in _trail.size():
-		var p: Vector2 = _trail[i] - global_position
-		draw_circle(p, 6.0 * (1.0 - float(i) / _trail.size()), Color(1.0, 0.3, 0.35, 0.5))
-	draw_circle(Vector2.ZERO, 7.0, Color(1.0, 0.85, 0.85))
-	draw_circle(Vector2.ZERO, 14.0, Color(1.0, 0.25, 0.3, 0.4))
+	for i in range(1, _trail.size()):
+		var f := 1.0 - float(i) / _trail.size()
+		draw_line(_trail[i] - global_position, _trail[i - 1] - global_position, Color(SCARLET, f), 1 + f * 10, true)
+	_glow(Vector2.ZERO, 32, SCARLET)
+	if explode_radius > 0.0:
+		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
+		for side in [-1, 1]:
+			var tip := Vector2(-25, side * (18 + 4 * sin(_t * 12)))
+			_panel([Vector2(24, 0), tip, Vector2(-9, 0)], PINK_LOW)
+			_beam(tip, Vector2(18, 0), SCARLET, 3)
+		_lens(Vector2.ZERO, 7, SCARLET)
+	else:
+		_star(Vector2.ZERO, 15 + 3 * sin(_t * 15), Color.WHITE, _t * 5)

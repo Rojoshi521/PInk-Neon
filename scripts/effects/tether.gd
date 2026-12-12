@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Life Drain: a green energy line from the player to an enemy that hurts it and heals you (half
 ## the damage) until it runs out, the enemy dies, or you get too far apart.
 
@@ -37,12 +37,20 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if target == null or not is_instance_valid(target):
+	if not is_instance_valid(target) or not is_instance_valid(player):
 		return
-	var a: Vector2 = player.global_position - Vector2(0, 110.0 + player.height)
+	var a: Vector2 = player.global_position - Vector2(0, 110.0 + player.height + player._vault_lift)
 	var b: Vector2 = target.global_position - Vector2(0, 110.0 + target.height)
-	var wob := Vector2(0, 8.0 * sin(_t * 18.0))
-	var mid := (a + b) / 2.0 + wob
-	draw_polyline(PackedVector2Array([a, mid, b]), Color(0.3, 1.0, 0.45, 0.35), 8.0)
-	draw_polyline(PackedVector2Array([a, mid, b]), Color(0.7, 1.0, 0.75, 0.9), 2.5)
-	draw_circle(b, 10.0 + 3.0 * sin(_t * 12.0), Color(0.4, 1.0, 0.5, 0.5))
+	var normal := b.direction_to(a).orthogonal()
+	var path := PackedVector2Array()
+	for i in 41:
+		var k := i / 40.0
+		path.append(b.lerp(a, k) + normal * (sin(k * 11 - _t * 12) * 18 * sin(k * PI)))
+	draw_polyline(path, Color(MINT, 0.25), 14, true)
+	draw_polyline(path, Color(MINT, 0.8), 4, true)
+	for i in 4:
+		# One packet arrives at the player per quarter-second drain tick.
+		var pos := path[int(fmod(_t + i * 0.25, 1) * 40)]
+		_glow(pos, 23, MINT)
+		_plus(pos, 8, Color.WHITE)
+	_glow(a, 30 + 22 * (1 - _tick * 4), Color(MINT, 0.56))

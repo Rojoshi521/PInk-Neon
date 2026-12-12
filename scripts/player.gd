@@ -1070,6 +1070,7 @@ func _fatal() -> void:
 		return
 	if life_support_time > 0.0:
 		life_support_time = 0.0
+		preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "revive", global_position)
 		health = max_health * 0.15
 		invulnerable = 1.0
 		_say("LIFE SUPPORT", "green")
@@ -1437,6 +1438,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	var bullet := Bullet.new()
 	bullet.direction = dir
 	bullet.speed = stats.bullet_speed
+	bullet.storm = storm_time > 0.0
 	bullet.max_distance = stats.range * (1.0 - debuff_strength.get("short_range", 0.0) if debuffs.has("short_range") else 1.0)
 	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
 	var crit := randf() < crit_chance + Run.add("crit")
@@ -1998,6 +2000,7 @@ func rewind(seconds: float) -> void:
 	var s: Dictionary = _history[maxi(0, _history.size() - 1 - back)]
 	Explosion.blast(get_parent(), global_position, 70.0, 0.0, Color(0.8, 0.4, 1.0), {})
 	global_position = s.pos
+	preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "deja_vu", global_position)
 	on_piece = null
 	_update_height()
 	health = s.hp

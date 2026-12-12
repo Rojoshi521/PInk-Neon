@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Sentry Turret: sits where it was dropped and shoots the nearest enemy in range until its time
 ## runs out.
 
@@ -10,11 +10,13 @@ var fire_every := 0.3
 var damage := 10.0
 var _t := 0.0
 var _shot := 0.5
+var _recoil := 0.0
 var _aim := Vector2.RIGHT
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	_recoil = maxf(0.0, _recoil - delta * 9.0)
 	if _t >= life:
 		queue_free()
 		return
@@ -24,6 +26,7 @@ func _process(delta: float) -> void:
 		_shot -= delta
 		if _shot <= 0.0:
 			_shot = fire_every
+			_recoil = 1.0
 			var b := Bullet.new()
 			b.direction = _aim
 			b.speed = 2600.0
@@ -55,14 +58,18 @@ func _nearest() -> Node2D:
 
 
 func _draw() -> void:
-	var blink := life - _t > 2.0 or int(_t * 8.0) % 2 == 0
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 26.0, Color(0, 0, 0, 0.4))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for a in [-0.6, 0.6, PI / 2.0]:
-		draw_line(Vector2(0, -40), Vector2(cos(a) * 24.0, sin(a) * 10.0), Color(0.3, 0.25, 0.3), 4.0)
-	draw_rect(Rect2(-16, -72, 32, 28), Color(0.2, 0.16, 0.2))
-	draw_line(Vector2(0, -60), Vector2(0, -60) + _aim * 34.0, Color(0.35, 0.3, 0.35), 7.0)
-	if blink:
-		draw_circle(Vector2(0, -64), 5.0, Color(1.0, 0.25, 0.3))
-		draw_circle(Vector2(0, -64), 12.0, Color(1.0, 0.25, 0.3, 0.3))
+	var center := Vector2(0, -60)
+	_foot(33, SCARLET)
+	for i in [-1, 1]:
+		_strut(Vector2(i * 26, -3), Vector2(i * 12, -39), 12, PINK_LOW)
+	center -= _aim * _recoil * 8
+	_plate(center + Vector2(0, 7), Vector2(63, 48))
+	_plate(center + Vector2(0, -16), Vector2(31, 14), PINK_HI)
+	var face := center + _aim * 15
+	_plate(face, Vector2(47, 30), SHELL)
+	for i in [-1, 1]:
+		_lens(face + Vector2(i * 10, 1), 7, SCARLET)
+	if _recoil > 0.0:
+		_star(face + _aim * 14, 25 * _recoil, GOLD, _t)
+	if life - _t < 2.0:
+		modulate.a = 0.75 + 0.25 * sin(_t * 18)

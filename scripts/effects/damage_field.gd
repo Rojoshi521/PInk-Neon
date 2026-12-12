@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## A patch on the floor that hurts whoever stands in it, every so often, until it fades.
 ##  - the player's Residual Energy fields (hurt enemies)
 ##  - fire left behind by grenades (hurts the player: an environmental hazard)
@@ -61,6 +61,13 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius * pulse, Color(color, 0.22 * fade))
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, Color(color, 0.7 * fade), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if info.get("kind") == "nanite":
+		for i in 28:
+			var k := fmod(_t * 0.82 + i * 0.37, 1)
+			var pos := Vector2.from_angle(i * 2.4 + k * 0.8) * ISO * radius * (0.25 + fmod(i * 0.13, 0.7))
+			pos.y -= 72 * k
+			draw_rect(Rect2(pos, Vector2.ONE * (4 + i % 4)), Color(MINT, fade * sin(k * PI)))
+		return
 	for i in 6:
 		var a := _t * 1.7 + i * TAU / 6.0
 		var p := Vector2(cos(a), sin(a) * 0.5) * radius * 0.6

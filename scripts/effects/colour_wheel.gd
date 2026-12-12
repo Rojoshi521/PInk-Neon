@@ -62,6 +62,7 @@ func _pick(c: String) -> void:
 	Engine.time_scale = 1.0
 	if light and is_instance_valid(light):
 		light.force_colour(c, seconds)
+		preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "chromatic_override", light.zone_center(), 145.0, COLS[c])
 		if light.has_method("set_friendly"):
 			light.set_friendly(seconds)
 	queue_free()

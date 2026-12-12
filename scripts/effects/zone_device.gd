@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## A gadget placed on the floor that does something inside its circle until its time runs out.
 ## kind:
 ##   overclock   - augments recharge twice as fast while you stand in it
@@ -23,11 +23,17 @@ var _tick := 0.0
 var _zaps := []                 # [from, to, time] lines to draw (interceptor, tether)
 var _tethered := []
 var _pad_cd := 0.0
+var _floor := Node2D.new()
 
 
 func _ready() -> void:
-	z_index = -6
+	# Keep the device visible at the player's feet. Only the footprint goes under actors.
+	z_index = -6 if kind == "launchpad" else 2
 	z_as_relative = false
+	_floor.z_index = -6
+	_floor.z_as_relative = false
+	_floor.draw.connect(_draw_field)
+	add_child(_floor)
 	add_to_group("zone_device")
 	if kind == "stasis":
 		add_to_group("stasis_field")
@@ -105,51 +111,130 @@ func _process(delta: float) -> void:
 	for z in _zaps:
 		z[2] -= delta
 	_zaps = _zaps.filter(func(z): return z[2] > 0.0)
+	_floor.queue_redraw()
 	queue_redraw()
 
 
-func _draw() -> void:
-	var fade := clampf((life - _t) / 0.6, 0.0, 1.0) * clampf(_t / 0.2, 0.0, 1.0)
-	var blink := 1.0 if life - _t > 2.0 or int(_t * 8.0) % 2 == 0 else 0.4
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+func _draw_field() -> void:
+	var blink := 1.0 if life - _t > 2.0 or int(_t * 8) % 2 == 0 else 0.45
+	# Keep the outer edge at the gameplay radius, even during deployment.
+	_floor.draw_set_transform(Vector2.ZERO, 0, ISO)
+	var wash := Color(color, 0.1 if kind == "stasis" else 0.06)
 	if kind == "null_lamp":
-		draw_circle(Vector2.ZERO, radius, Color(0, 0, 0.02, 0.5 * fade))
-	elif kind == "stasis":
-		draw_circle(Vector2.ZERO, radius, Color(color, 0.12 * fade))
-	else:
-		draw_circle(Vector2.ZERO, radius, Color(color, 0.06 * fade))
+		wash = Color(0.02, 0, 0.06, 0.56)
+	_floor.draw_circle(Vector2.ZERO, radius, wash)
 	if kind != "beacon" and kind != "launchpad":
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, Color(color, 0.6 * fade * blink), 2.5)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# the device itself
+		_floor.draw_arc(Vector2.ZERO, radius, 0, TAU, 64, Color(color, 0.63 * blink), 3, true)
+		for i in 6:
+			var a := i * PI / 3.0 + _t * 0.42
+			_floor.draw_arc(Vector2.ZERO, radius - 6, a, a + 0.18, 6, Color(color, blink), 5, true)
+		var sweep := fmod(_t * 0.62, 1.0)
+		var r := radius * (1 - sweep if kind == "null_lamp" else sweep)
+		_floor.draw_arc(Vector2.ZERO, r, 0, TAU, 54, Color(color, 0.33 * sin(sweep * PI)), 5, true)
+
+
+func _draw() -> void:
+	var fade := clampf((life - _t) / 0.6, 0, 1)
+	var blink := 1.0 if life - _t > 2.0 or int(_t * 8) % 2 == 0 else 0.45
+	var pulse := 0.5 + 0.5 * sin(_t * 5)
+	modulate.a = fade
+	# A small visual offset places the housing on the near side of its base.
+	var offset := Vector2(0, 0 if kind in ["launchpad", "stasis"] else minf(26, radius * 0.25))
+	draw_set_transform(offset, 0, Vector2.ONE)
+	_glow(Vector2(0, -16), 72, Color(color, 0.28 * blink))
+	_foot(47 if kind == "launchpad" else 32, color, offset)
 	match kind:
 		"launchpad":
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-			draw_circle(Vector2.ZERO, 48.0, Color(0.15, 0.1, 0.08))
-			draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 32, Color(color, 0.9 * blink), 4.0)
-			draw_arc(Vector2.ZERO, 30.0, 0.0, TAU, 32, Color(color, 0.5), 2.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			for k in 3:
-				var y := -14.0 - k * 14.0 - fmod(_t * 30.0, 14.0)
-				draw_polyline(PackedVector2Array([Vector2(-12, y + 8), Vector2(0, y), Vector2(12, y + 8)]), Color(color, 0.7), 3.0)
+			var kick := maxf(0, _pad_cd - 0.7) * 115
+			for i in 3:
+				var k := fmod(_t * 1.4 + i / 3.0, 1)
+				var tip := Vector2(0, -10 - 33 * k - kick)
+				for side in [-1, 1]:
+					_beam(tip, tip + Vector2(17 * side, 9), Color(GOLD, 1 - k * k), 6)
 		"beacon":
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-			draw_arc(Vector2.ZERO, 40.0 + 6.0 * sin(_t * 4.0), 0.0, TAU, 32, Color(color, 0.9), 3.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			draw_line(Vector2(0, 0), Vector2(0, -50), Color(0.3, 0.25, 0.2), 6.0)
-			draw_circle(Vector2(0, -56), 8.0, Color(color, blink))
-			draw_rect(Rect2(-4, -600, 8, 550), Color(color, 0.08))
+			draw_rect(Rect2(-9, -460, 18, 400), Color(GOLD, 0.1))
+			_plate(Vector2(0, -41), Vector2(34, 68))
+			_beam(Vector2(0, -14), Vector2(0, -62), GOLD, 12)
+			for i in 3:
+				var k := fmod(_t + i / 3.0, 1)
+				draw_set_transform(offset + Vector2(0, -15 - k * 49), 0.0, ISO)
+				draw_arc(Vector2.ZERO, 24 + 6 * sin(k * PI), 0, TAU, 36, Color(GOLD, 1 - k * k), 5, true)
+			draw_set_transform(offset, 0, Vector2.ONE)
+			_plate(Vector2(0, -68), Vector2(42, 16), PINK_HI)
 		"tether":
-			draw_circle(Vector2(0, -8), 14.0, Color(0.2, 0.14, 0.1))
-			draw_circle(Vector2(0, -10), 6.0, Color(color, blink))
+			for i in 3:
+				var end := Vector2.from_angle(-2.6 + i + 0.25 * sin(_t * 4 + i)) * 48
+				var mid := Vector2(end.x * 0.4, -46)
+				_strut(Vector2(0, -10), mid, 6, PINK_LOW)
+				_strut(mid, end, 6, GOLD)
+				_lens(end, 4, GOLD)
+			_lens(Vector2(0, -16), 10, GOLD)
 			for n in _tethered:
 				if is_instance_valid(n) and n.get("dead") != true:
-					var to: Vector2 = n.global_position - global_position - Vector2(0, 40)
-					draw_line(Vector2(0, -10), to, Color(color, 0.7 * fade), 2.0)
+					var to: Vector2 = n.global_position - global_position - offset - Vector2(0, 40)
+					_beam(Vector2(0, -16), to, GOLD, 3)
+					_star(to.lerp(Vector2(0, -16), fmod(_t * 1.6, 1)), 10, Color.WHITE)
+		"interceptor":
+			for i in 3:
+				var a := _t * 2.4 + TAU * i / 3
+				var pos := Vector2(cos(a) * 27, -55 + sin(a) * 15)
+				_strut(Vector2(0, -10), pos, 10, PINK_LOW)
+				_lens(pos, 9, ICE)
+			_plate(Vector2(0, -17), Vector2(30, 22))
+		"null_lamp":
+			var center := Vector2(0, -37)
+			draw_circle(center, 31, INK)
+			_glow(center, 42, Color(PINK_HI, 0.5))
+			draw_circle(center, 20 + 4 * pulse, Color("#090316"))
+			draw_arc(center, 27, 0, TAU, 40, PINK_HI, 3, true)
+			for i in 2:
+				draw_set_transform(offset + center, i * PI / 2, Vector2(1, 0.24 + 0.18 * pulse))
+				draw_arc(Vector2.ZERO, 29, 0, TAU, 40, EDGE, 3, true)
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		"stasis":
+			for side in [-1, 1]:
+				_strut(Vector2(25 * side, -7), Vector2(side * 18, -63), 7, PINK_LOW)
+				var y: int = -35 + side * 21
+				draw_colored_polygon([Vector2(-14, y), Vector2(14, y), Vector2(0, -35)], VIOLET)
+				_plate(Vector2(0, y + 6 * side), Vector2(45, 14))
+			_beam(Vector2(0, -48), Vector2(0, -22), VIOLET, 3)
+			_star(Vector2(0, -51 + fmod(_t, 1) * 32), 10, Color.WHITE)
 		_:
-			draw_rect(Rect2(-14, -44, 28, 40), Color(0.14, 0.12, 0.16))
-			draw_rect(Rect2(-14, -44, 28, 40), Color(color, 0.8), false, 2.0)
-			draw_circle(Vector2(0, -52), 6.0, Color(color, blink))
-			draw_circle(Vector2(0, -52), 14.0, Color(color, 0.3 * blink))
+			_station(pulse, offset)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	for z in _zaps:
-		draw_line(z[0], z[1], Color(color, 1.0), 2.0)
+		_beam(z[0] + offset, z[1], ICE, 5)
+		_star(z[1], 16, Color.WHITE)
+
+
+func _station(pulse: float, offset: Vector2) -> void:
+	var center := Vector2(0, -34)
+	for side in [-1, 1]:
+		var pos := Vector2(29 * side, -27)
+		_plate(pos, Vector2(15, 34), SHELL)
+		_beam(pos + Vector2(0, 9), pos - Vector2(0, 8), color, 5)
+	_plate(Vector2(0, -32), Vector2(55, 58))
+	_plate(center, Vector2(42, 34), INK)
+	_glow(center, 34, Color(color, 0.45))
+	match kind:
+		"medical":
+			_plus(center, 11 + pulse * 3, MINT)
+			_plus(center, 8, Color.WHITE)
+			for i in 3:
+				var k := fmod(_t * 0.8 + i / 3.0, 1)
+				_plus(Vector2(19 * sin(5 * k + i), -52 - k * 44), 6, Color(MINT, sin(PI * k)))
+		"shield_gen":
+			_bolt(center, 15, ICE)
+			_bolt(center, 10, Color.WHITE)
+			for i in 4:
+				var x := i * 10 - 15
+				draw_rect(Rect2(x - 3, -58, 7, 5), ICE if i < pulse * 5 else INK)
+		"overclock":
+			for i in 2:
+				var pos := center + Vector2(i * 14 - 11 + 4 * pulse, 0)
+				draw_colored_polygon([pos + Vector2(0, -10), pos + Vector2(13, 0), pos + Vector2(0, 10)], VIOLET.lightened(0.45))
+		"scrambler":
+			for i in 6:
+				var h := 3.0 + 9 * absf(sin(_t * 8 + i))
+				draw_rect(Rect2(-17 + i * 6, -34 - h, 4, 2 * h), VIOLET)
+			_dish(offset + Vector2(0, -67), 0.65 * sin(_t * 2), _t, VIOLET)

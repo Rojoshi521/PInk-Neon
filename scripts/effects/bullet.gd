@@ -24,6 +24,7 @@ var pierce := 0                       ## Enemies it goes through before stopping
 var ricochet := 0.0                   ## Chance to bounce off to another enemy when it hits one (Ricochet chip).
 var width := 1.0                      ## how thick the streak is drawn (Rupture: 3)
 
+var storm := false
 var _traveled := 0.0
 var _tail := 0.0                      ## Tracer length grows from 0 so it starts at the muzzle.
 
@@ -109,6 +110,13 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	# Pointing along +x (the node is rotated to the travel direction).
+	if _tail > 0 and (info.get("rupture", false) or storm):
+		var r := 5.0 if storm else 12.0
+		var tail := -_tail * (1.0 if storm else 1.7)
+		draw_colored_polygon([Vector2(tail, -r * 1.6), Vector2(0, -r), Vector2(r, 0),
+			Vector2(0, r), Vector2(tail, r * 1.6), Vector2(tail * 0.5, 0)], Color(1, 0.03, 0.14, 0.8))
+		draw_line(Vector2(tail * 0.8, 0), Vector2.ZERO, Color.WHITE, r * 0.7, true)
+		return
 	draw_line(Vector2(-_tail, 0), Vector2.ZERO, Color(color, 0.55), 6.0 * width)
 	draw_line(Vector2(-_tail * 0.6, 0), Vector2.ZERO, Color(1, 0.95, 0.9), 2.5 * width)
 

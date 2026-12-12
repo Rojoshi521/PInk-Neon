@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## Hardlight Dome: a stationary bubble. Enemy shots coming in from outside stop at its edge
 ## (bullets, sniper shots, beams, grenade blasts); the player can shoot out of it freely.
 
@@ -30,26 +30,29 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var fade := clampf((life - _t) / 0.5, 0.0, 1.0) * clampf(_t / 0.2, 0.0, 1.0)
-	var blink := 1.0 if life - _t > 1.0 or int(_t * 10.0) % 2 == 0 else 0.4
-	var c := Color(0.35, 0.75, 1.0)
-	# the base ring on the floor
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, radius, Color(c, 0.08 * fade))
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, Color(c, 0.8 * fade * blink), 3.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# the dome itself: half an ellipse rising over the ring, with hex-ish ribs
-	var h := radius * 1.1
-	var pts := PackedVector2Array()
-	for i in 33:
-		var a := PI + PI * i / 32.0
-		pts.append(Vector2(cos(a) * radius, sin(a) * h))
-	draw_polyline(pts, Color(c, 0.6 * fade * blink), 2.5)
-	for k in [0.33, 0.66]:
-		var arc := PackedVector2Array()
-		for i in 33:
-			var a := PI + PI * i / 32.0
-			arc.append(Vector2(cos(a) * radius, sin(a) * h * k - (1.0 - k) * 0.0))
-		draw_polyline(arc, Color(c, 0.25 * fade), 1.5)
-	var fill := PackedVector2Array(pts)
-	draw_colored_polygon(fill, Color(c, 0.06 * fade))
+	var fade := smoothstep(0, 0.5, life - _t)
+	var blink := 1.0 if life - _t > 1.0 else 0.7 + 0.3 * cos(_t * 18)
+	modulate.a = fade
+	draw_set_transform(Vector2.ZERO, 0, ISO)
+	draw_circle(Vector2.ZERO, radius, Color(ICE, 0.065))
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 64, Color(ICE, blink), 5, true)
+	# Build the shell upwards, then sweep narrow bands across its curved surface.
+	var h := 1.1 * smoothstep(0, 0.32, _t) + 0.01
+	draw_set_transform(Vector2.ZERO, 0, Vector2(1, h))
+	var shell := PackedVector2Array()
+	for i in 49:
+		shell.append(Vector2.from_angle(PI + PI * i / 48) * radius)
+	draw_colored_polygon(shell, Color("#137aff18"))
+	draw_polyline(shell, Color(ICE, 0.24), 15, true)
+	draw_polyline(shell, Color(ICE, blink), 4, true)
+	for j in 2:
+		var theta := fmod(_t * 0.45 + j * 0.5, 1) * PI / 2
+		var center := Vector2.UP * radius * h * sin(theta)
+		draw_set_transform(center, 0, ISO)
+		draw_arc(Vector2.ZERO, radius * cos(theta), 0, PI, 40, Color(ICE, 0.36 * sin(theta * 2)), 3, true)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	for i in 4:
+		var a := PI + fmod(i * 0.25 + _t * 0.22, 1) * PI
+		var pos := Vector2(cos(a), sin(a) * h) * radius
+		_glow(pos, 29, ICE)
+		_star(pos, 14, Color.WHITE, _t)

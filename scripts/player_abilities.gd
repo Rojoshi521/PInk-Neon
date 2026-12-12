@@ -10,6 +10,8 @@ const Explosion = preload("res://scripts/effects/explosion.gd")
 const DamageField = preload("res://scripts/effects/damage_field.gd")
 const Walkable = preload("res://scripts/walkable.gd")
 const Bullet = preload("res://scripts/effects/bullet.gd")
+const StatusFX = preload("res://scripts/effects/status_fx.gd")
+const CastFX = preload("res://scripts/effects/cast_fx.gd")
 
 const KEYS := ["Q", "F", "C", "V", "1"]
 const ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4", "equipment"]
@@ -196,6 +198,7 @@ func use(i: int) -> void:
 				charges[j] = max_charges(j)
 				cd_left[j] = 0.0
 		player._say("REBOOT", "purple")
+		CastFX.play(_world(), id, player.global_position)
 	else:
 		_activate(id, 1.0, target)
 		var twice := Run.has("unstable_core") or (Run.has("echo") and randf() < 0.05)
@@ -364,6 +367,7 @@ func _activate(id: String, eff: float, target) -> void:
 		# ---- pink
 		"blackout":
 			var r := 900.0 * area_mult()
+			CastFX.play(_world(), id, p.global_position, r)
 			for l in get_tree().get_nodes_in_group("light_fixture"):
 				if l.has_method("switch_off") and l.global_position.distance_to(p.global_position) < r:
 					l.switch_off(8.0 * dur() * eff)
@@ -380,6 +384,7 @@ func _activate(id: String, eff: float, target) -> void:
 		"spectral_pulse":
 			var r := 210.0 * area_mult()
 			var col: String = p.last_light_color if p.last_light_color != "" else "pink"
+			CastFX.play(_world(), id, p.global_position, r, LIGHT_TINT.get(col, PINK))
 			var dmg := 40.0 * dmg_mult() * eff
 			if col == "red":
 				dmg *= 1.5
@@ -440,6 +445,7 @@ func _activate(id: String, eff: float, target) -> void:
 			var r := 260.0 * area_mult()
 			info["stagger"] = 0.7
 			info["knockback"] = 520.0
+			CastFX.play(_world(), id, p.global_position, r, LIGHT_TINT.blue)
 			Explosion.blast(_world(), p.global_position, r, 15.0 * dmg_mult() * eff, Color(0.3, 0.7, 1.0), info)
 			for b in get_tree().get_nodes_in_group("enemy_bullet"):
 				if b.global_position.distance_to(p.global_position - Vector2(0, 100)) < r * 1.2:
@@ -482,10 +488,12 @@ func _activate(id: String, eff: float, target) -> void:
 					t = target_light()
 				if a.target == "" or t != null:
 					_activate(echo_id, 0.75 * eff, t)
+					CastFX.play(_world(), id, p.global_position)
 					p._say("ECHO: " + a.name, "purple")
 		"neural_hijack":
 			if target.get("is_elite") == true:
 				target.stagger(2.0 * eff)
+				CastFX.play(_world(), "disrupt", target.global_position - Vector2(0, 110 + target.height), 96)
 				p._say("DISRUPTED", "purple")
 			else:
 				target.hijack(8.0 * dur() * eff)
@@ -539,6 +547,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p._say("BULLET STORM", "red")
 		"deathmark":
 			target.deathmark_timer = 8.0 * dur()
+			StatusFX.attach(target, id)
 			p._say("DEATHMARK", "red")
 		"ricochet_array":
 			var foes := []
@@ -563,11 +572,15 @@ func _activate(id: String, eff: float, target) -> void:
 				elif n2.get("is_elite") == true and n2.health < n2.max_health * 0.5:
 					dmg2 *= 2.0
 				n2.hit(dmg2, n2.global_position - Vector2(0, 110), (n2.global_position - p.global_position).normalized(), info)
+				CastFX.play(_world(), id, n2.global_position - Vector2(0, 104 + n2.height))
 				Explosion.blast(_world(), n2.global_position, 80.0, 0.0, Color(1.0, 0.2, 0.3), {})
+	if target == null and id in StatusFX.TIMERS:
+		StatusFX.attach(p, id)
 
 
 ## Kinetic Slam lands: the shockwave (called by the player when he touches down).
 func slam_landed(at: Vector2, dmg: float, r: float) -> void:
+	CastFX.play(_world(), "kinetic_slam", at, r)
 	var info := _info()
 	info["stagger"] = 0.6
 	info["knockback"] = 420.0
@@ -605,6 +618,8 @@ func _blink(eff: float) -> void:
 		sq.exclude = [p.get_rid()]
 		if space.intersect_shape(sq, 1).is_empty() and Walkable.level_height(get_tree(), spot, null)[1] == null:
 			Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+			CastFX.play(_world(), "exit", p.global_position)
+			CastFX.play(_world(), "blink", spot)
 			p.global_position = spot
 			p.on_piece = null
 			p._update_height()
@@ -652,11 +667,12 @@ func on_round_start() -> void:
 
 # ================================================================ Equipment (key 1)
 
-func _throw(to: Vector2, col: Color, on_land: Callable, reach := 520.0) -> void:
+func _throw(kind: String, to: Vector2, col: Color, on_land: Callable, reach := 520.0) -> void:
 	var d: Vector2 = to - player.global_position
 	if d.length() > reach * rng():
 		d = d.normalized() * reach * rng()
 	var t = load("res://scripts/effects/thrown_device.gd").new()
+	t.kind = kind
 	t.from = player.global_position
 	t.to = player.global_position + d
 	t.color = col
@@ -732,7 +748,7 @@ func use_equipment() -> void:
 			_world().add_child(orb)
 			orb.global_position = p.global_position - Vector2(0, 150.0 + p.height)
 		"cluster_grenade":
-			_throw(mouse_floor(), col, func(at: Vector2):
+			_throw(id, mouse_floor(), col, func(at: Vector2):
 				for k in 6:
 					var off := Vector2.RIGHT.rotated(k * TAU / 6.0 + randf() * 0.4) * Vector2(1.0, 0.5) * randf_range(70.0, 140.0) * area_mult()
 					var t = load("res://scripts/effects/thrown_device.gd").new()
@@ -783,8 +799,9 @@ func use_equipment() -> void:
 			_zone("tether", p.global_position, 230.0, 6.0, col)
 		# ---- purple
 		"emp_grenade":
-			_throw(mouse_floor(), col, func(at: Vector2):
+			_throw(id, mouse_floor(), col, func(at: Vector2):
 				var r := 260.0 * area_mult()
+				CastFX.play(_world(), "emp_grenade", at, r)
 				Explosion.blast(_world(), at, r, 0.0, col, {})
 				for n in get_tree().get_nodes_in_group("npc"):
 					var dd: Vector2 = n.global_position - at
@@ -806,7 +823,7 @@ func use_equipment() -> void:
 			dr.color = col
 			_world().add_child(dr)
 		"stasis_projector":
-			_throw(mouse_floor(), col, func(at: Vector2):
+			_throw(id, mouse_floor(), col, func(at: Vector2):
 				_zone("stasis", at, 220.0, 8.0, col))
 		"signal_scrambler":
 			_zone("scrambler", p.global_position, 400.0, 10.0, col)
@@ -838,7 +855,7 @@ func use_equipment() -> void:
 			p.status_immune_time = 8.0 * dur()
 			p._say("AUTO-INJECTOR", "green")
 		"nanite_canister":
-			_throw(mouse_floor(), col, func(at: Vector2):
+			_throw(id, mouse_floor(), col, func(at: Vector2):
 				var f := DamageField.new()
 				f.radius = 200.0 * area_mult()
 				f.dps = 12.0 * dm
@@ -871,7 +888,8 @@ func use_equipment() -> void:
 		"null_lamp":
 			_zone("null_lamp", p.global_position, 320.0, 12.0, col)
 		"prism_grenade":
-			_throw(mouse_floor(), col, func(at: Vector2):
+			_throw(id, mouse_floor(), col, func(at: Vector2):
+				CastFX.play(_world(), "prism_grenade", at, 150.0 * area_mult())
 				var cols := ["pink", "red", "orange", "purple", "blue", "green"]
 				for k in 6:
 					var pl2 = load("res://scripts/effects/portable_light.gd").new()
@@ -895,10 +913,15 @@ func use_equipment() -> void:
 					l.set_friendly(10.0 * dur())
 			Explosion.blast(_world(), p.global_position, 300.0, 0.0, col, {})
 			p._say("LUMEN TRANSMITTER", "pink")
+			CastFX.play(_world(), id, p.global_position, 900.0 * area_mult(), PINK, 1.25)
+	if id in StatusFX.TIMERS:
+		StatusFX.attach(p, id)
 
 
 ## Extraction Beacon: back to the beacon (then its cooldown starts).
 func _beacon_return() -> void:
+	CastFX.play(_world(), "exit", player.global_position)
+	CastFX.play(_world(), "recall", _beacon.global_position)
 	var p = player
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
 	p.global_position = _beacon.global_position

@@ -71,21 +71,43 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var fade := clampf((life - _t) / 0.5, 0.0, 1.0)
-	var blink := life - _t > 2.0 or int(_t * 8.0) % 2 == 0
-	var a := -_along * length / 2.0
-	var b := _along * length / 2.0
-	var h := 70.0 if kind == "barricade" else 110.0
-	var poly := PackedVector2Array([a, b, b - Vector2(0, h), a - Vector2(0, h)])
-	if kind == "barricade":
-		draw_colored_polygon(poly, Color(0.12, 0.16, 0.26, fade))
-		draw_polyline(PackedVector2Array([a, b, b - Vector2(0, h), a - Vector2(0, h), a]), Color(0.35, 0.75, 1.0, 0.9 * fade), 2.5)
-		if blink:
-			draw_line(a - Vector2(0, h * 0.35), b - Vector2(0, h * 0.35), Color(0.4, 0.85, 1.0, 0.8 * fade), 3.0)
-	else:
-		draw_colored_polygon(poly, Color(0.3, 0.7, 1.0, (0.18 + 0.05 * sin(_t * 6.0)) * fade))
-		for k in 5:
-			var y := h * (k + 1) / 6.0
-			draw_line(a - Vector2(0, y), b - Vector2(0, y), Color(0.5, 0.85, 1.0, 0.3 * fade), 1.5)
-		draw_line(a, a - Vector2(0, h), Color(0.6, 0.9, 1.0, fade), 4.0)
-		draw_line(b, b - Vector2(0, h), Color(0.6, 0.9, 1.0, fade), 4.0)
+	var solid := kind == "barricade"
+	var c := Color("#19ddff")
+	modulate.a = clampf((life - _t) / 0.5, 0, 1)
+	var a := -_along * length * 0.5
+	var b := -a
+	var up := Vector2.UP * (70 if solid else 110) * smoothstep(0.0, 0.18, _t)
+	var field := Color("#442348") if solid else Color(c, 0.15 + 0.07 * sin(_t * 6))
+	# A wall parallel to the camera has no projected face.
+	if absf(_along.x) > 0.03 and up.length() > 1:
+		draw_colored_polygon([a, b, b + up, a + up], field)
+		if solid:
+			draw_line(a + up, b + up, Color("#fa4296"), 10, true)
+			draw_line(a, b, Color("#190d2e"), 11, true)
+			var n := maxi(1, int(length / 28))
+			for i in n:
+				var pos := a.lerp(b, (i + 0.5) / n)
+				draw_line(pos, pos + _along * 11 + up * 0.24, Color("#ffb434"), 9, true)
+		else:
+			for i in 3:
+				var shift := up * fposmod(_t * 0.5 + i / 3.0, 1)
+				draw_line(a + shift, b + shift, Color(c, 0.48), 3, true)
+			for i in 4:
+				var pos := a.lerp(b, (i + 0.5) / 4) + up * 0.5
+				var hex := PackedVector2Array()
+				for j in 7:
+					var v := Vector2.from_angle(j * TAU / 6)
+					hex.append(pos + _along * v.x * length * 0.122 + up * v.y * 0.27)
+				draw_polyline(hex, Color(c, 0.45 + sin(_t * 5 + i) * 0.35), 3, true)
+	var top := up * (0.66 if solid else 1.0)
+	draw_line(a + top, b + top, Color(c, 0.26), 20, true)
+	draw_line(a + top, b + top, c, 7, true)
+	draw_line(a + top, b + top, Color.WHITE, 3, true)
+	for pos in [a, b]:
+		draw_line(pos, pos + up, Color("#190d2e"), 22, true)
+		draw_line(pos, pos + up, Color("#a31b61"), 15, true)
+		draw_line(pos, pos + up, c, 4, true)
+		for tip in [pos, pos + up]:
+			draw_circle(tip, 14, Color("#190d2e"))
+			draw_circle(tip, 11, Color("#ff4099"))
+			draw_circle(tip, 6, Color.WHITE if life - _t > 2 or sin(_t * 20) > 0 else c)

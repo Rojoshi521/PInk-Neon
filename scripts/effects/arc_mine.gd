@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/neon_paint.gd"
 ## The player's Arc Mine (V): flies in an arc to where you threw it, arms, then blows up when an
 ## enemy comes close - or by itself when its time runs out.
 
@@ -46,12 +46,15 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if hidden_mine:
-		draw_set_transform(to, 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, 12.0, Color(0.1, 0.08, 0.1, 0.8))
-		draw_arc(Vector2.ZERO, 12.0, 0.0, TAU, 20, Color(1.0, 0.25, 0.3, 0.5), 1.5)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		if fmod(_t, 1.2) < 0.1:
-			draw_circle(to + Vector2(0, -2), 3.0, Color(1.0, 0.25, 0.3))
+		# A quick arming flash, then just a faint periodic locator.
+		var arm := clampf(_t / (FLIGHT + ARM), 0, 1)
+		var flash := pow(maxf(0, cos((_t - FLIGHT - ARM) * 5.5)), 14)
+		modulate.a = 0.38 + 0.55 * maxf(1 - arm, flash)
+		draw_set_transform(to, 0, ISO)
+		draw_circle(Vector2.ZERO, 19, INK)
+		draw_circle(Vector2.UP * 5, 16, PINK_LOW)
+		draw_arc(Vector2.UP * 5, 12, 0, TAU * arm, 25, SCARLET, 4, true)
+		_lens(Vector2.UP * 5, 3 + flash * 4, SCARLET)
 		return
 	var p := to
 	if _t < FLIGHT:
