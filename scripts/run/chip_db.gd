@@ -11,7 +11,7 @@ extends RefCounted
 ##   move dash_dist dash_cd dash_charges                           (movement)
 ##   ability_cd equip_cd ability_dmg ability_area ability_dur ability_range
 ##   max_shield shield_regen dmg_taken armor proj_taken expl_taken
-##   light_res light_debuff_time
+##   light_res exposure_gain light_debuff_time
 ##   max_health heal_recv buff_time
 
 const COLORS := {
@@ -28,6 +28,7 @@ const GROUP_NAMES := {
 const CHIPS := [
 	# ---------------------------------------------------------------- pink: light & neural
 	{"id": "lightborn", "color": "pink", "name": "LIGHTBORN", "desc": "Increases overall light resistance by 10%.", "mods": {"light_res": 0.10}},
+	{"id": "saturation_dampener", "color": "pink", "name": "SATURATION DAMPENER", "desc": "Reduces light exposure gain by 15%.", "mods": {"exposure_gain": -0.15}},
 	{"id": "blackout", "color": "pink", "name": "BLACKOUT", "desc": "Destroying a light emitter disables nearby emitters briefly.", "mods": {}},
 	{"id": "photosynthesis", "color": "pink", "name": "PHOTOSYNTHESIS", "desc": "Slowly regenerate health while exposed to light.", "mods": {}},
 	{"id": "photonic_charge", "color": "pink", "name": "PHOTONIC CHARGE", "desc": "Light exposure accelerates ability cooldowns.", "mods": {}},

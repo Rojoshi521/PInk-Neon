@@ -320,6 +320,19 @@ func _upgrades() -> void:
 	for id in ["lightborn", "photosynthesis", "photonic_charge", "darkwalker", "nightcrawler", "blackout", "passive_2"]:
 		run.add_chip(id)
 	_check(run.count("pink") == 9 and run.tier("pink") == 3, "Pink upgrades should count toward Major")
+	run.add_chip("saturation_dampener")
+	_check(run.count("pink") == 10 and run.tier("pink") == 3, "Tenth pink chip should keep Major")
+	var light = load("res://scripts/effects/portable_light.gd").new()
+	light.position = p.position
+	world.add_child(light)
+	p.exposure = 0.0
+	p._update_run(1.0, false)
+	_check(is_equal_approx(p.exposure, p.exposure_rate * .85), "Saturation Dampener should reduce exposure gain by 15%")
+	run.exchange_chips(["saturation_dampener"])
+	p.exposure = 0.0
+	p._update_run(1.0, false)
+	_check(is_equal_approx(p.exposure, p.exposure_rate), "Selling Saturation Dampener should restore normal exposure gain")
+	light.free()
 	run.new_run()
 	_check(run.passive_value("shadow_walker") == 1.5 and run.count("pink") == 0, "Upgrade persisted across runs")
 	a.free()

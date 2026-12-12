@@ -1505,7 +1505,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	passives.tick(delta)
 	sprite.modulate.a = 0.35 if invisible else 1.0
 	if in_light:
-		exposure = minf(100.0, exposure + exposure_rate * delta)
+		exposure = minf(100.0, exposure + exposure_rate * Run.mult("exposure_gain") * delta)
 	else:
 		exposure = maxf(0.0, exposure - exposure_decay * delta)
 	if exposure >= 100.0 and not overexposed:
