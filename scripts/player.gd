@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## The protagonist: walking, sprinting, crouching, dashing, weapons, and which way he faces.
+## Shared player movement, equipment and animation for both characters.
 ##
 ## Anything marked @export shows up in Godot's Inspector panel when you click
 ## the Player node, so you can tweak these numbers without touching code.
@@ -330,6 +330,8 @@ func _ready() -> void:
 	hit_material.shader = shader
 	sprite.material = hit_material
 	sprite.self_modulate = Color(brightness, brightness, brightness)
+	Run.character_changed.connect(_apply_character)
+	_apply_character()
 	var cone := AimCone.new()
 	add_child(cone)
 	move_child(cone, 0) # first child = drawn first = behind his sprite
@@ -347,6 +349,17 @@ func _ready() -> void:
 	abilities.name = "Abilities"
 	abilities.player = self
 	add_child(abilities)
+
+
+func _apply_character() -> void:
+	# The player already exists when the run's character picker opens.
+	# New scenes (including later rounds) also need the selected frames.
+	var frames: SpriteFrames = load(Run.CHARACTERS[Run.character].frames)
+	if sprite.sprite_frames != frames:
+		sprite.sprite_frames = frames
+		update_animation(0.0)
+	if not sprite.is_playing():
+		sprite.play()
 
 
 func weapon() -> String:
@@ -624,7 +637,7 @@ func muzzle_position() -> Vector2:
 	# before update_animation has selected the new frame.
 	var pose := "aim_" + weapon() + "_" + facing
 	var frame := 0
-	if sprite.animation == "aim_" + weapon() + "_walk_" + facing:
+	if sprite.animation == pose or sprite.animation == "aim_" + weapon() + "_walk_" + facing:
 		pose = sprite.animation
 		frame = sprite.frame
 	if sprite.sprite_frames.has_animation(pose):

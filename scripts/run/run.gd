@@ -12,6 +12,20 @@ const Synergies = preload("res://scripts/run/synergies.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
 
 signal chips_changed
+signal character_changed
+
+# Keep the last choice highlighted on retry. A new run still opens the picker.
+const CHARACTERS := {
+	"protagonist": {"name": "Protagonist", "accent": Color("#ff4994"),
+		"frames": "res://art/protagonist/neon/player_frames.res"},
+	"photographer": {"name": "Photographer", "accent": Color("#ffb634"),
+		"frames": "res://art/photographer/neon/player_frames.res"},
+}
+var character := "protagonist":
+	set(id):
+		if id != character and CHARACTERS.has(id):
+			character = id
+			character_changed.emit()
 
 var round_num := 1
 var chips: Array[String] = []

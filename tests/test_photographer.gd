@@ -1,0 +1,70 @@
+extends "res://tests/test_protagonist.gd"
+## Check the actual selection flow, then run the shared player contract on a
+## fresh scene as happens when the player advances to another round.
+
+
+func _initialize() -> void:
+	character = "photographer"
+	super()
+
+
+func _press(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+
+func _run() -> void:
+	var run := root.get_node("Run")
+	run.new_run()
+	var player = load("res://scenes/player.tscn").instantiate()
+	player.get_node("Camera2D").enabled = false
+	root.add_child(player)
+	player.set_physics_process(false)
+	var original: SpriteFrames = player.sprite.sprite_frames
+	var loadout = load("res://scripts/run/loadout_screen.gd").new()
+	root.add_child(loadout)
+	await process_frame
+	await process_frame
+	var picker = loadout.get_child(0)
+	_check(paused and picker.previews.size() == 2, "Missing character previews")
+	_press(KEY_E)
+	_press(KEY_S)
+	_check(picker.previews[1].animation == "walk_w", "Pose and rotation controls failed")
+	var preview: SpriteFrames = picker.previews[1].sprite_frames
+	_press(KEY_2)
+	await process_frame
+	_check(run.character == character and player.sprite.sprite_frames == preview, "Player did not switch")
+	_check(paused and loadout.get_child(0).kind == "augment", "Expected augment choice")
+	loadout.get_child(0).choose(0)
+	await process_frame
+	_check(paused and loadout.get_child(0).kind == "equipment", "Expected equipment choice")
+	loadout.get_child(0).choose(0)
+	await process_frame
+	_check(run.loadout_done and not paused and run.augments.size() == 1 and run.equipment != "", "Loadout failed")
+	player.weapon_index = 2
+	player.velocity = Vector2.LEFT * 120
+	player.facing = "e"
+	player.update_animation(0)
+	_check(player.sprite.speed_scale < 0, "Backpedal should play in reverse")
+	player.sprite.frame = 5
+	player.facing = "ne"
+	player.update_animation(0)
+	_check(player.sprite.frame == 5, "Turning broke stride")
+	run.character = "protagonist"
+	_check(player.sprite.sprite_frames == original, "Could not switch back")
+	run.character = character
+	run.new_run()
+	_check(run.character == character and not run.loadout_done, "Retry lost selection or skipped loadout")
+	for clip in preview.get_animation_names():
+		var dash := clip.begins_with("dash")
+		var steps := clip.begins_with("run") or clip.contains("walk")
+		var expected := 5 if dash else (16 if steps else 12)
+		_check(preview.get_frame_count(clip) == expected, "Incomplete animation " + clip)
+		_check(preview.get_animation_loop(clip) != dash, "Incorrect loop setting " + clip)
+	player.queue_free()
+	await process_frame
+	await super()
