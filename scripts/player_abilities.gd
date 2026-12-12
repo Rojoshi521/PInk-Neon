@@ -98,8 +98,6 @@ func length(i: int) -> float:
 
 func dmg_mult() -> float:
 	var m := Run.mult("ability_dmg")
-	if Run.has("overcharge") and player.health >= player.max_health:
-		m *= 1.3
 	if overdrive_time > 0.0:
 		m *= 1.3
 	return m
@@ -127,8 +125,6 @@ func _physics_process(delta: float) -> void:
 			Run.enemy_time = 1.0
 	# how fast cooldowns run right now
 	var rate := 1.0
-	if Run.has("desperation") and player.health < player.max_health * 0.25:
-		rate *= 1.5
 	if Run.has("temporal_shift") and player.velocity.length() < 5.0:
 		rate *= 1.4
 	if Run.has("photonic_charge"):
@@ -201,10 +197,9 @@ func use(i: int) -> void:
 		CastFX.play(_world(), id, player.global_position)
 	else:
 		_activate(id, 1.0, target)
-		var twice := Run.has("unstable_core") or (Run.has("echo") and randf() < 0.05)
-		if twice:
+		if Run.has("unstable_core"):
 			_repeat(id, 1.0)
-			player._say("ECHO" if not Run.has("unstable_core") else "x2", "purple")
+			player._say("x2", "purple")
 		# purple Major: every 4th use repeats at 60%
 		_activations += 1
 		if Run.syn("purple", 3) and _activations % 4 == 0:
@@ -214,10 +209,6 @@ func use(i: int) -> void:
 			_repeat(id, 0.5)
 	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
 		last_id = id
-	if Run.has("synchronizer"):
-		for j in 4:
-			if j != i:
-				_reduce(j, 1.0)
 	if Run.syn("purple", 2):
 		for j in 4:
 			if j != i:
@@ -246,7 +237,7 @@ func use(i: int) -> void:
 			player._say("NEURAL FUSION", "purple")
 
 
-# The same augment again a moment later at some strength (Echo, purple Major, Overdrive).
+# Repeat an augment for Unstable Core, purple Major or Neural Overdrive.
 func _repeat(id: String, eff: float) -> void:
 	get_tree().create_timer(0.35).timeout.connect(func():
 		if player and not player.dead:
@@ -341,19 +332,6 @@ func _nearest_enemy(within: float) -> Node:
 	return best
 
 
-func _residual(at: Vector2, r: float) -> void:
-	if not Run.has("residual_energy"):
-		return
-	var f := DamageField.new()
-	f.radius = r
-	f.dps = 12.0 * dmg_mult()
-	f.duration = 3.0 * dur()
-	f.color = Color(0.8, 0.4, 1.0)
-	f.info = _info()
-	player.get_parent().add_child(f)
-	f.global_position = at
-
-
 func _world() -> Node:
 	return player.get_parent()
 
@@ -399,7 +377,6 @@ func _activate(id: String, eff: float, target) -> void:
 					for n in get_tree().get_nodes_in_group("npc"):
 						if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r:
 							n.weak_timer = 5.0
-			_residual(p.global_position, r * 0.7)
 		"chromatic_override":
 			var wheel = load("res://scripts/effects/colour_wheel.gd").new()
 			wheel.light = target
@@ -453,7 +430,6 @@ func _activate(id: String, eff: float, target) -> void:
 			for n in get_tree().get_nodes_in_group("npc"):
 				if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r and "_move" in n:
 					n._move = ""          # interrupted mid-attack
-			_residual(p.global_position, r * 0.6)
 		"mirror_field":
 			p.mirror_time = 3.0 * dur() * eff
 			p._say("MIRROR FIELD", "blue")
@@ -469,7 +445,6 @@ func _activate(id: String, eff: float, target) -> void:
 			var s = load("res://scripts/effects/singularity.gd").new()
 			s.radius = 200.0 * area_mult()
 			s.damage = 80.0 * dmg_mult() * eff
-			s.abilities = self
 			_world().add_child(s)
 			s.global_position = p.global_position + to
 		# ---- purple
@@ -585,12 +560,6 @@ func slam_landed(at: Vector2, dmg: float, r: float) -> void:
 	info["stagger"] = 0.6
 	info["knockback"] = 420.0
 	Explosion.blast(_world(), at, r, dmg, Color(1.0, 0.6, 0.2), info)
-	_residual(at, r * 0.7)
-
-
-## The singularity collapsed (Residual Energy).
-func singularity_done(at: Vector2, r: float) -> void:
-	_residual(at, r * 0.7)
 
 
 # Blink: teleport toward the mouse (not out of the open area).
@@ -639,13 +608,13 @@ func _reduce(i: int, seconds: float) -> void:
 		cd_left[i] -= seconds
 
 
-## Cuts every running cooldown by this many seconds (Reboot chip, Feedback Loop, Absorption...).
+## Cuts every running cooldown by this many seconds (Feedback Loop, Absorption).
 func reduce_all(seconds: float) -> void:
 	for i in 5:
 		_reduce(i, seconds)
 
 
-## Gives one augment that's recharging its charge back straight away (Reversal, Neural Fusion).
+## Neural Fusion immediately restores one charge to a random recharging slot.
 func reset_random() -> void:
 	var waiting := []
 	for i in 5:
@@ -656,13 +625,6 @@ func reset_random() -> void:
 	var i: int = waiting.pick_random()
 	charges[i] += 1
 	cd_left[i] = length(i) if charges[i] < max_charges(i) else 0.0
-
-
-func on_round_start() -> void:
-	if Run.has("hot_start"):
-		for i in 5:
-			charges[i] = max_charges(i)
-			cd_left[i] = 0.0
 
 
 # ================================================================ Equipment (key 1)

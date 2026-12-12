@@ -1031,8 +1031,6 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	var attacker = info.get("attacker")
 	if Run.has("retaliation") and attacker != null and is_instance_valid(attacker) and attacker.has_method("hit"):
 		attacker.hit((damage + soaked) * 0.3, attacker.global_position - Vector2(0, 100), Vector2.ZERO, {"player": true, "kind": "retaliation"})
-	if Run.has("reversal") and abilities and randf() < 0.12:
-		abilities.reset_random()
 
 
 # Health actually going down (after shields). Big = a real hit (red number, shake, flash).
@@ -1725,8 +1723,6 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 		_momentum_timer = 6.0
 	if Run.has("kinetic_recovery") and dash_charges < max_dash_charges() and randf() < 0.35:
 		dash_charges += 1
-	if Run.has("reboot") and abilities:
-		abilities.reduce_all(0.5)
 	if npc.get("is_elite") == true:
 		if Run.has("guardian"):
 			shield = max_shield()
@@ -1787,8 +1783,6 @@ func on_light_destroyed(light: Node) -> void:
 func on_round_start() -> void:
 	_round_flags.clear()
 	passives.reset()
-	if abilities:
-		abilities.on_round_start()
 
 
 func on_round_end() -> void:

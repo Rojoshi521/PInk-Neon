@@ -106,7 +106,7 @@ const Explosion = preload("res://scripts/effects/explosion.gd")
 var stagger_timer := 0.0         # knocked off balance: can't act
 var frozen_time := 0.0           # Freeze Frame also stops bursts and teleport sequences.
 var _knock := Vector2.ZERO       # being pushed back
-var weak_timer := 0.0            # Disruptor: takes more damage while > 0
+var weak_timer := 0.0            # Takes more damage while weakened.
 var mark_timer := 0.0            # Parasite: hitting him heals you while > 0
 var _death_info := {}
 # Neural Augments used on him
@@ -871,11 +871,8 @@ func _after_player_hit(damage: float, info: Dictionary, p: Node) -> void:
 		p.heal(damage * 0.08)
 	if Run.has("reclamation") and p.has_method("reclaim"):
 		p.reclaim(damage)
-	if info.get("ability", false):
-		if Run.has("disruptor"):
-			weak_timer = 4.0
-		if Run.has("parasite"):
-			mark_timer = 6.0
+	if info.get("ability", false) and Run.has("parasite"):
+		mark_timer = 6.0
 
 
 func _in_light() -> bool:
@@ -951,7 +948,7 @@ func _can_aim_walk() -> bool:
 # ---------------------------------------------------------------- the run (roguelike)
 
 ## He's down for good: tell the player (kill chips), the round director, and maybe drop a
-## health pack or blow up (Chain Reaction / Catalyst).
+## health pack or blow up (Chain Reaction).
 func _on_eliminated() -> void:
 	var info := _death_info
 	_death_info = {}
@@ -973,13 +970,8 @@ func _on_eliminated() -> void:
 			near[k].infect(infect_dps, 6.0)
 		if p and p.has_method("heal"):
 			p.heal(p.max_health * 0.08)
-	var boom := 0.0
 	if Run.has("chain_reaction") and randf() < 0.25:
-		boom = 35.0
-	if Run.has("catalyst") and info.get("ability", false):
-		boom = maxf(boom, 45.0)
-	if boom > 0.0:
-		Explosion.blast(get_parent(), global_position, 150.0, boom, Color(1.0, 0.45, 0.2),
+		Explosion.blast(get_parent(), global_position, 150.0, 35.0, Color(1.0, 0.45, 0.2),
 			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
 	var chance := drop_chance + Run.add("drop")
 	if randf() < chance:

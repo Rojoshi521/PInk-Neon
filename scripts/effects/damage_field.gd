@@ -1,6 +1,6 @@
 extends "res://scripts/effects/neon_paint.gd"
 ## A patch on the floor that hurts whoever stands in it, every so often, until it fades.
-##  - the player's Residual Energy fields (hurt enemies)
+##  - the player's Kinetic Discharge trail (hurts enemies)
 ##  - fire left behind by grenades (hurts the player: an environmental hazard)
 
 var radius := 90.0

@@ -1,7 +1,7 @@
 extends Node2D
 ## A burst of energy on the floor that hurts everyone of one side inside it (enemies for the
-## player's blasts, the player for enemy ones). Used by chips (Chain Reaction, Catalyst, Shield
-## Burst), the Pulse ability and the Arc Mine.
+## player's blasts, the player for enemy ones). Used by chips (Chain Reaction, Shield Burst),
+## the Pulse ability and the Arc Mine.
 ##
 ## Make one with Explosion.blast(parent, where, radius, damage, colour, info) - info is passed to
 ## each hit() (e.g. {"player": true, "ability": true}). damage 0 = just a stagger/knockback.

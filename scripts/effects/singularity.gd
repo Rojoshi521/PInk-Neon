@@ -8,7 +8,6 @@ var radius := 200.0          ## implosion size
 var damage := 80.0
 var pull_time := 2.0
 var pull_reach := 420.0
-var abilities: Node = null
 var _t := 0.0
 
 
@@ -33,8 +32,6 @@ func _process(delta: float) -> void:
 	else:
 		Explosion.blast(get_parent(), global_position, radius, damage, Color(0.3, 0.6, 1.0),
 			{"player": true, "ability": true, "kind": "ability", "stagger": 0.6, "knockback": 120.0})
-		if abilities and is_instance_valid(abilities):
-			abilities.singularity_done(global_position, radius)
 		queue_free()
 		return
 	queue_redraw()
