@@ -527,7 +527,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p._say("VELOCITY", "orange")
 		# ---- red
 		"rupture":
-			var w: String = p.weapon() if p.weapon() != "" else "pistol"
+			var w: String = p.weapon() if p.weapon() != "" else p.weapon_slots[1]
 			var b := Bullet.new()
 			var from: Vector2 = p.global_position + p.muzzle_position()
 			b.direction = (mouse_floor() - p.global_position).normalized()

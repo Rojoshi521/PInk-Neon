@@ -1,8 +1,8 @@
 # Pink Neon · Ronin
 
-Choose **Start Game** and press **3** or click Ronin. Use A/D to select, Q/E to turn the characters and W/S or the wheel to change poses. The selection carries over on retry. Ronin uses the same controls, stats, hitboxes, upgrades and equipment as the other players.
+Choose **Start Game** and press **3** or click Ronin. Use A/D to select, Q/E to turn the characters and W/S or the wheel to change poses. The selection carries over on retry. Ronin carries only his rifle. The mouse wheel draws or holsters it during play.
 
-[The original character](volt.jpg) and [the eight weapon views](rifle.jpg) are the supplied references. His sidearm and the back of his coat were inferred from the references. The accessory across his back is cosmetic.
+[The original character](volt.jpg) and [the eight weapon views](rifle.jpg) are the supplied references. The atlas retains the original pistol artwork for the shared animation layout. Only Gunslinger can equip a pistol. The accessory across Ronin's back is cosmetic.
 
 ## Art and animation
 

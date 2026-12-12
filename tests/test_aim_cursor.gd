@@ -60,14 +60,14 @@ func _run() -> void:
 	loadout.get_child(0).choose(0)
 	await _expect("unarmed play", false)
 
-	player.weapon_index = 1
+	player.weapon_index = player.weapon_slots.find("rifle")
 	await _expect("Snapshot", false, true)
 	_check(player.aim_cone_color == Color("#ffb634"), "Expected amber for Snapshot")
 	run.character = "volt"
-	player.weapon_index = 2
 	await _expect("Ronin", false, true)
 	_check(player.aim_cone_color == Color("#66ff80"), "Expected green for Ronin")
 	run.character = "protagonist"
+	player.weapon_index = player.weapon_slots.find("pistol")
 	await _expect("Gunslinger", false, true)
 	_check(player.aim_cone_color == Color(1, .35, .75), "Expected original pink")
 	_check(is_equal_approx(player.aim_cone_opacity, .07), "Cone opacity changed")

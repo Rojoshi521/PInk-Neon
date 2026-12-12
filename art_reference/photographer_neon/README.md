@@ -1,8 +1,8 @@
 # Pink Neon · Snapshot
 
-Pick **2** at the start of a run to play as Snapshot. All three characters use the same movement, stats, abilities, hitboxes and loadouts. Use A/D to select, Q/E to rotate the previews, W/S or the wheel to change pose, and Enter or a click to confirm. The most recent character stays highlighted on retry during the session.
+Pick **2** at the start of a run to play as Snapshot. Her rifle is her only weapon. The mouse wheel draws or holsters it during play. In character select, use A/D to select, Q/E to rotate the previews, W/S or the wheel to change pose, and Enter or a click to confirm. The most recent character stays highlighted on retry during the session.
 
-[photographer.jpg](photographer.jpg) and [rifle.jpg](rifle.jpg) are the supplied references. [prompts.json](prompts.json) records the image generation inputs. The back of the satchel and the matching pistol were inferred from the two references.
+[photographer.jpg](photographer.jpg) and [rifle.jpg](rifle.jpg) are the supplied references. [prompts.json](prompts.json) records the image generation inputs. The atlas retains the original pistol artwork for the shared animation layout. Only Gunslinger can equip a pistol.
 
 ## Animation sources
 

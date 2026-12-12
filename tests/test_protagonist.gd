@@ -17,20 +17,37 @@ func _check(ok: bool, detail: String) -> void:
 		failures += 1
 
 
+func _check_loadout(p: Node) -> void:
+	var expected := ["", "pistol", "rifle"] if character == "protagonist" else ["", "rifle"]
+	_check(p.weapon_slots == expected, "Wrong weapon slots for " + character)
+	_check(p.ammo.keys() == expected.slice(1), "Wrong inventory for " + character)
+	_check(p.weapon() == "", "Expected to start holstered")
+	for step in [1, -1]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_WHEEL_UP if step > 0 else MOUSE_BUTTON_WHEEL_DOWN
+		for i in range(1, expected.size() + 1):
+			event.pressed = true
+			root.push_input(event, true)
+			event.pressed = false
+			root.push_input(event, true)
+			_check(p.weapon() == expected[posmod(i * step, expected.size())], "Incorrect wheel cycle")
+
+
 func _run() -> void:
 	root.get_node("Run").character = character
 	var p = load("res://scenes/player.tscn").instantiate()
 	root.add_child(p)
 	p.set_physics_process(false)
 	p.get_node("Camera2D").enabled = false
+	_check_loadout(p)
 	var frames: SpriteFrames = p.sprite.sprite_frames
 	_check(frames.get_animation_names().size() == 112, "Unexpected animation count")
 	var count := 0
 	for dir in p.DIRECTIONS:
 		p.facing = dir
-		for w in p.WEAPONS.size():
+		for w in p.weapon_slots.size():
 			p.weapon_index = w
-			var suffix: String = ["_unarmed", "", "_rifle"][w]
+			var suffix: String = {"": "_unarmed", "pistol": "", "rifle": "_rifle"}[p.weapon()]
 			var stance: String = "aim_" + p.weapon()
 			for state in ["idle", "walk", "crouch", "sneak", "sprint", "dash"]:
 				p.state = "crouch" if state == "sneak" else state
@@ -66,8 +83,12 @@ func _run() -> void:
 
 
 func _render(player: Node) -> void:
+	var lineup := LINEUP.duplicate()
+	if "pistol" not in player.weapon_slots:
+		lineup[lineup.find("aim_pistol")] = "aim_rifle_walk"
+		lineup[lineup.find("run")] = "crouch_walk"
 	var vp := SubViewport.new()
-	vp.size = Vector2i(1760, 200 * LINEUP.size())
+	vp.size = Vector2i(1760, 200 * lineup.size())
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp.world_2d = World2D.new()
 	root.add_child(vp)
@@ -76,7 +97,7 @@ func _render(player: Node) -> void:
 	bg.color = Color("#42384e")
 	vp.add_child(bg)
 	var row := 0
-	for anim in LINEUP:
+	for anim in lineup:
 		var col := 0
 		for dir in player.DIRECTIONS:
 			var s := Sprite2D.new()
@@ -95,13 +116,13 @@ func _render(player: Node) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	var image := vp.get_texture().get_image()
 	var background := image.get_pixel(2, 2)
-	for row_id in LINEUP.size():
+	for row_id in lineup.size():
 		for col_id in 8:
 			var c := image.get_pixel(col_id * 220 + 110, row_id * 200 + 96)
 			_check(c != background, "Empty sprite at %d, %d" % [row_id, col_id])
 			# Front and back sprints show one boot crossing the midline.
 			# Splitting these like a side stride cuts a hole in the sole.
-			if character == "protagonist" and LINEUP[row_id].begins_with("run") and player.DIRECTIONS[col_id] in ["n", "s"]:
+			if character == "protagonist" and lineup[row_id].begins_with("run") and player.DIRECTIONS[col_id] in ["n", "s"]:
 				var sole := image.get_pixel(col_id * 220 + 110, row_id * 200 + 171)
 				_check(sole != background, "Split boot at %d, %d" % [row_id, col_id])
 	_check(image.save_png(OUTPUT + character + ".png") == OK, "Preview write failed")

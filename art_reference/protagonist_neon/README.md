@@ -1,6 +1,6 @@
 # Pink Neon · Gunslinger
 
-Pick **1** at the start of a run to play as Gunslinger.
+Pick **1** at the start of a run to play as Gunslinger. The mouse wheel cycles between empty hands, pistol and rifle.
 
 The three JPEGs here are the original standing, aiming and sprinting references. The built-in image generator produced the transparent sheets in `art/protagonist/neon`. The inputs and exact prompts for each sheet are in [prompts.json](prompts.json).
 

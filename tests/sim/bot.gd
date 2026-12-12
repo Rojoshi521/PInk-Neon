@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if player.weapon() == "":
-		player.weapon_index = 2 if get_meta("weapon", "rifle") == "rifle" else 1
+		player.weapon_index = maxi(1, player.weapon_slots.find(get_meta("weapon", "rifle")))
 	match director.phase:
 		director.Phase.FIGHT:
 			_fight(delta)

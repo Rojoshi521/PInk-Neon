@@ -43,9 +43,12 @@ func _show_pose() -> void:
 	var action: String = POSES.keys()[pose]
 	for i in previews.size():
 		var actor := previews[i]
+		var clip := action
+		if action.begins_with("aim_") and action.trim_prefix("aim_") not in Run.CHARACTERS[ids[i]].weapons:
+			clip = "idle"
 		# The three-quarter right view shows Ronin's lens and Gunslinger's wristband.
 		var direction: String = FACING[posmod(-turn if ids[i] == "photographer" else turn, FACING.size())]
-		actor.play(action + "_" + direction)
+		actor.play(clip + "_" + direction)
 		actor.position = _card(i).get_center() + Vector2(0, 177)
 		actor.scale = Vector2.ONE * (0.96 if action.begins_with("run") else 1.0)
 
@@ -141,7 +144,8 @@ func _draw() -> void:
 
 func _draw_card(rect: Rect2, i: int) -> void:
 	var active := selected == i
-	var color: Color = Run.CHARACTERS[ids[i]].accent
+	var character: Dictionary = Run.CHARACTERS[ids[i]]
+	var color: Color = character.accent
 	var corner := rect.position
 	var center := rect.get_center()
 	var edge := rect.end
@@ -168,7 +172,8 @@ func _draw_card(rect: Rect2, i: int) -> void:
 			draw_arc(Vector2.ZERO, 180, side + time, side + time + .65, 32, color, 10, true)
 	draw_set_transform(Vector2.ZERO)
 	draw_line(corner + Vector2(0, 543), edge - Vector2(0, 101), trim, 2)
-	_text(center + Vector2(0, 282), Run.CHARACTERS[ids[i]].name.to_upper(), 32, color if active else Color.WHITE)
+	_text(center + Vector2(0, 268), character.name.to_upper(), 32, color if active else Color.WHITE)
+	_text(center + Vector2(0, 301), "  +  ".join(character.weapons).to_upper(), 18, SOFT)
 	for j in 3:
 		var p := edge - Vector2(58 - j * 11, 17)
 		draw_line(p, p + Vector2(6, -10), trim, 5, true)

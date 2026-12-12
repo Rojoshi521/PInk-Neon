@@ -127,10 +127,6 @@ void fragment() {
 }
 """
 
-# Weapons you cycle through with the mouse wheel. "" = unarmed.
-# Each weapon uses the animation "aim_<name>_<direction>".
-const WEAPONS := ["", "pistol", "rifle"]
-
 # How each gun behaves. Change these numbers to tune the feel.
 #   fire_rate:   seconds between shots
 #   automatic:   true = hold the button to keep firing, false = one click per shot
@@ -180,7 +176,11 @@ const AIM_HEIGHT := 110.0
 const CAMERA_HEIGHT := -80.0
 
 var facing := "s"
-var weapon_index := 0
+# The first slot always holsters. The character determines the remaining slots.
+var weapon_slots: Array = [""]
+var weapon_index := 0:
+	set(slot):
+		weapon_index = clampi(slot, 0, weapon_slots.size() - 1)
 var state := "idle"            # idle, walk, sprint, crouch, dash (shown on screen while testing)
 var dash_timer := 0.0
 var dash_cooldown_timer := 0.0
@@ -344,8 +344,6 @@ func _ready() -> void:
 	base_max_health = max_health
 	_apply_run_stats(true)
 	Run.chips_changed.connect(_apply_run_stats.bind(false))
-	for w in ["pistol", "rifle"]:
-		ammo[w] = mag_size(w)
 	abilities = preload("res://scripts/player_abilities.gd").new()
 	abilities.name = "Abilities"
 	abilities.player = self
@@ -357,6 +355,15 @@ func _apply_character() -> void:
 	# New scenes (including later rounds) also need the selected frames.
 	var character: Dictionary = Run.CHARACTERS[Run.character]
 	aim_cone_color = character.cone
+	var equipped := weapon()
+	weapon_slots = [""] + character.weapons
+	weapon_index = weapon_slots.find(equipped) if equipped in weapon_slots else 1
+	reload_timer = 0.0
+	_history.clear() # Deja Vu cannot restore a previous character's inventory.
+	var previous := ammo
+	ammo = {}
+	for w in character.weapons:
+		ammo[w] = previous.get(w, mag_size(w))
 	var frames: SpriteFrames = load(character.frames)
 	if sprite.sprite_frames != frames:
 		sprite.sprite_frames = frames
@@ -366,17 +373,15 @@ func _apply_character() -> void:
 
 
 func weapon() -> String:
-	return WEAPONS[weapon_index]
+	return weapon_slots[weapon_index]
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	# The mouse wheel sends a quick press+release, so it's handled here
 	# rather than checked once per frame.
-	if event.is_action_pressed("weapon_next"):
-		weapon_index = (weapon_index + 1) % WEAPONS.size()
-		reload_timer = 0.0
-	elif event.is_action_pressed("weapon_prev"):
-		weapon_index = (weapon_index - 1 + WEAPONS.size()) % WEAPONS.size()
+	var step := int(event.is_action_pressed("weapon_next")) - int(event.is_action_pressed("weapon_prev"))
+	if step != 0:
+		weapon_index = posmod(weapon_index + step, weapon_slots.size())
 		reload_timer = 0.0
 
 
@@ -1334,7 +1339,7 @@ func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fi
 			if m <= light_holster_resist:
 				_say("RESISTED", colour)
 			elif weapon() != "":
-				weapon_index = WEAPONS.find("")   # gun away
+				weapon_index = 0   # gun away
 				reload_timer = 0.0
 				_say("GUN KNOCKED AWAY", colour)
 	# pink Advanced: the light also gives you its good side (it lingers longer with Major)

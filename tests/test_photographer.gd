@@ -37,6 +37,11 @@ func _run() -> void:
 	_press(KEY_S)
 	var expected_pose := "walk_w" if character == "photographer" else "walk_e"
 	_check(picker.previews[slot].animation == expected_pose, "Pose and rotation controls failed")
+	picker._step_pose(3)
+	_check(picker.previews[0].animation == "aim_pistol_e", "Missing Gunslinger pistol preview")
+	_check(picker.previews[slot].animation.begins_with("idle_"), "Unexpected sidearm preview")
+	picker._step_pose(1)
+	_check(picker.previews[slot].animation.begins_with("aim_rifle_"), "Missing rifle preview")
 	var preview: SpriteFrames = picker.previews[slot].sprite_frames
 	_press(KEY_1 + slot)
 	await process_frame
@@ -48,7 +53,7 @@ func _run() -> void:
 	loadout.get_child(0).choose(0)
 	await process_frame
 	_check(run.loadout_done and not paused and run.augments.size() == 1 and run.equipment != "", "Loadout failed")
-	player.weapon_index = 2
+	player.weapon_index = player.weapon_slots.find("rifle")
 	player.velocity = Vector2.LEFT * 120
 	player.facing = "e"
 	player.update_animation(0)
@@ -59,7 +64,12 @@ func _run() -> void:
 	_check(player.sprite.frame == 5, "Turning broke stride")
 	run.character = "protagonist"
 	_check(player.sprite.sprite_frames == original, "Could not switch back")
+	_check(player.weapon() == "rifle" and player.ammo.has("pistol"), "Gunslinger inventory missing")
+	player.weapon_index = player.weapon_slots.find("pistol")
+	player.reload_timer = 1.0
 	run.character = character
+	_check(player.weapon() == "rifle" and not player.ammo.has("pistol"), "Pistol carried over")
+	_check(player.reload_timer == 0, "Reload carried over")
 	run.new_run()
 	_check(run.character == character and not run.loadout_done, "Retry lost selection or skipped loadout")
 	for clip in preview.get_animation_names():
