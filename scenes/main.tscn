@@ -5,7 +5,6 @@
 [ext_resource type="Script" path="res://scripts/debug_hud.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/enemy_navigation.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/player_hud.gd" id="14"]
-[ext_resource type="Script" path="res://scripts/crosshair.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/game.gd" id="6"]
 [ext_resource type="PackedScene" path="res://scenes/characters/guard_h1.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://scenes/props/streetlamp.tscn" id="8"]
@@ -120,6 +119,3 @@ script = ExtResource("3")
 
 [node name="PlayerHealth" type="Node2D" parent="HUD"]
 script = ExtResource("14")
-
-[node name="Crosshair" type="Node2D" parent="HUD"]
-script = ExtResource("5")

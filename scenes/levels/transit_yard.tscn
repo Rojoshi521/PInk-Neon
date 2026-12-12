@@ -4,7 +4,6 @@
 [ext_resource type="Script" path="res://scripts/game.gd" id="game"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
 [ext_resource type="Script" path="res://scripts/debug_hud.gd" id="hud"]
-[ext_resource type="Script" path="res://scripts/crosshair.gd" id="crosshair"]
 
 [node name="transit_yard" type="Node2D"]
 y_sort_enabled = true
@@ -123,6 +122,3 @@ offset_bottom = 90.0
 theme_override_colors/font_color = Color(1, 0.75, 0.9, 1)
 theme_override_font_sizes/font_size = 22
 script = ExtResource("hud")
-
-[node name="Crosshair" type="Node2D" parent="HUD"]
-script = ExtResource("crosshair")

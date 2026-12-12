@@ -7,7 +7,6 @@
 [ext_resource type="Script" path="res://scripts/light_effects.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/debug_hud.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/player_hud.gd" id="7"]
-[ext_resource type="Script" path="res://scripts/crosshair.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/run/cell_director.gd" id="9"]
 
 [node name="CellRun" type="Node2D"]
@@ -51,6 +50,3 @@ script = ExtResource("6")
 
 [node name="PlayerHealth" type="Node2D" parent="HUD"]
 script = ExtResource("7")
-
-[node name="Crosshair" type="Node2D" parent="HUD"]
-script = ExtResource("8")

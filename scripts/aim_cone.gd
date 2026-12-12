@@ -1,18 +1,42 @@
 extends Node2D
-## The faint cone that shows where your shots can land. It starts at the barrel, points
-## at the crosshair, and is as wide as the gun's current spread: wide when firing from
-## the hip, tight while aiming (right click), and it widens briefly during rapid fire.
-## Belongs to the player; its settings are in the player's "Aim Cone" section.
+## The cone replaces the pointer during play. Its color follows the character
+## and its width follows the current spread. Menus use the system pointer.
 
 var player: Node
 
 
 func _ready() -> void:
 	player = get_parent()
+	hide()
+
+
+func _notification(what: int) -> void:
+	# Paused nodes stop processing, so restore the pointer as the menu opens.
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_EXIT_TREE:
+		hide()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _playing() -> bool:
+	if player.dead:
+		return false
+	# Keep the workshop's tools clickable alongside the embedded playtest.
+	var container := get_viewport().get_parent()
+	if container is SubViewportContainer:
+		return container.get_viewport().gui_get_hovered_control() == container
+	# Between consecutive pickers the tree can briefly be unpaused.
+	var director := get_tree().get_first_node_in_group("run_director")
+	if director and "phase" in director:
+		return director.phase in [director.Phase.FIGHT, director.Phase.CHEST]
+	return true
 
 
 func _process(_delta: float) -> void:
-	visible = player.show_aim_cone and player.can_shoot()
+	var playing := _playing()
+	var mode := Input.MOUSE_MODE_HIDDEN if playing else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != mode:
+		Input.mouse_mode = mode
+	visible = playing and player.show_aim_cone and player.can_shoot()
 	if visible:
 		queue_redraw()
 
@@ -30,8 +54,7 @@ func _draw() -> void:
 	dir = dir.normalized()
 	var spread := deg_to_rad(player.current_spread)
 
-	# The cone reaches the crosshair, then fades out a little past it. It never goes
-	# past the gun's range, so if the crosshair is out of range the cone stops short.
+	# Fade just past the aim point, capped at the current range.
 	var gun_range: float = player.WEAPON_STATS[player.weapon()].range
 	var reach := clampf(dist, 120.0, gun_range * 0.85)
 	var tail := minf(reach + maxf(90.0, reach * 0.3), gun_range)
@@ -41,7 +64,7 @@ func _draw() -> void:
 	var near_arc := _arc(muzzle, dir, spread, reach)
 	var far_arc := _arc(muzzle, dir, spread, tail)
 
-	# Main body: barrel to crosshair.
+	# Main body up to the aim point.
 	var body := PackedVector2Array([muzzle])
 	var body_colors := PackedColorArray([Color(c, a)])
 	for p in near_arc:
@@ -49,7 +72,7 @@ func _draw() -> void:
 		body_colors.append(Color(c, a * 0.8))
 	draw_polygon(body, body_colors)
 
-	# Tail: fades to nothing past the crosshair.
+	# Tail fades to nothing past the aim point.
 	var band := PackedVector2Array()
 	var band_colors := PackedColorArray()
 	for p in near_arc:

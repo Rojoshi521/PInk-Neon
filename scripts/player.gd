@@ -83,7 +83,7 @@ extends CharacterBody2D
 
 @export_group("Aim Cone")
 @export var show_aim_cone: bool = true
-@export var aim_cone_color: Color = Color(1.0, 0.35, 0.75)
+var aim_cone_color: Color
 @export_range(0.0, 1.0) var aim_cone_opacity: float = 0.07 ## How see-through the cone is.
 
 @export_group("Ammo & Crits")
@@ -134,7 +134,7 @@ const WEAPONS := ["", "pistol", "rifle"]
 # How each gun behaves. Change these numbers to tune the feel.
 #   fire_rate:   seconds between shots
 #   automatic:   true = hold the button to keep firing, false = one click per shot
-#   hip_spread:  inaccuracy when NOT aiming, in degrees either side of the crosshair
+#   hip_spread:  inaccuracy when NOT aiming, in degrees either side of the aim direction
 #   aim_spread:  inaccuracy while holding right click
 #   move_spread: extra inaccuracy while walking (half as much while aiming)
 #   range:       how far bullets fly, in pixels
@@ -333,6 +333,7 @@ func _ready() -> void:
 	Run.character_changed.connect(_apply_character)
 	_apply_character()
 	var cone := AimCone.new()
+	cone.name = "AimCone"
 	add_child(cone)
 	move_child(cone, 0) # first child = drawn first = behind his sprite
 	var aura := preload("res://scripts/effects/buff_aura.gd").new()
@@ -354,7 +355,9 @@ func _ready() -> void:
 func _apply_character() -> void:
 	# The player already exists when the run's character picker opens.
 	# New scenes (including later rounds) also need the selected frames.
-	var frames: SpriteFrames = load(Run.CHARACTERS[Run.character].frames)
+	var character: Dictionary = Run.CHARACTERS[Run.character]
+	aim_cone_color = character.cone
+	var frames: SpriteFrames = load(character.frames)
 	if sprite.sprite_frames != frames:
 		sprite.sprite_frames = frames
 		update_animation(0.0)

@@ -36,7 +36,6 @@ var zone: Node2D
 var held := 0.0
 var message := ""
 var time_left := 0.0
-var _cursor := Input.MOUSE_MODE_VISIBLE
 
 
 func setup(actor: Node2D, world: Node2D, owner_director: Node = null) -> void:
@@ -125,8 +124,6 @@ func _input(event: InputEvent) -> void:
 func open(station: Node2D) -> void:
 	if menu or station.get_meta("spent", false) or get_tree().paused:
 		return
-	_cursor = Input.mouse_mode
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 	hud.hide()
 	menu = Menu.new()
@@ -140,13 +137,11 @@ func close() -> void:
 		menu.queue_free()
 		menu = null
 		hud.show()
-		Input.mouse_mode = _cursor
 		get_tree().paused = false
 
 
 func _exit_tree() -> void:
 	if menu:
-		Input.mouse_mode = _cursor
 		get_tree().paused = false
 
 
