@@ -721,6 +721,7 @@ func fire(stats: Dictionary) -> void:
 		start_reload()                 # empty: reload straight away
 
 	var flash := MuzzleFlash.new()
+	flash.color = aim_cone_color
 	flash.size = stats.flash_size
 	flash.position = muzzle
 	flash.rotation = dir.angle()
@@ -1403,6 +1404,7 @@ func start_reload() -> void:
 # One bullet, with the chips that change it (damage, crits, piercing, ricochet).
 func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vector2, start_height: float, rate: float) -> void:
 	var bullet := Bullet.new()
+	bullet.color = aim_cone_color
 	bullet.direction = dir
 	bullet.speed = stats.bullet_speed
 	bullet.storm = storm_time > 0.0

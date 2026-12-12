@@ -31,7 +31,11 @@ var _tail := 0.0                      ## Tracer length grows from 0 so it starts
 
 func _ready() -> void:
 	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	if info.has("weapon"):
+		# Keep the character's hue on bright pavement and in colored light.
+		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	else:
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = mat
 	rotation = (direction - Vector2(0.0, height_rate)).angle()   # as drawn: climbing/dropping tilts it
 	if not info.get("player", false):
@@ -122,9 +126,16 @@ func _draw() -> void:
 	if _tail > 0 and (info.get("rupture", false) or storm):
 		var r := 5.0 if storm else 12.0
 		var tail := -_tail * (1.0 if storm else 1.7)
+		var tint := color if storm else Color(1, 0.03, 0.14, 0.8)
 		draw_colored_polygon([Vector2(tail, -r * 1.6), Vector2(0, -r), Vector2(r, 0),
-			Vector2(0, r), Vector2(tail, r * 1.6), Vector2(tail * 0.5, 0)], Color(1, 0.03, 0.14, 0.8))
+			Vector2(0, r), Vector2(tail, r * 1.6), Vector2(tail * 0.5, 0)], tint)
 		draw_line(Vector2(tail * 0.8, 0), Vector2.ZERO, Color.WHITE, r * 0.7, true)
+		return
+	if info.has("weapon"):
+		var start := Vector2(-_tail, 0)
+		draw_line(start, Vector2.ZERO, Color(color, 0.22), 12.0 * width, true)
+		draw_line(start * 0.9, Vector2.ZERO, color, 6.0 * width, true)
+		draw_line(start * 0.6, Vector2.ZERO, color.lerp(Color.WHITE, 0.65), 2.5 * width, true)
 		return
 	draw_line(Vector2(-_tail, 0), Vector2.ZERO, Color(color, 0.55), 6.0 * width)
 	draw_line(Vector2(-_tail * 0.6, 0), Vector2.ZERO, Color(1, 0.95, 0.9), 2.5 * width)

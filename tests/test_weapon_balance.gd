@@ -21,6 +21,7 @@ func _check(ok: bool, reason: String) -> void:
 
 func _check_shot(label: String, damage: float, reach: float) -> void:
 	var shot = world.get_child(-1)
+	_check(shot.color == p.aim_cone_color, label + " projectile should match the character's cone")
 	_check(is_equal_approx(shot.damage, damage), label + " damage")
 	_check(is_equal_approx(shot.max_distance, reach), label + " range")
 	var sector: Dictionary = p.AimCone.sector(p)
@@ -89,7 +90,7 @@ func _run() -> void:
 			_check_shot("Modified SMG", 12.1, 135)
 	Input.action_release("fire")
 	_check(before - p.ammo.rifle == 17, "Trigger Finger should grant 16.5 shots/s starting at tick zero")
-	_check(checks == 33, "Missing weapon scenario")
+	_check(checks == 38, "Missing weapon scenario")
 	print("Weapon balance: %d checks, %d failures" % [checks, failures])
 	world.queue_free()
 	await process_frame
