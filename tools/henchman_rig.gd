@@ -23,6 +23,7 @@ var aim_x: Array
 var fx: Array
 var art_scale: float
 var idle_split: int
+var idle_ground := 430
 var aim_split: int
 var aim_ground: int
 var advance_edges: Array
@@ -153,7 +154,7 @@ func _rim(at: Vector2, radius: float, swatch := Vector2.ZERO) -> void:
 func _stand(aim: bool, t: float, hit: bool) -> void:
 	var x: int = aim_x[direction] if aim else idle_x[direction]
 	var y := (887 if aim else 0) + (444 if direction >= 4 else 0)
-	var ground := aim_ground if aim else 430
+	var ground := aim_ground if aim else idle_ground
 	var split := aim_split if aim else idle_split
 	var sole := Vector2(x, y + ground)
 	var lift := Vector2.UP * (1.0 - cos(TAU * t)) * (1.2 if aim else 2.0)

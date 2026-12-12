@@ -81,20 +81,6 @@ func muzzle_world() -> Vector2:
 	return global_position + _muzzle_offset() + Vector2(0, -height)
 
 
-func _muzzle_offset() -> Vector2:
-	# Tracking may turn the guard before this tick's animation update.
-	var pose := aim_anim + "_" + facing
-	if sprite.animation == "hurt_aim_" + facing:
-		pose = sprite.animation
-	var frames := sprite.sprite_frames
-	if frames.has_animation(pose):
-		var tex := frames.get_frame_texture(pose, sprite.frame if sprite.animation == pose else 0)
-		if tex and tex.has_meta("effect_origin"):
-			return tex.get_meta("effect_origin") * sprite.scale
-	var art: Vector2 = muzzle_px.get(facing, MUZZLE[facing]) if not muzzle_px.is_empty() else MUZZLE[facing]
-	return (art - ART_FEET) * sprite.scale
-
-
 func _update_animation(delta: float) -> void:
 	super(delta)
 	# A flinch can interrupt playback. Resume the matching pose on the

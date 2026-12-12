@@ -48,7 +48,7 @@ func _run() -> void:
 				_check(false, "Missing " + clip)
 				continue
 			_check(guard.sprite.animation == clip, "Expected %s, got %s" % [clip, guard.sprite.animation])
-			_check(frames.get_animation_loop(clip) == (action not in ["hurt", "hurt_aim", "down", "throw"]), "Bad loop in " + clip)
+			_check(frames.get_animation_loop(clip) == (action not in ["hurt", "hurt_aim", "down", "throw", "roll"]), "Bad loop in " + clip)
 			_check(frames.get_frame_count(clip) >= (12 if moving else 5), "Missing poses in " + clip)
 			for i in frames.get_frame_count(clip):
 				var tex := frames.get_frame_texture(clip, i) as MeshTexture
@@ -77,7 +77,8 @@ func _run() -> void:
 	guard.hit(1, Vector2.ZERO, Vector2.ZERO)
 	guard._update_animation(0.01)
 	_check(guard.sprite.animation == "hurt_e", "Hit did not trigger a flinch")
-	guard.hit(guard.max_health, Vector2.ZERO, Vector2.ZERO)
+	# Account for the armored guard's damage reduction.
+	guard.hit(guard.max_health * 2.0, Vector2.ZERO, Vector2.ZERO)
 	guard._update_animation(0.01)
 	_check(guard.dead and guard.sprite.animation == "down_e", "Fall did not override flinch")
 	await physics_frame
@@ -110,12 +111,12 @@ func _gallery(src: AnimatedSprite2D) -> void:
 	bg.color = Color("#201933")
 	bg.size = vp.size
 	vp.add_child(bg)
-	var throwing := actions[4] == "throw"
-	var samples := [0, 1, 0, 0, 14 if throwing else 9, 2, 2, 9]
+	var special: String = {"throw":"Throw", "roll":"Roll"}.get(actions[4], "Advance")
+	var samples := [0, 1, 0, 0, 14 if special == "Throw" else 9, 2, 2, 9]
 	for col in 8:
 		_label(vp, DIRS[col].to_upper(), 214 + 206 * col, 12)
 	for row in actions.size():
-		_label(vp, ["Idle","Walk","Run","Aim","Throw" if throwing else "Advance","Hit","Hit in aim","Down"][row], 21, 135 + row * 212)
+		_label(vp, ["Idle","Walk","Run","Aim",special,"Hit","Hit in aim","Down"][row], 21, 135 + row * 212)
 		for col in 8:
 			var sprite := Sprite2D.new()
 			sprite.texture = src.sprite_frames.get_frame_texture(actions[row]+"_"+DIRS[col], samples[row])

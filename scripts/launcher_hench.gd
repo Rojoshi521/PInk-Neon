@@ -43,9 +43,14 @@ func _ready() -> void:
 	_roll_cd = roll_first_delay
 
 
-func _muzzle_offset() -> Vector2:
-	var art: Vector2 = muzzle_px.get(facing, MUZZLE[facing]) if not muzzle_px.is_empty() else MUZZLE[facing]
-	return (art - ART_FEET) * sprite.scale
+func _update_animation(delta: float) -> void:
+	# Keep the roll on the same clock as its travel, even through slow time,
+	# stasis and flinches. Damage still flashes and shakes the sprite.
+	super(delta)
+	if _move == "roll" and sprite.animation == "roll_" + facing and _move_len > 0.0:
+		var count := sprite.sprite_frames.get_frame_count(sprite.animation)
+		sprite.speed_scale = 0.0
+		sprite.set_frame_and_progress(mini(floori(count * _move_t / _move_len), count - 1), 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -100,7 +105,8 @@ func _start_roll(to_player: Vector2) -> void:
 	_move_t = 0.0
 	_fired = false
 	_roll_dir = to_player.normalized().rotated(deg_to_rad(roll_angle * (1.0 if randf() < 0.5 else -1.0)))
-	_face(_roll_dir)
+	# _face ignores subpixel vectors, which can include a rounded unit diagonal.
+	_face(_roll_dir * roll_distance)
 	anim_action = "roll"
 	var anim := "roll_" + facing
 	sprite.stop()

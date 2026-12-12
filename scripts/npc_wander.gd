@@ -368,6 +368,20 @@ func heard_gunshot(from: Vector2) -> void:
 		_set_state(State.CHASE)   # runs to the spot; if they don't see anyone there they search
 
 
+func _muzzle_offset() -> Vector2:
+	# Aiming may turn the guard before the animation catches up with him.
+	var pose := aim_anim + "_" + facing
+	if sprite.animation == "hurt_aim_" + facing:
+		pose = sprite.animation
+	var frames := sprite.sprite_frames
+	if frames.has_animation(pose):
+		var tex := frames.get_frame_texture(pose, sprite.frame if sprite.animation == pose else 0)
+		if tex and tex.has_meta("effect_origin"):
+			return tex.get_meta("effect_origin") * sprite.scale
+	var art: Vector2 = muzzle_px.get(facing, MUZZLE[facing])
+	return (art - ART_FEET) * sprite.scale
+
+
 func _shoot() -> void:
 	# The facing can change earlier in this tick, before _update_animation runs.
 	var pose := anim_action + "_" + facing
@@ -581,7 +595,7 @@ func _update_animation(delta: float) -> void:
 		action = aim_anim if action == aim_walk_anim else "idle"
 	if dead and sprite.sprite_frames.has_animation("down_" + facing):
 		action = "down"
-	elif shake_timer > 0.0 and recoil_offset.is_zero_approx() and sprite.sprite_frames.has_animation("hurt_" + facing):
+	elif action != "roll" and shake_timer > 0.0 and recoil_offset.is_zero_approx() and sprite.sprite_frames.has_animation("hurt_" + facing):
 		action = "hurt_aim" if action in [aim_anim, aim_walk_anim] and sprite.sprite_frames.has_animation("hurt_aim_" + facing) else "hurt"
 	var anim := action + "_" + facing
 	if not sprite.sprite_frames.has_animation(anim):
