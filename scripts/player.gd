@@ -240,7 +240,6 @@ var _momentum := 0                  # Momentum chip: stacks of extra damage
 var _momentum_timer := 0.0
 var _move_time := 0.0               # Momentum Drive: seconds of moving without stopping
 var _fire_slow := 0.0               # moves a little slower right after a shot
-var _sovereign_cd := 0.0
 var _status_tick := 0.0
 var _vaulting := false
 var _vault_lift := 0.0              # how high he is in the air mid-vault (drawn only)
@@ -422,8 +421,6 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and on_piece == null:
 		if _try_vault(input_dir):
 			return
-	if Run.has("sovereign") and Input.is_action_just_pressed("sovereign"):
-		_use_sovereign()
 
 	if Input.is_action_just_pressed("dash") and dash_charges > 0 and dash_timer <= 0.0:
 		start_dash(input_dir)
@@ -1087,8 +1084,6 @@ func _incoming_mult(kind: String) -> float:
 	if kind in ["bullet", "explosive", "melee"]:
 		m *= 100.0 / (100.0 + armor())
 	m *= 1.0 - 0.03 * _reactive_stacks.size()
-	if Run.has("refraction"):
-		m *= 1.0 - 0.25 * exposure / 100.0
 	if Run.has("immovable") and velocity.length() < 5.0:
 		m *= 0.5
 	return m
@@ -1245,7 +1240,7 @@ func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fi
 	if dead:
 		return null
 	# how much of it gets through: light resistance chips, and full exposure makes it worse
-	var resist := clampf(Run.add("light_res") + Run.add("res_" + colour), -1.0, 0.9)
+	var resist := clampf(Run.add("light_res"), -1.0, 0.9)
 	var strength := (1.0 - resist) * (overexposed_mult if overexposed else 1.0)
 	if Run.syn("pink", 3):
 		strength *= 0.5                # pink Major: harmful light is half as strong
@@ -1253,18 +1248,12 @@ func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fi
 	# Spectrum Overdrive, Refraction, or a light he took over (Chromatic Override): only the good side
 	var friendly: bool = _light != null and _light.has_method("is_friendly") and _light.is_friendly()
 	if (sovereign_time > 0.0 or refraction_time > 0.0 or friendly) and colour != "pink":
-		_inverted_light(colour, 4.0, false)
+		_inverted_light(colour, 4.0)
 		return null
 	if colour == "pink":
 		warded = true
 		exposure = minf(100.0, exposure + 30.0 * strength)
 		_say("LIGHT WARD", colour)
-		return null
-	if Run.has("colorblind") and randf() < 0.2:
-		_say("IGNORED", colour)
-		return null
-	if Run.has("inversion") and randf() < 0.25:
-		_inverted_light(colour)
 		return null
 	# protection: the pink buff pickup and/or a pink light's ward (used up now)
 	var m := light_damage_multiplier() * (light_ward if warded else 1.0) * strength
@@ -1291,12 +1280,12 @@ func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fi
 				_say("GUN KNOCKED AWAY", colour)
 	# pink Advanced: the light also gives you its good side (it lingers longer with Major)
 	if Run.syn("pink", 2):
-		_inverted_light(colour, 8.0 if Run.syn("pink", 3) else 4.0, false)
+		_inverted_light(colour, 8.0 if Run.syn("pink", 3) else 4.0)
 	return null
 
 
-# A light's good side: Inversion (instead of the bad), pink synergies (as well as).
-func _inverted_light(colour: String, seconds := 4.0, say := true) -> void:
+# Beneficial light effects from friendly lamps, Refraction and pink synergies.
+func _inverted_light(colour: String, seconds: float) -> void:
 	match colour:
 		"red":
 			_start_buff("gun", seconds)
@@ -1309,8 +1298,6 @@ func _inverted_light(colour: String, seconds := 4.0, say := true) -> void:
 				abilities.reduce_all(2.0)
 		"green":
 			heal(10.0)
-	if say:
-		_say("INVERTED", colour)
 
 
 func _start_debuff(kind: String, seconds: float, strength: float) -> void:
@@ -1488,7 +1475,6 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	invulnerable = maxf(invulnerable - delta, 0.0)
 	shield_flash = maxf(shield_flash - delta * 3.0, 0.0)
 	_fire_slow = maxf(_fire_slow - delta, 0.0)
-	_sovereign_cd = maxf(_sovereign_cd - delta, 0.0)
 	queue_redraw()
 	if velocity.length() > 40.0:
 		_move_time += delta
@@ -1519,7 +1505,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	passives.tick(delta)
 	sprite.modulate.a = 0.35 if invisible else 1.0
 	if in_light:
-		exposure = minf(100.0, exposure + exposure_rate * Run.mult("exposure_gain") * delta)
+		exposure = minf(100.0, exposure + exposure_rate * delta)
 	else:
 		exposure = maxf(0.0, exposure - exposure_decay * delta)
 	if exposure >= 100.0 and not overexposed:
@@ -1612,28 +1598,6 @@ func _do_vault(spot: Vector2) -> void:
 		_update_height())
 
 
-# ---------------------------------------------------------------- Sovereign (T)
-
-func _use_sovereign() -> void:
-	if _sovereign_cd > 0.0:
-		return
-	var best: Node = null
-	var best_d := 420.0
-	for l in get_tree().get_nodes_in_group("light_fixture"):
-		if not l.has_method("force_colour") or l.is_broken():
-			continue
-		var d: float = l.zone_center().distance_to(global_position)
-		if d < best_d:
-			best_d = d
-			best = l
-	if best == null:
-		_say("NO LIGHT NEARBY", "pink")
-		return
-	best.force_colour("pink", 15.0)
-	_sovereign_cd = 25.0
-	_say("SOVEREIGN", "pink")
-
-
 # ---------------------------------------------------------------- called by enemies, lights and the round
 
 ## An enemy went down (from anything).
@@ -1724,9 +1688,6 @@ func on_light_destroyed(light: Node) -> void:
 			if l != light and l.has_method("switch_off") and l.global_position.distance_to(light.global_position) < 500.0:
 				l.switch_off(8.0)
 		_say("BLACKOUT", "pink")
-	if Run.has("spectrum_leech"):
-		add_overshield(30.0, 12.0)
-		_say("+30 SHIELD", "blue")
 
 
 func on_round_start() -> void:

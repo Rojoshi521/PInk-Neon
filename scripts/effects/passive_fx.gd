@@ -79,7 +79,7 @@ func _physics_process(delta: float) -> void:
 			var offset: Vector2 = foe.global_position - next
 			if absf(offset.dot(direction)) <= 44 and absf(offset.cross(direction)) <= 100:
 				struck[foe] = true
-				foe.hit(40.0 * Run.mult("dmg"), foe.global_position - Vector2(0, 100 + foe.height),
+				foe.hit(Run.passive_value("perfect_step") * Run.mult("dmg"), foe.global_position - Vector2(0, 100 + foe.height),
 						direction, {"player": true, "kind": "perfect_step", "dash": true})
 	if age >= life:
 		queue_free()

@@ -11,7 +11,7 @@ extends RefCounted
 ##   move dash_dist dash_cd dash_charges                           (movement)
 ##   ability_cd equip_cd ability_dmg ability_area ability_dur ability_range
 ##   max_shield shield_regen dmg_taken armor proj_taken expl_taken
-##   light_res res_red res_orange res_purple res_blue res_green res_pink exposure_gain light_debuff_time
+##   light_res light_debuff_time
 ##   max_health heal_recv buff_time
 
 const COLORS := {
@@ -28,25 +28,14 @@ const GROUP_NAMES := {
 const CHIPS := [
 	# ---------------------------------------------------------------- pink: light & neural
 	{"id": "lightborn", "color": "pink", "name": "LIGHTBORN", "desc": "Increases overall light resistance by 10%.", "mods": {"light_res": 0.10}},
-	{"id": "saturation_dampener", "color": "pink", "name": "SATURATION DAMPENER", "desc": "Reduces light exposure gain by 15%.", "mods": {"exposure_gain": -0.15}},
-	{"id": "photophobic", "color": "pink", "name": "PHOTOPHOBIC", "desc": "Negative light effects expire 20% faster.", "mods": {"light_debuff_time": -0.20}},
-	{"id": "red_filter", "color": "pink", "name": "RED FILTER", "desc": "Increases resistance to red light effects.", "mods": {"res_red": 0.35}},
-	{"id": "orange_filter", "color": "pink", "name": "ORANGE FILTER", "desc": "Increases resistance to orange light effects.", "mods": {"res_orange": 0.35}},
-	{"id": "purple_filter", "color": "pink", "name": "PURPLE FILTER", "desc": "Increases resistance to purple light effects.", "mods": {"res_purple": 0.35}},
-	{"id": "blue_filter", "color": "pink", "name": "BLUE FILTER", "desc": "Increases resistance to blue light effects.", "mods": {"res_blue": 0.35}},
-	{"id": "green_filter", "color": "pink", "name": "GREEN FILTER", "desc": "Increases resistance to green light effects.", "mods": {"res_green": 0.35}},
-	{"id": "pink_filter", "color": "pink", "name": "PINK FILTER", "desc": "Increases resistance to pink light effects.", "mods": {"res_pink": 0.35}},
 	{"id": "blackout", "color": "pink", "name": "BLACKOUT", "desc": "Destroying a light emitter disables nearby emitters briefly.", "mods": {}},
 	{"id": "photosynthesis", "color": "pink", "name": "PHOTOSYNTHESIS", "desc": "Slowly regenerate health while exposed to light.", "mods": {}},
-	{"id": "refraction", "color": "pink", "name": "REFRACTION", "desc": "Light exposure grants temporary damage resistance.", "mods": {}},
 	{"id": "photonic_charge", "color": "pink", "name": "PHOTONIC CHARGE", "desc": "Light exposure accelerates ability cooldowns.", "mods": {}},
-	{"id": "spectrum_leech", "color": "pink", "name": "SPECTRUM LEECH", "desc": "Destroying emitters grants temporary shields.", "mods": {}},
 	{"id": "darkwalker", "color": "pink", "name": "DARKWALKER", "desc": "Increases damage while outside illuminated areas.", "mods": {}},
 	{"id": "nightcrawler", "color": "pink", "name": "NIGHTCRAWLER", "desc": "Increases movement speed while in darkness.", "mods": {}},
-	{"id": "colorblind", "color": "pink", "name": "COLORBLIND", "desc": "Chance to ignore negative light effects entirely.", "mods": {}},
-	{"id": "inversion", "color": "pink", "name": "INVERSION", "desc": "Converts a portion of harmful light into beneficial effects.", "mods": {}},
-	{"id": "prism", "color": "pink", "name": "PRISM", "desc": "Increases damage against illuminated enemies.", "mods": {}},
-	{"id": "sovereign", "color": "pink", "name": "SOVEREIGN", "desc": "Allows you to temporarily change a nearby light emitter's color. (T)", "mods": {}},
+	{"id": "passive_1", "color": "pink", "name": "PASSIVE 1+", "desc": "Upgrades your character's first passive.", "mods": {}},
+	{"id": "passive_2", "color": "pink", "name": "PASSIVE 2+", "desc": "Upgrades your character's second passive.", "mods": {}},
+	{"id": "passive_3", "color": "pink", "name": "PASSIVE 3+", "desc": "Upgrades your character's third passive.", "mods": {}},
 	# ---------------------------------------------------------------- red: weapons & offense
 	{"id": "marksman", "color": "red", "name": "MARKSMAN", "desc": "Reduces bullet spread by 15%.", "mods": {"spread": -0.15}},
 	{"id": "trigger_finger", "color": "red", "name": "TRIGGER FINGER", "desc": "Increases fire rate by 10%.", "mods": {"fire_rate": 0.10}},

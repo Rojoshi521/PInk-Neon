@@ -32,6 +32,22 @@ const CHARACTERS := {
 		"cone": Color("#66ff80"),
 		"frames": "res://art/volt/neon/player_frames.res"},
 }
+
+# Chips follow the order shown on the roster. Each can be taken independently.
+const PASSIVE_CHIPS := ["passive_1", "passive_2", "passive_3"]
+# Base value, upgraded value and the card text that displays both.
+const PASSIVE_UPGRADES := {
+	"quickdraw": [20, 30, "Gain +%s%% → +%s%% damage for 2s after switching weapons."],
+	"encore": [25, 40, "Kills refill %s%% → %s%% of your stowed magazine."],
+	"hot_swap": [35, 50, "Hit a foe with both weapons within 3s. Blast damage rises from %s to %s."],
+	"freeze_frame": [3, 2, "Hold %s → %s foes in your cone for 0.5s to freeze them."],
+	"perfect_focus": [5, 10, "Gain +%s%% → +%s%% crit chance per second in focus. Max 25%%."],
+	"double_exposure": [50, 75, "Every fifth weapon hit echoes for %s%% → %s%% damage."],
+	"perfect_step": [40, 60, "Dash through a projectile to send a slash for %s → %s damage."],
+	"lone_wolf": [25, 40, "Deal +%s%% → +%s%% damage with exactly one foe nearby."],
+	"shadow_walker": [1.5, 2.5, "Turn invisible for %ss → %ss when you leave colored light."],
+}
+
 var character := "protagonist":
 	set(id):
 		if id != character and CHARACTERS.has(id):
@@ -81,6 +97,26 @@ func new_run() -> void:
 
 func has(id: String) -> bool:
 	return _chip_set.has(id)
+
+
+func passive_value(id: String) -> float:
+	var slot: int = CHARACTERS[character].passives.find(id)
+	var upgraded := slot >= 0 and has(PASSIVE_CHIPS[slot])
+	return PASSIVE_UPGRADES[id][1 if upgraded else 0]
+
+
+func chip_details(id: String) -> Dictionary:
+	var data := ChipDB.get_chip(id)
+	var slot := PASSIVE_CHIPS.find(id)
+	if slot < 0:
+		return data
+	var passive: String = CHARACTERS[character].passives[slot]
+	var upgrade: Array = PASSIVE_UPGRADES[passive]
+	data = data.duplicate()
+	data.passive_slot = slot + 1
+	data.name = passive.replace("_", " ").to_upper() + "+"
+	data.desc = upgrade[2] % [upgrade[0], upgrade[1]]
+	return data
 
 
 func add_chip(id: String) -> void:

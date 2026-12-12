@@ -74,7 +74,7 @@ var _art_scale := {}            # each art sprite's normal scale (for the spring
 @export var broken_time := 30.0
 var _hp := 60.0
 var _off_time := 0.0            # > 0: broken / switched off, this many seconds left
-var _forced_time := 0.0         # > 0: held at one colour (Sovereign chip)
+var _forced_time := 0.0         # > 0: held at one colour
 var _friendly_time := 0.0       # > 0: taken over by the player (Chromatic Override): it helps him, not enemies
 
 
@@ -371,7 +371,7 @@ func _switch_on() -> void:
 	_wait = randf_range(min_time, max(min_time, max_time))
 
 
-## Holds the light at one colour for a while (the Sovereign chip).
+## Holds the light at one colour for a while.
 func force_colour(c: String, seconds: float) -> void:
 	if is_broken() or not LIGHT.has(c):
 		return

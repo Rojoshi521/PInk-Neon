@@ -850,8 +850,6 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 # Chips that make the player's hits on him stronger.
 func _player_damage_mult() -> float:
 	var m := 1.0
-	if Run.has("prism") and _in_light():
-		m *= 1.2
 	if weak_timer > 0.0:
 		m *= 1.2
 	return m

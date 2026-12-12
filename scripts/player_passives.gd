@@ -62,7 +62,7 @@ func tick(delta: float) -> void:
 			shadow_cd = maxf(0, shadow_cd - delta)
 			shadow = maxf(0, shadow - delta)
 			if was_lit and not p.in_light and shadow_cd <= 0:
-				shadow = 1.5
+				shadow = Run.passive_value("shadow_walker")
 				shadow_cd = SHADOW_CD
 				FX.afterimage(p, Color("#bcf33d"))
 			was_lit = p.in_light
@@ -97,8 +97,13 @@ func elimination() -> void:
 	var stowed := "rifle" if drawn == "pistol" else "pistol"
 	var capacity: int = p.mag_size(stowed)
 	if p.ammo[stowed] < capacity:
-		p.ammo[stowed] = mini(capacity, p.ammo[stowed] + maxi(1, roundi(capacity * .25)))
+		var refill := roundi(capacity * Run.passive_value("encore") / 100.0)
+		p.ammo[stowed] = mini(capacity, p.ammo[stowed] + maxi(1, refill))
 		encore = .55
+
+
+func focus_percent(seconds: float) -> float:
+	return minf(25.0, seconds * Run.passive_value("perfect_focus"))
 
 
 # Resolve before armor. Only original gun hits carry the weapon key. Bursts,
@@ -107,15 +112,15 @@ func resolve_hit(foe: Node, damage: float, info: Dictionary) -> float:
 	if p.dead:
 		return damage
 	if quickdraw > 0:
-		damage *= 1.2
+		damage *= 1.0 + Run.passive_value("quickdraw") / 100.0
 	if lone:
-		damage *= 1.25
+		damage *= 1.0 + Run.passive_value("lone_wolf") / 100.0
 	if not info.has("weapon"):
 		return damage
 	if hero == "protagonist":
 		_combo(foe, info.weapon)
 	elif hero == "photographer":
-		var bonus: float = focus.get(foe, 0.0) * .05
+		var bonus := focus_percent(focus.get(foe, 0.0)) / 100.0
 		if not info.get("crit", false) and info.get("crit_margin", 1.0) < bonus:
 			info.crit = true
 			damage *= p.crit_multiplier * Run.mult("crit_dmg")
@@ -124,7 +129,8 @@ func resolve_hit(foe: Node, damage: float, info: Dictionary) -> float:
 			hits = 0
 			FX.afterimage(foe, Color("#ffb634"))
 			var echo := {"player": true, "kind": "echo"}
-			get_tree().create_timer(.15, false, true).timeout.connect(_echo.bind(foe, damage * .5, echo))
+			var repeat_damage := damage * Run.passive_value("double_exposure") / 100.0
+			get_tree().create_timer(.15, false, true).timeout.connect(_echo.bind(foe, repeat_damage, echo))
 	return damage
 
 
@@ -137,7 +143,7 @@ func _combo(foe: Node, w: String) -> void:
 			return
 		if last != w:
 			marks[key] = {"weapon": "", "remaining": COMBO_CD}
-			Explosion.blast(p.get_parent(), foe.global_position, 160.0, 35.0 * Run.mult("dmg"),
+			Explosion.blast(p.get_parent(), foe.global_position, 160.0, Run.passive_value("hot_swap") * Run.mult("dmg"),
 					Color("#ff348a"), {"player": true, "kind": "hot_swap"})
 			return
 	marks[key] = {"weapon": w, "remaining": 3.0}
@@ -168,7 +174,7 @@ func frame_targets(delta: float) -> void:
 				ready.append(foe)
 	focus = next
 	queue_redraw()
-	if flash_cd > 0 or ready.size() < 3:
+	if flash_cd > 0 or ready.size() < Run.passive_value("freeze_frame"):
 		return
 	flash_cd = FLASH_CD
 	FX.flash(p)
@@ -224,7 +230,8 @@ func _draw() -> void:
 				var bracket := PackedVector2Array([corner - Vector2(12 * side, 0), corner, corner - Vector2(0, 12 * up)])
 				draw_polyline(bracket, Color("#2d1622"), 6, true)
 				draw_polyline(bracket, amber, 3, true)
+		var bars := focus_percent(focus[foe]) / 5.0
 		for i in 5:
 			var bar := Rect2(at + Vector2(i * 12 - 28, 51), Vector2(9, 4))
 			draw_rect(bar.grow(1), Color("#2d1622"))
-			draw_rect(bar, Color(amber, clampf(focus[foe] - i, .17, 1)))
+			draw_rect(bar, Color(amber, clampf(bars - i, .17, 1)))

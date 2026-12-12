@@ -104,6 +104,8 @@ func _paint() -> void:
 	panel.draw_rect(number_box, Color(color, .65), false, 1.5)
 	_text(font, str(index + 1), 39, 20, Color.WHITE, 39)
 	var family: String = DB.GROUP_NAMES[data.color] if kind == "chip" else String(data.color).to_upper()
+	if data.has("passive_slot"):
+		family = "PINK   /   PASSIVE %d" % data.passive_slot
 	var w := font.get_string_size(family, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_text(font, family, 39, 16, accent, size.x - w * .5 - 22)
 	panel.draw_line(Vector2(0, split), Vector2(size.x, split), Color(color, .33), 2)

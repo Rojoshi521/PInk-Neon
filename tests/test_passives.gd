@@ -253,6 +253,76 @@ func _ronin() -> void:
 	_check(not p._ghosting and not p.invisible, "Dash ended with collision bypass or invisibility")
 	p.on_round_start()
 	_check(not traits.lone and traits.shadow_cd == 0 and run.has("impact_dash"), "Round reset lost chips or kept passive state")
+	a.free()
+	b.free()
+	light.free()
+	await _clear_effects()
+
+
+func _upgrades() -> void:
+	run.new_run()
+	run.character = "protagonist"
+	var a = _foe(Vector2(340, 0))
+	run.add_chip("passive_3")
+	run.add_chip("passive_3")
+	_check(run.count("pink") == 1 and run.passive_value("quickdraw") == 20 and run.passive_value("encore") == 25,
+			"Third upgrade stacked or affected another slot")
+	_hit(a, "pistol")
+	_hit(a, "rifle")
+	await _frames(3)
+	_check(a.health == 930, "Hot Swap+ should deal 50 bonus damage")
+	run.add_chip("passive_1")
+	run.add_chip("passive_2")
+	p.weapon_index = 1
+	traits.reset()
+	_wheel()
+	_hit(a, "rifle")
+	_check(a.health == 917, "Quickdraw+ should grant 30% damage")
+	p.ammo.pistol = 0
+	traits.elimination()
+	_check(p.ammo.pistol == roundi(p.mag_size("pistol") * .4), "Encore+ should refill 40%")
+
+	run.character = "photographer"
+	p.current_spread = 12
+	p.update_animation(0)
+	p.aim_override = p.position + p.muzzle_position() + Vector2(900, 0)
+	var b = _foe(Vector2(530, 58))
+	await _frames(2)
+	traits.frame_targets(.49)
+	_check(a.frozen_time == 0, "Perfect Focus+ shortened Freeze Frame's hold time")
+	traits.frame_targets(.51)
+	_check(a.frozen_time == 1.5 and b.frozen_time == 1.5, "Freeze Frame+ should freeze two targets")
+	var shot := {"weapon":"rifle", "crit_margin":.09}
+	_check(traits.resolve_hit(a, 10, shot) == 10 * p.crit_multiplier and traits.focus_percent(5) == 25,
+			"Perfect Focus+ should add 10% crit per second, capped at 25%")
+	for i in 4:
+		_hit(b, "rifle", 20)
+	await _frames(16)
+	_check(b.health == 905 and traits.hits == 0, "Double Exposure+ should echo 75% damage")
+	a.free()
+	b.free()
+	await _clear_effects()
+
+	run.character = "volt"
+	a = _foe(Vector2(335, 0))
+	traits.dodge(Vector2.LEFT)
+	await _frames(26)
+	_check(a.health == 940, "Perfect Step+ should deal 60 damage")
+	traits.was_lit = true
+	p.in_light = false
+	traits.tick(.01)
+	_hit(a, "rifle", 20)
+	_check(a.health == 912, "Lone Wolf+ should grant 40% damage")
+	_check(traits.shadow == 2.5 and traits.shadow_cd == 8, "Shadow Walker+ should last 2.5s")
+	run.exchange_chips(["passive_2"])
+	_hit(a, "rifle", 20)
+	_check(a.health == 887 and run.passive_value("shadow_walker") == 2.5, "Selling a chip should revert only its passive")
+	for id in ["lightborn", "photosynthesis", "photonic_charge", "darkwalker", "nightcrawler", "blackout", "passive_2"]:
+		run.add_chip(id)
+	_check(run.count("pink") == 9 and run.tier("pink") == 3, "Pink upgrades should count toward Major")
+	run.new_run()
+	_check(run.passive_value("shadow_walker") == 1.5 and run.count("pink") == 0, "Upgrade persisted across runs")
+	a.free()
 
 
 func _run() -> void:
@@ -275,6 +345,8 @@ func _run() -> void:
 	await _snapshot_hero()
 	await _ronin()
 	_check(checks >= 49, "A passive scenario ended early")
+	await _upgrades()
+	_check(checks >= 65, "An upgrade scenario ended early")
 	print("Character passives: %d checks, %d failures" % [checks, failures])
 	world.queue_free()
 	await process_frame

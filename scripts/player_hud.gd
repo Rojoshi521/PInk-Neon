@@ -250,12 +250,6 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		var en: String = ab.slot_name(4)
 		var enw := font.get_string_size(en, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_text(font, Vector2(er.position.x + box / 2.0 - enw / 2.0, er.end.y + 16), en, 12, ecol, 3)
-	# Sovereign (T), to the right
-	if Run.has("sovereign"):
-		var sx := x0 + total + 150.0
-		var cd: float = player._sovereign_cd
-		var st := "T  SOVEREIGN" + ("  %d" % ceili(cd) if cd > 0.0 else "")
-		_text(font, Vector2(sx, y0 + box / 2.0 + 6), st, 16, Color(1.0, 0.4, 0.8) if cd <= 0.0 else Color(0.6, 0.4, 0.55))
 
 
 # The gun and its ammo, bottom right.
@@ -275,7 +269,7 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 			"encore":
 				lit = traits.encore > 0
 				if lit:
-					caption = "+25%"
+					caption = "+%d%%" % int(Run.passive_value(id))
 			"hot_swap":
 				lit = false
 				for mark in traits.marks.values():
@@ -284,13 +278,14 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 						break
 			"freeze_frame":
 				lit = traits.flash_cd <= 0
-				caption = "%d/3" % mini(3, traits.focus.size()) if lit else "%ds" % ceili(traits.flash_cd)
+				var needed := int(Run.passive_value(id))
+				caption = "%d/%d" % [mini(needed, traits.focus.size()), needed] if lit else "%ds" % ceili(traits.flash_cd)
 			"perfect_focus":
 				var best := 0.0
 				for held in traits.focus.values():
 					best = maxf(best, held)
 				lit = best > 0
-				caption = "+%d%%" % floori(5 * best)
+				caption = "+%d%%" % floori(traits.focus_percent(best))
 			"double_exposure":
 				lit = traits.hits == 4
 				caption = "%d/5" % traits.hits
@@ -299,7 +294,7 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 			"lone_wolf":
 				lit = traits.lone
 				if lit:
-					caption = "+25%"
+					caption = "+%d%%" % int(Run.passive_value(id))
 			"shadow_walker":
 				lit = traits.shadow > 0 or traits.shadow_cd <= 0
 				if traits.shadow > 0:
@@ -307,6 +302,12 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 				elif not lit:
 					caption = "%ds" % ceili(traits.shadow_cd)
 		PassiveIcons.draw(self, id, at, 46, character.accent, lit)
+		if Run.has(Run.PASSIVE_CHIPS[i]):
+			var badge := at + Vector2(19, -19)
+			draw_circle(badge, 10, Color("#120a1e"))
+			draw_circle(badge, 8, ChipDB.COLORS.pink)
+			draw_line(badge - Vector2(4, 0), badge + Vector2(4, 0), Color.WHITE, 2)
+			draw_line(badge - Vector2(0, 4), badge + Vector2(0, 4), Color.WHITE, 2)
 		if caption != "":
 			var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 			_text(font, at + Vector2(-w * .5, 40), caption, 15, Color.WHITE)
@@ -355,11 +356,11 @@ func _draw_chips(font: Font) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var hover_text := ""
 	for id in Run.chips:
-		var c := ChipDB.get_chip(id)
-		var tex := _chip_icon(c.color)
+		var tex := _chip_icon(ChipDB.get_chip(id).color)
 		var rect := Rect2(Vector2(x + (i % 14) * (s + 4), y + int(i / 14) * (s + 4)), Vector2(s, s * tex.get_height() / tex.get_width()))
 		draw_texture_rect(tex, rect, false)
 		if rect.has_point(mouse):
+			var c := Run.chip_details(id)
 			hover_text = c.name + ": " + c.desc + ("  /  " + c.bad if c.has("bad") else "")
 		i += 1
 	if hover_text != "":

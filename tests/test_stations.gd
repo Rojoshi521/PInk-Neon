@@ -86,9 +86,11 @@ func _run() -> void:
 	check(paused and hub.menu and hub.menu.kind == "microchips","E opens vendor")
 	_select(3)
 	check(run.scrap == 97,"Reroll cost")
-	var purchase = _machine("microchips").get_meta("stock")[0]
-	_select(0)
-	check(not paused and run.has(purchase) and run.scrap == 82,"Purchase")
+	_machine("microchips").set_meta("stock", run.PASSIVE_CHIPS.duplicate())
+	hub.menu._stock()
+	_select(2)
+	check(not paused and run.has("passive_3") and run.scrap == 82, "Passive chip purchase")
+	check(hub.message.contains("HOT SWAP+"), "Vendor did not identify the active character's upgrade")
 	hub.open(_machine("fence"))
 	hub.menu._fence("lightborn")
 	_select(1)
@@ -231,7 +233,9 @@ func _live(layout: Dictionary) -> void:
 	_defeat(director.alive)
 	check(run.chips.size() == n and hub.bounty == "", "Failed bounty was paid")
 	director.chest_opened()
-	check(director.picker.choices.size() == 4, "Next chest bonus")
+	# The random first pick can also grant Black Market's extra choice.
+	var expected := 5 if run.has("black_market") else 4
+	check(director.picker.choices.size() == expected, "Next chest bonus")
 	paused = false
 	level.free()
 	await _frames()

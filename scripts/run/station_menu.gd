@@ -216,7 +216,7 @@ func main() -> void:
 		"fence":
 			_page("Choose a chip to sell or fuse")
 			for id in Run.chips:
-				var data := Chips.get_chip(id)
+				var data := Run.chip_details(id)
 				_option(data.name, _description(data), _fence.bind(id),0,Chips.COLORS[data.color], "chip", data)
 			if Run.chips.is_empty():
 				feedback.text = "Come back with a chip to sell or trade."
@@ -252,7 +252,7 @@ func _stock() -> void:
 		ids = Run.roll_chips(3)
 	body.set_meta("stock", ids)
 	for id in ids:
-		var data := Chips.get_chip(id)
+		var data := Run.chip_details(id)
 		_option(data.name, _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color], "chip", data)
 	if ids.is_empty():
 		feedback.text = "All chips collected."
@@ -282,15 +282,15 @@ func _buy(id: String, slot := -1) -> void:
 	if id == "capacitor":
 		Run.capacitor_slot = maxi(0,slot)
 	Run.add_chip(id)
-	_done("Installed   /   " + Chips.get_chip(id).name)
+	_done("Installed   /   " + Run.chip_details(id).name)
 
 
 func _fence(id: String) -> void:
-	var chip := Chips.get_chip(id)
+	var chip := Run.chip_details(id)
 	_page(chip.name)
 	_option("Sell for %d Scrap" % SELL, "Remove this chip and its color bonus contribution.", _sell.bind(id),0,GOLD, "chip", chip)
 	for other in Run.chips:
-		var data := Chips.get_chip(other)
+		var data := Run.chip_details(other)
 		if other != id and data.color == chip.color:
 			_option("Fuse with " + data.name, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color], "chip", data)
 	_back()
@@ -305,14 +305,14 @@ func _sell(id: String) -> void:
 
 
 func _fuse(first: String, second: String) -> void:
-	var color_name: String = Chips.get_chip(first).color
+	var color_name: String = Run.chip_details(first).color
 	var candidates := Chips.CHIPS.filter(func(c): return c.color == color_name and not Run.has(c.id))
 	if candidates.is_empty():
 		feedback.text = "No other chip of this color is available."
 		return
 	var id: String = candidates.pick_random().id
 	Run.exchange_chips([first,second], id)
-	_done("Fused   /   " + Chips.get_chip(id).name, false)
+	_done("Fused   /   " + Run.chip_details(id).name, false)
 
 
 func _rehab(index: int) -> void:
@@ -377,7 +377,7 @@ func _spin() -> void:
 		if not pool.is_empty():
 			var chip: Dictionary = pool.pick_random()
 			Run.exchange_chips([], chip.id)
-			_done("Spin   /   " + chip.name + "   /   " + chip.color.capitalize())
+			_done("Spin   /   " + Run.chip_details(chip.id).name + "   /   " + chip.color.capitalize())
 			return
 	elif result == 2 and hub.player.health < hub.player.max_health:
 		hub.player.heal(hub.player.max_health * .35)
@@ -396,7 +396,7 @@ func _power(choice: String) -> void:
 		# F6 has no wave chest, so let the player try the extra choice here.
 		_page("Playtest chest   /   +1 choice")
 		for id in Run.roll_chips(5 if Run.has("black_market") else 4):
-			var data := Chips.get_chip(id)
+			var data := Run.chip_details(id)
 			_option(data.name, _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
 		return
 	hub.next_power = choice
@@ -407,7 +407,7 @@ func _power(choice: String) -> void:
 
 func _sample_chip(id: String) -> void:
 	Run.exchange_chips([], id)
-	_done("Playtest chest   /   " + Chips.get_chip(id).name)
+	_done("Playtest chest   /   " + Run.chip_details(id).name)
 
 
 func _tune(color_name: String) -> void:

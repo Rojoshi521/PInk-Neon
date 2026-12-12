@@ -180,5 +180,22 @@ func _run() -> void:
 	_click(chest._cards[2])
 	_check(not paused and selection == "capacitor" and run.capacitor_slot == 2, "Capacitor target")
 	await process_frame
+	var labels = load("res://scripts/run/passive_icons.gd").LABELS
+	for character in run.CHARACTERS:
+		run.character = character
+		var pink = load("res://scripts/run/chip_picker.gd").new()
+		pink.choices = run.PASSIVE_CHIPS.duplicate()
+		root.add_child(pink)
+		pink.picked.connect(_record)
+		await _show(pink, "pick_pink_" + character)
+		for i in 3:
+			var card: Dictionary = pink._cards[i].data
+			var passive: String = run.CHARACTERS[character].passives[i]
+			_check(card.name == labels[passive][0].to_upper() + "+" and card.passive_slot == i + 1, passive + " card mismatch")
+			var bounds := ThemeDB.fallback_font.get_multiline_string_size(card.desc, HORIZONTAL_ALIGNMENT_CENTER, 290, 20)
+			_check(bounds.y <= 104, passive + " upgrade description overflow")
+		_click(pink._cards[2])
+		_check(not paused and selection == "passive_3", "Third passive should be selectable first")
+		await process_frame
 	print("Choice art finished with %d failures" % failures)
 	quit(0 if failures == 0 else 1)

@@ -4,7 +4,6 @@ extends CanvasLayer
 
 signal picked(id: String)
 
-const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Card = preload("res://scripts/run/choice_card.gd")
 const AugDB = preload("res://scripts/run/augment_db.gd")
 
@@ -43,7 +42,7 @@ func _make_cards() -> void:
 		if _asking_ability:
 			card.setup(i, "augment", AugDB.get_aug(ids[i]), ["Q","F","C","V"][i], Vector2(cw, ch), true)
 		else:
-			card.setup(i, "chip", ChipDB.get_chip(ids[i]), "", Vector2(cw, ch))
+			card.setup(i, "chip", Run.chip_details(ids[i]), "", Vector2(cw, ch))
 		card.selected.connect(choose)
 		card.position = Vector2((view.x - total) * .5 + i * (cw + gap), (view.y - ch) * .5 + 35.0)
 		_root.add_child(card)
