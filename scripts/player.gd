@@ -206,8 +206,16 @@ var on_piece: Node = null           # the ramp/stairs/platform he's standing on,
 var buffs := {}                     # active buffs: name -> seconds left
 var buff_lengths := {}              # name -> how long it lasts in full (for the HUD timers)
 var shield := 0.0                   # your own shield (refills after a while without damage)
-var overshield := 0.0               # extra shield on top (blue pickup, Barrier ability, chips) - goes when its time runs out
-var overshield_timer := 0.0
+var reserves := preload("res://scripts/player_shields.gd").new()
+var overshield: float:
+	get:
+		return reserves.total()
+var overshield_timer: float:
+	get:
+		if reserves.stored > 0.0:
+			return INF
+		return maxf(reserves.timed_left if reserves.timed > 0.0 else 0.0,
+				reserves.glow_left if reserves.afterglow > 0.0 else 0.0)
 var shield_flash := 0.0             # 1 right after the shield blocks a hit, fades to 0 (the bubble flashes)
 var overheal := 0.0                 # Preservation chip: health over the maximum, slowly fades
 var base_max_health := 150.0        # max health before chips
@@ -990,16 +998,12 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if Run.has("adaptation"):
 		_adapt[kind] = minf(_adapt.get(kind, 0.0) + 0.03, 0.3)
 	# shields soak it up first: the extra shield, then your own
-	var soaked := 0.0
-	if overshield > 0.0:
-		var s := minf(overshield, damage)
-		overshield -= s
-		damage -= s
-		soaked += s
+	var soaked := reserves.absorb(damage)
+	damage -= soaked
 	if shield > 0.0 and damage > 0.0:
 		var s2 := minf(shield, damage)
 		shield -= s2
-		damage -= s2
+		damage = reserves.on_damage(self, damage - s2)
 		soaked += s2
 	if soaked > 0.0:
 		shield_flash = 1.0
@@ -1173,8 +1177,18 @@ func reclaim(damage_dealt: float) -> void:
 
 
 func add_overshield(amount: float, seconds: float) -> void:
-	overshield += amount
-	overshield_timer = maxf(overshield_timer, seconds)
+	reserves.add_timed(amount, seconds)
+
+
+## Only a real refill can fire Full Circuit. Spawning, rewinds and stat changes
+## set the shield directly without triggering a pulse.
+func restore_shield(amount: float) -> void:
+	var maximum := max_shield()
+	if amount <= 0.0 or shield >= maximum:
+		return
+	shield = minf(maximum, shield + amount)
+	if shield >= maximum:
+		reserves.on_refill(self)
 
 
 ## Called by a buff pickup when you walk over it. Returns the message to show, or "" if the
@@ -1233,7 +1247,7 @@ func _update_buffs(delta: float) -> void:
 		if buffs[kind] <= 0.0:
 			buffs.erase(kind)
 			if kind == "shield":
-				overshield = 0.0
+				reserves.timed = 0.0
 			# Addiction: coming down off a buff slows you for a moment
 			if Run.has("addiction"):
 				_start_debuff("slow", 4.0, 0.25)
@@ -1382,6 +1396,7 @@ func _apply_run_stats(first: bool) -> void:
 		health = clampf(health + maxf(max_health - old_max, 0.0), minf(health, 1.0), max_health)
 		shield = minf(shield, max_shield())
 		dash_charges = mini(dash_charges, max_dash_charges())
+	reserves.sync_chips(self)
 	for w in ammo:
 		ammo[w] = mini(ammo[w], mag_size(w))
 
@@ -1491,6 +1506,7 @@ func _speed_mods(input_dir: Vector2) -> float:
 # Everything the run adds that ticks over time: shields, regeneration, bleeding, light exposure...
 func _update_run(delta: float, _crouching: bool) -> void:
 	_since_hit += delta
+	reserves.tick(self, delta)
 	_update_synergies(delta)
 	invulnerable = maxf(invulnerable - delta, 0.0)
 	shield_flash = maxf(shield_flash - delta * 3.0, 0.0)
@@ -1521,11 +1537,14 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		dash_charge_timer = 0.0
 	dash_cooldown_timer = dash_charge_timer if dash_charges == 0 else 0.0
 	# light exposure
+	var was_lit := in_light
 	in_light = false
 	for l in get_tree().get_nodes_in_group("light_fixture"):
 		if l.is_lit() and l.covers(global_position):
 			in_light = true
 			break
+	if was_lit and not in_light:
+		reserves.leave_light(self)
 	passives.tick(delta)
 	sprite.modulate.a = 0.35 if invisible else 1.0
 	if in_light:
@@ -1541,17 +1560,14 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	var ms := max_shield()
 	if shield < ms:
 		var rate := 0.0
-		if _since_hit >= shield_delay:
+		var delay := maxf(0.0, shield_delay - (1.0 if Run.has("jumpstart") else 0.0))
+		if _since_hit >= delay:
 			rate = shield_regen * Run.mult("shield_regen")
 		if Run.has("static_shield") and velocity.length() < 5.0:
 			rate += 8.0
-		shield = minf(ms, shield + rate * delta)
+		restore_shield(rate * delta)
 	elif shield > ms:
 		shield = ms
-	if overshield > 0.0:
-		overshield_timer -= delta
-		if overshield_timer <= 0.0:
-			overshield = 0.0
 	if overheal > 0.0 and mutation_time <= 0.0:
 		overheal = maxf(0.0, overheal - 3.0 * delta)
 	# health regeneration
@@ -1903,7 +1919,7 @@ func _update_augment_effects(delta: float) -> void:
 		health = minf(max_health, health + h)
 	# Shield Surge: refill even while being hit
 	if surge_shield_time > 0.0 and shield < max_shield():
-		shield = minf(max_shield(), shield + shield_regen * Run.mult("shield_regen") * delta)
+		restore_shield(shield_regen * Run.mult("shield_regen") * delta)
 	# Velocity: a damaging trail while moving
 	if velocity_time > 0.0:
 		velocity_time -= delta
@@ -1923,7 +1939,8 @@ func _update_augment_effects(delta: float) -> void:
 	if _hist_tick <= 0.0:
 		_hist_tick = 0.1
 		var ammo_copy := ammo.duplicate()
-		_history.append({"pos": global_position, "hp": health, "shield": shield, "over": overshield, "ammo": ammo_copy})
+		_history.append({"pos": global_position, "hp": health, "shield": shield, "over": reserves.timed,
+			"stored": reserves.stored, "glow": reserves.afterglow, "ammo": ammo_copy})
 		if _history.size() > 40:
 			_history.pop_front()
 
@@ -1954,8 +1971,11 @@ func rewind(seconds: float) -> void:
 	on_piece = null
 	_update_height()
 	health = s.hp
-	shield = s.shield
-	overshield = s.over
+	shield = minf(s.shield, max_shield())
+	reserves.timed = s.over if reserves.timed_left > 0.0 else 0.0
+	reserves.stored = s.stored
+	reserves.afterglow = s.glow if reserves.glow_left > 0.0 else 0.0
+	reserves.sync_chips(self)
 	ammo = s.ammo.duplicate()
 	reload_timer = 0.0
 	statuses.clear()

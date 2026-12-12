@@ -49,6 +49,14 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, 34, PI, TAU, 20, PINK_HI, 5, true)
 			_beam(Vector2(-39, 0), Vector2(39, 0), PINK_HI, 6)
 			_beam(Vector2(-40, 32), Vector2(40, -51), Color.WHITE, 8)
+		"full_circuit":
+			draw_set_transform(Vector2.ZERO, 0, ISO)
+			draw_arc(Vector2.ZERO, r, 0, TAU, 80, Color(tint, 0.22), 28, true)
+			draw_arc(Vector2.ZERO, r, 0, TAU, 80, tint.lightened(0.6), 5, true)
+			for i in 8:
+				var a := TAU * i / 8.0 + k * 0.35
+				draw_arc(Vector2.ZERO, r * 0.84, a, a + 0.56, 12, tint, 8, true)
+				_beam(Vector2.from_angle(a) * r * 0.84, Vector2.from_angle(a) * r, ICE, 5)
 		"spectral_pulse", "repulsion":
 			for i in 3:
 				var phase := clampf(1.5 * k - 0.21 * i, 0, 1)

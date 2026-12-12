@@ -434,7 +434,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p.mirror_time = 3.0 * dur() * eff
 			p._say("MIRROR FIELD", "blue")
 		"shield_surge":
-			p.shield = minf(p.max_shield(), p.shield + p.max_shield() * 0.5 * eff)
+			p.restore_shield(p.max_shield() * 0.5 * eff)
 			p.surge_shield_time = 5.0 * dur()
 			p._say("SHIELD SURGE", "blue")
 		"singularity":

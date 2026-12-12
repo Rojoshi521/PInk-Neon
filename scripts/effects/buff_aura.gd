@@ -45,7 +45,7 @@ func _draw() -> void:
 	var flash: float = player.get("shield_flash") if player.get("shield_flash") != null else 0.0
 	var extra: float = player.get("overshield") if player.get("overshield") != null else 0.0
 	if extra > 0.0:
-		var left: float = maxf(buffs.get("shield", 99.0), player.get("overshield_timer"))
+		var left: float = player.get("overshield_timer")
 		if left < 2.0 and int(_t * 8.0) % 2 == 0:
 			return
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)

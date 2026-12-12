@@ -85,6 +85,12 @@ const CHIPS := [
 	{"id": "recharge", "color": "blue", "name": "RECHARGE", "desc": "Increases shield regeneration speed by 15%.", "mods": {"shield_regen": 0.15}},
 	{"id": "second_skin", "color": "blue", "name": "SECOND SKIN", "desc": "Gain a temporary shield when health falls below 30%.", "mods": {}},
 	{"id": "static_shield", "color": "blue", "name": "STATIC SHIELD", "desc": "Generate shield energy while standing still.", "mods": {}},
+	{"id": "jumpstart", "color": "blue", "name": "JUMPSTART", "desc": "Shield recharge starts 1 second sooner.", "mods": {}},
+	{"id": "cold_storage", "color": "blue", "name": "COLD STORAGE", "desc": "Stay at full shield for 5s to bank 15 extra shield. Does not stack.", "mods": {}},
+	{"id": "exit_plan", "color": "blue", "name": "EXIT PLAN", "desc": "When your shield breaks, regain 1 dash charge. 8s cooldown.", "mods": {}},
+	{"id": "full_circuit", "color": "blue", "name": "FULL CIRCUIT", "desc": "A full shield refill clears nearby enemy projectiles. 8s cooldown.", "mods": {}},
+	{"id": "afterglow", "color": "blue", "name": "AFTERGLOW", "desc": "Leaving the light grants 15 extra shield for 5s. 8s cooldown.", "mods": {}},
+	{"id": "circuit_breaker", "color": "blue", "name": "CIRCUIT BREAKER", "desc": "Block all excess damage from the hit that breaks your shield. Rearms at full shield.", "mods": {}},
 	# ---------------------------------------------------------------- green: health & recovery
 	{"id": "vitality", "color": "green", "name": "VITALITY", "desc": "Increases maximum health by 10%.", "mods": {"max_health": 0.10}},
 	{"id": "regenerator", "color": "green", "name": "REGENERATOR", "desc": "Slowly regenerate health over time.", "mods": {}},

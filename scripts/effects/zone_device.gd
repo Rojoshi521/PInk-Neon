@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 			if p_in:
 				var ms: float = p.max_shield()
 				if p.shield < ms:
-					p.shield = minf(ms, p.shield + 25.0 * delta)
+					p.restore_shield(25.0 * delta)
 				elif p.overshield < 50.0:
 					p.add_overshield(25.0 * delta, 2.0)
 		"medical":

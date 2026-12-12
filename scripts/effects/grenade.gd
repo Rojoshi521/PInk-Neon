@@ -41,7 +41,12 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func floor_position() -> Vector2:
+	return from.lerp(to, clampf(_t / maxf(flight_time, 0.001), 0.0, 1.0))
+
+
 func _explode() -> void:
+	remove_from_group("enemy_grenade")
 	_boom_t = 0.0
 	var centre := to
 	var player := get_tree().get_first_node_in_group("player")
@@ -96,7 +101,7 @@ func _draw() -> void:
 		return
 	if _t < flight_time:
 		var p := _t / flight_time
-		var floor_pt := from.lerp(to, p)
+		var floor_pt := floor_position()
 		var floor_h := lerpf(0.0, to_height, p)
 		var h := lerpf(from_height, to_height, p) + arc_height * 4.0 * p * (1.0 - p)
 		_ellipse(floor_pt - Vector2(0, floor_h), 7.0, Color(0, 0, 0, 0.35), true)
