@@ -7,6 +7,7 @@ const Chips = preload("res://scripts/run/chip_db.gd")
 const Aug = preload("res://scripts/run/augment_db.gd")
 const Equip = preload("res://scripts/run/equipment_db.gd")
 const Offers = preload("res://scripts/run/offer_picker.gd")
+const Portrait = preload("res://scripts/run/choice_art.gd")
 const MINT := Color("5befe5")
 const GOLD := Color("ffce72")
 const PINK := Color("ff60af")
@@ -126,7 +127,7 @@ func _page(title: String) -> void:
 	scroll.scroll_vertical = 0
 
 
-func _option(title: String, detail: String, action: Callable, price := 0, tint := MINT) -> void:
+func _option(title: String, detail: String, action: Callable, price := 0, tint := MINT, item_kind := "", item := {}) -> void:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -146,6 +147,14 @@ func _option(title: String, detail: String, action: Callable, price := 0, tint :
 	col.offset_right = -17
 	col.offset_top = 10
 	col.offset_bottom = -10
+	if item_kind != "":
+		var art := Portrait.new()
+		art.setup(item_kind, item, 68)
+		b.add_child(art)
+		art.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT, PRESET_MODE_KEEP_SIZE)
+		art.position.x = 12
+		art.modulate.a = .55 if locked else 1.0
+		col.offset_left = 94
 	var cost := "   /   %d Scrap" % price if price else ""
 	_label(col, title + cost, tint if not locked else DIM, 20)
 	_label(col, detail if not locked else "Need %d more Scrap.  " % (price - Run.scrap) + detail, DIM, 17)
@@ -208,21 +217,21 @@ func main() -> void:
 			_page("Choose a chip to sell or fuse")
 			for id in Run.chips:
 				var data := Chips.get_chip(id)
-				_option(data.name, _description(data), _fence.bind(id),0,Chips.COLORS[data.color])
+				_option(data.name, _description(data), _fence.bind(id),0,Chips.COLORS[data.color], "chip", data)
 			if Run.chips.is_empty():
 				feedback.text = "Come back with a chip to sell or trade."
 		"rehab":
 			_page("Choose an augment")
 			for i in Run.augments.size():
 				var a := Aug.get_aug(Run.augments[i])
-				_option(KEYS[i] + "    " + a.name, a.desc, _rehab.bind(i),0,Chips.COLORS[a.color])
+				_option(KEYS[i] + "    " + a.name, a.desc, _rehab.bind(i),0,Chips.COLORS[a.color], "augment", a)
 		"workbench":
 			var e := Equip.get_eq(Run.equipment)
 			_page("%s   /   Level %d" % [e.name, Run.equipment_level])
 			if Run.equipment_level == 1:
-				_option("Level 2", "Reduce equipment cooldown by 20% for this run.", _workbench, UPGRADE)
+				_option("Level 2", "Reduce equipment cooldown by 20% for this run.", _workbench, UPGRADE, MINT, "equipment", e)
 			elif Run.equipment_level == 2:
-				_option("Level 3", "Bank a second charge and gain a bonus on use. " + hub.player.abilities.equipment_bonus(), _workbench, 25)
+				_option("Level 3", "Bank a second charge and gain a bonus on use. " + hub.player.abilities.equipment_bonus(), _workbench, 25, MINT, "equipment", e)
 			else:
 				feedback.text = "Maximum level. " + hub.player.abilities.equipment_bonus()
 		"slots":
@@ -244,7 +253,7 @@ func _stock() -> void:
 	body.set_meta("stock", ids)
 	for id in ids:
 		var data := Chips.get_chip(id)
-		_option(data.name, _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color])
+		_option(data.name, _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color], "chip", data)
 	if ids.is_empty():
 		feedback.text = "All chips collected."
 	else:
@@ -265,7 +274,8 @@ func _buy(id: String, slot := -1) -> void:
 	if id == "capacitor" and slot < 0 and Run.augments.size() > 1:
 		_page("Choose the extra charge")
 		for i in Run.augments.size():
-			_option(KEYS[i], Aug.get_aug(Run.augments[i]).name, _buy.bind(id, i),PRICE)
+			var a := Aug.get_aug(Run.augments[i])
+			_option(KEYS[i], a.name, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
 		_back()
 		return
 	Run.scrap -= PRICE
@@ -278,11 +288,11 @@ func _buy(id: String, slot := -1) -> void:
 func _fence(id: String) -> void:
 	var chip := Chips.get_chip(id)
 	_page(chip.name)
-	_option("Sell for %d Scrap" % SELL, "Remove this chip and its color bonus contribution.", _sell.bind(id),0,GOLD)
+	_option("Sell for %d Scrap" % SELL, "Remove this chip and its color bonus contribution.", _sell.bind(id),0,GOLD, "chip", chip)
 	for other in Run.chips:
 		var data := Chips.get_chip(other)
 		if other != id and data.color == chip.color:
-			_option("Fuse with " + data.name, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color])
+			_option("Fuse with " + data.name, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color], "chip", data)
 	_back()
 
 
@@ -309,14 +319,14 @@ func _rehab(index: int) -> void:
 	var id: String = Run.augments[index]
 	_page(KEYS[index] + "    " + Aug.get_aug(id).name)
 	if not Run.upgraded_augments.has(id):
-		_option("Upgrade", "Reduce this augment’s cooldown by 20%.", _upgrade.bind(index), UPGRADE, GOLD)
+		_option("Upgrade", "Reduce this augment’s cooldown by 20%.", _upgrade.bind(index), UPGRADE, GOLD, "augment", Aug.get_aug(id))
 	var key := "swap_" + id
 	if not body.has_meta(key):
 		body.set_meta(key, Offers.roll("augment",3,Run.augments))
 	for replacement in body.get_meta(key):
 		if replacement not in Run.augments:
 			var a := Aug.get_aug(replacement)
-			_option("Swap for " + a.name, a.desc, _swap.bind(index,replacement), SWAP, Chips.COLORS[a.color])
+			_option("Swap for " + a.name, a.desc, _swap.bind(index,replacement), SWAP, Chips.COLORS[a.color], "augment", a)
 	_back()
 
 
@@ -387,7 +397,7 @@ func _power(choice: String) -> void:
 		_page("Playtest chest   /   +1 choice")
 		for id in Run.roll_chips(5 if Run.has("black_market") else 4):
 			var data := Chips.get_chip(id)
-			_option(data.name, _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color])
+			_option(data.name, _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
 		return
 	hub.next_power = choice
 	if not hub.director:

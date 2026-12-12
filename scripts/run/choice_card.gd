@@ -1,0 +1,136 @@
+extends Control
+## One presentation for run offers, chest rewards and Capacitor targets.
+signal selected(index: int)
+
+const Art = preload("res://scripts/run/choice_art.gd")
+const DB = preload("res://scripts/run/chip_db.gd")
+const Synergy = preload("res://scripts/run/synergies.gd")
+
+var index: int
+var data: Dictionary
+var kind: String
+var key_label: String
+var compact: bool
+var color: Color
+var portrait: Control
+var panel := Control.new()
+var hover := false
+var progress := 0.0
+var lift := 0.0
+
+
+func setup(number: int, category: String, item: Dictionary, key: String, dimensions: Vector2, target := false) -> void:
+	index = number
+	kind = category
+	data = item
+	key_label = key
+	compact = target
+	size = dimensions
+	color = DB.COLORS[data.color]
+	progress = -.14 * index
+	mouse_filter = MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	mouse_entered.connect(func(): hover = true)
+	mouse_exited.connect(func(): hover = false)
+	panel.size = size
+	panel.mouse_filter = MOUSE_FILTER_IGNORE
+	panel.modulate.a = 0
+	panel.draw.connect(_paint)
+	add_child(panel)
+	portrait = Art.new()
+	var side := 212.0 if compact else (222.0 if kind == "chip" else 258.0)
+	portrait.setup(kind, data, side)
+	portrait.position = Vector2((size.x - side) * .5, 57)
+	panel.add_child(portrait)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		selected.emit(index)
+
+
+func _process(delta: float) -> void:
+	var target := 1.0 if hover else 0.0
+	if progress >= 1.0 and lift == target:
+		return
+	progress = minf(1.0, progress + delta * 3.8)
+	lift = move_toward(lift, target, delta * 9)
+	panel.modulate.a = maxf(progress, 0)
+	panel.position.y = 36 * pow(1.0 - maxf(progress, 0), 2) - 12.0 * lift
+	panel.queue_redraw()
+
+
+func _shape(rect: Rect2, cut: float) -> PackedVector2Array:
+	var a := rect.position
+	var b := rect.end
+	return PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x, a.y), b - Vector2(0, cut),
+		b - Vector2(cut, 0), Vector2(a.x, b.y), a + Vector2(0, cut), a + Vector2(cut, 0)])
+
+
+func _text(font: Font, label: String, baseline: float, px: int, ink: Color, at_x := -1.0, limit := -1.0) -> void:
+	if at_x < 0.0:
+		at_x = size.x * .5
+	if limit < 0.0:
+		limit = size.x - 36.0
+	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	while width > limit and px > 13:
+		px -= 1
+		width = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	panel.draw_string(font, Vector2(roundf(at_x - width * .5), baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+
+
+func _paint() -> void:
+	var font := ThemeDB.fallback_font
+	var box := Rect2(Vector2.ZERO, size)
+	var shell := _shape(box, 23.0)
+	var mid := size.x * .5
+	var edge := size.y
+	var split := portrait.position.y + portrait.size.y + 19.0
+	var accent := color.lerp(Color.WHITE, .19)
+	# Black glass above, matte violet below. The trim lights up on hover.
+	panel.draw_colored_polygon(_shape(box.grow(6.0), 26.0), Color("090711"))
+	panel.draw_colored_polygon(shell, Color("181427").lerp(color, .025 + .05 * lift))
+	panel.draw_colored_polygon(_shape(Rect2(2, 2, size.x - 4, split - 2), 22), Color("0b0914"))
+	for i in range(22, 0, -1):
+		panel.draw_circle(Vector2(mid, (split + 34) * .5), i * (split - 37) / 44, Color(color, .011 + .006 * lift))
+	panel.draw_polyline(shell, Color(accent, .57 + .43 * lift), 2.0 + lift, true)
+	panel.draw_line(Vector2(24, 1), Vector2(96, 1), accent, 4, true)
+	for i in 3:
+		var p := Vector2(size.x - 53 + 11 * i, edge - 8)
+		panel.draw_line(p, p + Vector2(6, -8), Color(accent, .45 + .25 * lift), 4.0, true)
+	var number_box := Rect2(20, 16, 38, 32)
+	panel.draw_rect(number_box, Color(color, .14))
+	panel.draw_rect(number_box, Color(color, .65), false, 1.5)
+	_text(font, str(index + 1), 39, 20, Color.WHITE, 39)
+	var family: String = DB.GROUP_NAMES[data.color] if kind == "chip" else String(data.color).to_upper()
+	var w := font.get_string_size(family, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_text(font, family, 39, 16, accent, size.x - w * .5 - 22)
+	panel.draw_line(Vector2(0, split), Vector2(size.x, split), Color(color, .33), 2)
+	for n in [12, 6, 3]:
+		panel.draw_line(Vector2(mid - 49, split), Vector2(mid + 49, split), Color(color, 2.5 / n), n)
+	panel.draw_line(Vector2(mid - 47, split), Vector2(mid + 47, split), Color.WHITE, 1.4)
+	_text(font, data.name, split + 47, 29, Color.WHITE)
+	if compact:
+		_text(font, key_label + "   /   +1 CHARGE", edge - 30, 18, accent)
+		return
+	var desc_color := Color("ded9eb") if not data.has("bad") else Color("86f8b2")
+	panel.draw_multiline_string(font, Vector2(24, split + 88), data.desc, HORIZONTAL_ALIGNMENT_CENTER, size.x - 48, 20, -1, desc_color)
+	if data.has("bad"):
+		panel.draw_multiline_string(font, Vector2(24, split + 147), data.bad, HORIZONTAL_ALIGNMENT_CENTER, size.x - 48, 20, -1, Color("ff7d8f"))
+	else:
+		panel.draw_line(Vector2(26, edge - 68), Vector2(size.x - 26, edge - 68), Color(accent, .17))
+		if kind == "chip":
+			_text(font, _synergy(), edge - 30, 17, accent)
+		else:
+			_text(font, "%s     /     %ds COOLDOWN" % [key_label, int(data.cd)], edge - 30, 18, accent)
+
+
+func _synergy() -> String:
+	var n: int = Run.count(data.color) + 1
+	for t in Synergy.TIERS.size():
+		if n == Synergy.TIERS[t]:
+			return "%s   /   %s" % [Synergy.TIER_NAMES[t], Synergy.SYNERGIES[data.color].tiers[t]]
+		if n < Synergy.TIERS[t]:
+			return "%s SYNERGY    %d / %d" % [String(data.color).to_upper(), n, Synergy.TIERS[t]]
+	return "SYNERGY MAXED"
