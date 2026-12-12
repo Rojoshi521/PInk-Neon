@@ -1,5 +1,5 @@
 extends "res://tools/player_rig.gd"
-## Bake the Photographer's 8-way player poses. Run after importing the atlas:
+## Bake Snapshot's 8-way player poses. Run after importing the atlas:
 ## godot --headless --path . --script res://tools/build_photographer_frames.gd
 const ART := "res://art/photographer/neon/photographer"
 # Horizontal centers and sole heights within the corresponding sheet row.

@@ -16,11 +16,11 @@ signal character_changed
 
 # Keep the last choice highlighted on retry. A new run still opens the picker.
 const CHARACTERS := {
-	"protagonist": {"name": "Protagonist", "accent": Color("#ff4994"),
+	"protagonist": {"name": "Gunslinger", "accent": Color("#ff4994"),
 		"frames": "res://art/protagonist/neon/player_frames.res"},
-	"photographer": {"name": "Photographer", "accent": Color("#ffb634"),
+	"photographer": {"name": "Snapshot", "accent": Color("#ffb634"),
 		"frames": "res://art/photographer/neon/player_frames.res"},
-	"volt": {"name": "Volt", "accent": Color("#bcf33d"),
+	"volt": {"name": "Ronin", "accent": Color("#bcf33d"),
 		"frames": "res://art/volt/neon/player_frames.res"},
 }
 var character := "protagonist":

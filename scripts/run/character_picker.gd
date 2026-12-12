@@ -43,7 +43,7 @@ func _show_pose() -> void:
 	var action: String = POSES.keys()[pose]
 	for i in previews.size():
 		var actor := previews[i]
-		# The three-quarter right view shows Volt's lens and the hero's wristband.
+		# The three-quarter right view shows Ronin's lens and Gunslinger's wristband.
 		var direction: String = FACING[posmod(-turn if ids[i] == "photographer" else turn, FACING.size())]
 		actor.play(action + "_" + direction)
 		actor.position = _card(i).get_center() + Vector2(0, 177)
