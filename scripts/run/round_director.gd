@@ -9,7 +9,7 @@ extends Node2D
 const ChipPicker = preload("res://scripts/run/chip_picker.gd")
 const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
-const Difficulty = preload("res://scripts/run/difficulty.gd")
+const Pickup = preload("res://scripts/run/scrap_pickup.gd")
 
 const ZONES := [
 	{"name": "LOADING YARD", "rect": [-3.0, 11.0, 6.5, 17.0]},
@@ -222,7 +222,7 @@ func _start_round(new_area: bool) -> void:
 
 
 func _roster() -> Array:
-	return Difficulty.roster(Run.round_num)
+	return Run.wave_roster()
 
 
 func _spawn_wave(z: int) -> void:
@@ -271,6 +271,7 @@ func _spawn_spot(z: int, player: Node2D, nav_map: RID, used: Array):
 
 ## Called by every enemy that goes down for good.
 func on_enemy_down(npc: Node) -> void:
+	Pickup.drop_for(npc, get_tree().get_first_node_in_group("player"), false)
 	alive.erase(npc)
 	if phase == Phase.FIGHT and alive.is_empty():
 		_round_cleared()
@@ -301,13 +302,13 @@ func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
 	var picker := ChipPicker.new()
-	picker.choices = Run.roll_chips(4 if Run.has("black_market") else 3)
-	picker.picked.connect(_on_chip_picked)
+	picker.prepare_chest()
+	picker.picked.connect(_on_chips_picked)
 	add_child(picker)
 
 
-func _on_chip_picked(id: String) -> void:
-	Run.add_chip(id)
+func _on_chips_picked(ids: Array) -> void:
+	Run.add_chips(ids)
 	Run.round_num += 1
 	if _chest:
 		_chest.vanish()

@@ -105,6 +105,10 @@ func passive_value(id: String) -> float:
 
 func chip_details(id: String) -> Dictionary:
 	var data := ChipDB.get_chip(id)
+	if id == "black_market" and has("high_roller"):
+		data = data.duplicate()
+		data.desc = "Adds one chip to the High Roller draw pool each round."
+		return data
 	var slot := PASSIVE_CHIPS.find(id)
 	if slot < 0:
 		return data
@@ -118,10 +122,25 @@ func chip_details(id: String) -> Dictionary:
 
 
 func add_chip(id: String) -> void:
-	if chips.has(id) or ChipDB.get_chip(id).is_empty():
-		return
-	chips.append(id)
-	_rebuild()
+	add_chips([id])
+
+
+## Install a pair together so stat changes and synergies resolve only once.
+func add_chips(ids: Array) -> void:
+	var before := chips.size()
+	for id in ids:
+		if not chips.has(id) and not ChipDB.get_chip(id).is_empty():
+			chips.append(id)
+	if chips.size() != before:
+		_rebuild()
+
+
+func augment_limit() -> int:
+	return 3 if has("power_trip") else 4
+
+
+func active_augments() -> Array:
+	return augments.slice(0, augment_limit())
 
 
 ## Recalculate stats and color bonuses once for the whole transaction.
@@ -203,6 +222,24 @@ func enemy_health_mult() -> float:
 
 func enemy_damage_mult() -> float:
 	return Difficulty.damage_mult(round_num, has("black_market"))
+
+
+func wave_roster() -> Array:
+	var wave := Difficulty.roster(round_num)
+	if has("wanted"):
+		# Reserve a spawn for the extra elite even on crowded maps.
+		wave.push_front(Difficulty.ENDLESS_ELITES.pick_random())
+	return wave
+
+
+## High Roller draws two distinct rewards from the usual round chest.
+## Extra choice bonuses expand that pool. Shops still use roll_chips directly.
+func chest_offers(bonus := 0) -> Array:
+	var offer := roll_chips((4 if has("black_market") else 3) + bonus)
+	if has("high_roller"):
+		offer.shuffle()
+		return offer.slice(0, 2)
+	return offer
 
 
 ## Picks the chips a chest offers: `count` different ones you don't have yet. Each card has a

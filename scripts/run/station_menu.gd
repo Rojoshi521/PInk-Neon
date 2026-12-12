@@ -190,7 +190,10 @@ func main() -> void:
 			if hub.director and Run.round_num + 1 == hub.director.VICTORY_ROUND:
 				feedback.text = "The final wave has no chest. Only overload is available."
 			else:
-				_option("Keep running", "The next round’s chest offers one extra chip to choose from.", _power.bind("bonus"))
+				var bonus := "The next round’s chest offers one extra chip to choose from."
+				if Run.has("high_roller"):
+					bonus = "Add one option to the next High Roller draw. You still get two chips."
+				_option("Keep running", bonus, _power.bind("bonus"))
 		"tuner":
 			if hub.next_color != "":
 				feedback.text = "Lights already tuned for next round."
@@ -222,7 +225,7 @@ func main() -> void:
 				feedback.text = "Come back with a chip to sell or trade."
 		"rehab":
 			_page("Choose an augment")
-			for i in Run.augments.size():
+			for i in Run.active_augments().size():
 				var a := Aug.get_aug(Run.augments[i])
 				_option(KEYS[i] + "    " + a.name, a.desc, _rehab.bind(i),0,Chips.COLORS[a.color], "augment", a)
 		"workbench":
@@ -271,9 +274,9 @@ func _reroll() -> void:
 func _buy(id: String, slot := -1) -> void:
 	if Run.scrap < PRICE or Run.has(id):
 		return
-	if id == "capacitor" and slot < 0 and Run.augments.size() > 1:
+	if id == "capacitor" and slot < 0 and Run.active_augments().size() > 1:
 		_page("Choose the extra charge")
-		for i in Run.augments.size():
+		for i in Run.active_augments().size():
 			var a := Aug.get_aug(Run.augments[i])
 			_option(KEYS[i], a.name, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
 		_back()
@@ -394,15 +397,26 @@ func _spin() -> void:
 func _power(choice: String) -> void:
 	if not hub.director and choice == "bonus":
 		# F6 has no wave chest, so let the player try the extra choice here.
+		var rewards := Run.chest_offers(1)
+		if rewards.is_empty():
+			feedback.text = "All chips collected."
+			return
+		if Run.has("high_roller"):
+			if "capacitor" in rewards:
+				Run.capacitor_slot = 0
+			Run.add_chips(rewards)
+			var names := rewards.map(func(id): return Run.chip_details(id).name)
+			_done("High Roller   /   " + " + ".join(names))
+			return
 		_page("Playtest chest   /   +1 choice")
-		for id in Run.roll_chips(5 if Run.has("black_market") else 4):
+		for id in rewards:
 			var data := Run.chip_details(id)
 			_option(data.name, _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
 		return
 	hub.next_power = choice
 	if not hub.director:
 		hub.start_round(hub.terrain)
-	_done("Generator   /   " + ("Blackout" if choice == "dark" else "+1 choice in the next round’s chest"))
+	_done("Generator   /   " + ("Blackout" if choice == "dark" else "+1 option in the next round’s chest"))
 
 
 func _sample_chip(id: String) -> void:

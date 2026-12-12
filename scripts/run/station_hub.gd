@@ -245,11 +245,7 @@ func reward(reason: String) -> void:
 
 
 func on_enemy_down(npc: Node) -> void:
-	if economy:
-		var pickup := Pickup.new()
-		pickup.player = player
-		pickup.position = npc.position
-		npc.get_parent().add_child(pickup)
+	Pickup.drop_for(npc, player, economy)
 	if guards.has(npc):
 		guards.erase(npc)
 		if guards.is_empty() and encounter == "beacon":

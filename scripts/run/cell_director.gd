@@ -20,7 +20,6 @@ const ChipPicker = preload("res://scripts/run/chip_picker.gd")
 const PiecePicker = preload("res://scripts/run/piece_picker.gd")
 const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
-const Difficulty = preload("res://scripts/run/difficulty.gd")
 
 const OfferPicker = preload("res://scripts/run/offer_picker.gd")
 
@@ -257,7 +256,7 @@ func _spawn_wave() -> void:
 	var player := _player()
 	var nav_map := get_world_2d().navigation_map
 	var used: Array = []
-	for kind in Difficulty.roster(Run.round_num):
+	for kind in Run.wave_roster():
 		var spot = _spawn_spot(player, nav_map, used)
 		if spot == null:
 			continue
@@ -357,14 +356,14 @@ func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
 	var p := ChipPicker.new()
-	p.choices = Run.roll_chips((4 if Run.has("black_market") else 3) + stations.chest_bonus)
-	p.picked.connect(_on_chip_picked)
+	p.prepare_chest(stations.chest_bonus)
+	p.picked.connect(_on_chips_picked)
 	picker = p
 	add_child(p)
 
 
-func _on_chip_picked(id: String) -> void:
-	Run.add_chip(id)
+func _on_chips_picked(ids: Array) -> void:
+	Run.add_chips(ids)
 	Run.round_num += 1
 	if chest:
 		chest.vanish()
@@ -372,7 +371,7 @@ func _on_chip_picked(id: String) -> void:
 	picker = null
 	await get_tree().process_frame
 	# every few rounds: a new Neural Augment (1 of 3), until all four keys are filled
-	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < 4:
+	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < Run.augment_limit():
 		var ap := OfferPicker.new()
 		ap.kind = "augment"
 		ap.title = "NEW NEURAL AUGMENT"

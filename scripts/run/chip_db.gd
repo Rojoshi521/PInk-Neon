@@ -99,6 +99,10 @@ const CHIPS := [
 	{"id": "black_market", "color": "corrupted", "name": "BLACK MARKET", "desc": "Additional microchip choice after every round", "bad": "Enemies are stronger", "mods": {}},
 	{"id": "addiction", "color": "corrupted", "name": "ADDICTION", "desc": "Temporary buffs last twice as long", "bad": "Debuff when buffs expire", "mods": {"buff_time": 1.0}},
 	{"id": "system_failure", "color": "corrupted", "name": "SYSTEM FAILURE", "desc": "+25% to all offensive statistics", "bad": "Shields are disabled", "mods": {"dmg": 0.25, "fire_rate": 0.25, "crit": 0.05, "crit_dmg": 0.25, "ability_dmg": 0.25}},
+	{"id": "high_roller", "color": "corrupted", "name": "HIGH ROLLER", "desc": "Get two chips per round chest.", "bad": "Both are chosen at random.", "mods": {}},
+	{"id": "power_trip", "color": "corrupted", "name": "POWER TRIP", "desc": "Equipment recharges 75% faster.", "bad": "The fourth augment slot is disabled.", "mods": {}},
+	{"id": "black_heart", "color": "corrupted", "name": "BLACK HEART", "desc": "+75% maximum health.", "bad": "All healing is 50% less effective.", "mods": {"max_health": 0.75}},
+	{"id": "wanted", "color": "corrupted", "name": "WANTED", "desc": "Elites drop 15 extra Scrap each.", "bad": "One extra elite joins each wave.", "mods": {}},
 ]
 
 

@@ -35,10 +35,20 @@ var overdrive_ready := false
 var overdrive_time := 0.0
 var _fracture_time := 0.0
 var _beacon: Node2D = null               # Extraction Beacon that's been dropped
+var _equipment_rate := 1.0
 
 
 func _ready() -> void:
+	Run.chips_changed.connect(_sync_equipment_rate)
+	_sync_equipment_rate()
 	refresh()
+
+
+func _sync_equipment_rate() -> void:
+	# Preserve the portion already recharged when Power Trip is bought or sold.
+	var rate := 1.75 if Run.has("power_trip") else 1.0
+	cd_left[EQ] *= _equipment_rate / rate
+	_equipment_rate = rate
 
 
 ## Takes the loadout (Run.augments + Run.equipment, from the loadout screen) and fills every charge.
@@ -66,7 +76,7 @@ func sync_augments() -> void:
 ## The augment keys that have something on them (fewer than 4 early in a run).
 func filled() -> Array:
 	var out := []
-	for i in 4:
+	for i in Run.augment_limit():
 		if slots[i] != "":
 			out.append(i)
 	return out
@@ -93,7 +103,7 @@ func max_charges(i: int) -> int:
 func length(i: int) -> float:
 	var a := aug(i)
 	if i == EQ:
-		return a.get("cd", 20.0) * Run.mult("equip_cd") * (.8 if Run.equipment_level >= 2 else 1.0)
+		return a.get("cd", 20.0) * Run.mult("equip_cd") * (.8 if Run.equipment_level >= 2 else 1.0) / _equipment_rate
 	return a.get("cd", 10.0) * Run.mult("ability_cd") * (.8 if Run.upgraded_augments.has(slots[i]) else 1.0)
 
 
@@ -142,6 +152,8 @@ func _physics_process(delta: float) -> void:
 	if _beacon != null and not is_instance_valid(_beacon):
 		_beacon = null
 	for i in 5:
+		if i < EQ and i >= Run.augment_limit():
+			continue
 		if charges[i] > max_charges(i):
 			charges[i] = max_charges(i)
 		if i == EQ and _beacon != null:
@@ -164,6 +176,8 @@ func _physics_process(delta: float) -> void:
 
 
 func use(i: int) -> void:
+	if i >= Run.augment_limit():
+		return
 	var a := aug(i)
 	var id: String = a.id
 	# things that need a target: nothing there = not used up
@@ -188,7 +202,7 @@ func use(i: int) -> void:
 	if cd_left[i] <= 0.0:
 		cd_left[i] = length(i)
 	if id == "reboot_aug":
-		for j in 4:
+		for j in Run.augment_limit():
 			if j != i:
 				charges[j] = max_charges(j)
 				cd_left[j] = 0.0
@@ -210,7 +224,7 @@ func use(i: int) -> void:
 	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
 		last_id = id
 	if Run.syn("purple", 2):
-		for j in 4:
+		for j in Run.augment_limit():
 			if j != i:
 				_reduce(j, 1.5)
 	# purple Ascension: using all four (all you have, early in a run) charges Neural Overdrive
@@ -261,7 +275,7 @@ func try_overdrive() -> void:
 	overdrive_ready = false
 	_od_used = [false, false, false, false]
 	overdrive_time = 8.0
-	for i in 4:
+	for i in Run.augment_limit():
 		charges[i] = max_charges(i)
 		cd_left[i] = 0.0
 	player._say("NEURAL OVERDRIVE", "purple")
@@ -604,6 +618,8 @@ func _blink(eff: float) -> void:
 # ---------------------------------------------------------------- chips that touch cooldowns
 
 func _reduce(i: int, seconds: float) -> void:
+	if i < EQ and i >= Run.augment_limit():
+		return
 	if charges[i] < max_charges(i):
 		cd_left[i] -= seconds
 
@@ -618,6 +634,8 @@ func reduce_all(seconds: float) -> void:
 func reset_random() -> void:
 	var waiting := []
 	for i in 5:
+		if i < EQ and i >= Run.augment_limit():
+			continue
 		if charges[i] < max_charges(i):
 			waiting.append(i)
 	if waiting.is_empty():

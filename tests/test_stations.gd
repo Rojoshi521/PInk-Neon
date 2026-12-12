@@ -233,9 +233,11 @@ func _live(layout: Dictionary) -> void:
 	_defeat(director.alive)
 	check(run.chips.size() == n and hub.bounty == "", "Failed bounty was paid")
 	director.chest_opened()
-	# The random first pick can also grant Black Market's extra choice.
+	# The first pick may change the offer. High Roller always deals two.
 	var expected := 5 if run.has("black_market") else 4
-	check(director.picker.choices.size() == expected, "Next chest bonus")
+	if run.has("high_roller"):
+		expected = 2
+	check(hub.chest_bonus == 1 and director.picker.choices.size() == expected, "Next chest bonus")
 	paused = false
 	level.free()
 	await _frames()

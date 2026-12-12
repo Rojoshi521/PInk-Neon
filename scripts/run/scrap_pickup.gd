@@ -4,6 +4,17 @@ var player: Node2D
 var value := 5
 
 
+static func drop_for(npc: Node2D, actor: Node2D, economy: bool) -> void:
+	var bonus := 15 if Run.has("wanted") and npc.get("is_elite") == true else 0
+	if not economy and bonus == 0:
+		return
+	var pickup := new()
+	pickup.player = actor
+	pickup.value = (pickup.value if economy else 0) + bonus
+	pickup.position = npc.position
+	npc.get_parent().add_child(pickup)
+
+
 func _process(_delta: float) -> void:
 	if is_instance_valid(player) and not player.dead:
 		var d := (player.global_position - global_position) * Vector2(1, 2)

@@ -201,6 +201,14 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 	for i in 4:
 		var key: String = ab.KEYS[i]
 		var r := Rect2(Vector2(x0 + i * (box + gap), y0), Vector2(box, box))
+		if i >= Run.augment_limit():
+			var lock := ChipDB.COLORS.corrupted.lerp(Color.WHITE, .3)
+			draw_rect(r, Color("#200d1c"))
+			draw_rect(r, lock, false, 2.5)
+			_text(font, r.position + Vector2(8, 26), key, 24, lock)
+			_text(font, r.position + Vector2(10, 56), "LOCKED", 14, lock)
+			_text(font, r.position + Vector2(1, box + 16), "POWER TRIP", 12, lock)
+			continue
 		var usable: bool = ab.charges[i] > 0
 		var col: Color = ab.slot_color(i)
 		draw_rect(r, Color(0.05, 0.02, 0.08, 0.85))

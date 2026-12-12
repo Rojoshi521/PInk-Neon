@@ -172,7 +172,7 @@ func _run() -> void:
 	var chest = load("res://scripts/run/chip_picker.gd").new()
 	chest.choices = ["lightborn","marksman","vitality","capacitor","heavy_metal"]
 	root.add_child(chest)
-	chest.picked.connect(_record)
+	chest.picked.connect(func(ids): _record(ids[0]))
 	await _show(chest, "pick_chip")
 	_number(4)
 	_check(chest._asking_ability and chest._cards.size() == 4 and paused, "Extra charge picker")
@@ -186,7 +186,7 @@ func _run() -> void:
 		var pink = load("res://scripts/run/chip_picker.gd").new()
 		pink.choices = run.PASSIVE_CHIPS.duplicate()
 		root.add_child(pink)
-		pink.picked.connect(_record)
+		pink.picked.connect(func(ids): _record(ids[0]))
 		await _show(pink, "pick_pink_" + character)
 		for i in 3:
 			var card: Dictionary = pink._cards[i].data

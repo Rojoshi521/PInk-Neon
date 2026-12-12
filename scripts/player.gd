@@ -1116,11 +1116,15 @@ func _deflect(attacker) -> void:
 	b.global_position = global_position - Vector2(0, 110.0 + height)
 
 
+func _healing_rate() -> float:
+	return 0.5 if Run.has("black_heart") else 1.0
+
+
 ## Biological Overflow converts healing past full into bonus health.
 func heal(amount: float) -> void:
 	if dead or amount <= 0.0:
 		return
-	amount *= Run.mult("heal_recv")
+	amount *= Run.mult("heal_recv") * _healing_rate()
 	var room := max_health - health
 	health = minf(max_health, health + amount)
 	if amount > room and Run.syn("green", 3):
@@ -1524,7 +1528,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	if rebirth_time > 0.0:
 		regen += max_health * 0.05         # green Ascension: Rebirth
 	if regen > 0.0 and health < max_health:
-		health = minf(max_health, health + regen * delta)
+		health = minf(max_health, health + regen * delta * _healing_rate())
 	# bleeding and poison
 	_status_tick += delta
 	if _status_tick >= 0.5:
@@ -1744,7 +1748,7 @@ func _on_absorbed(amount: float) -> void:
 func _start_rebirth() -> void:
 	immortal_reserve = 0.0
 	rebirth_time = 8.0
-	health = minf(max_health, health + max_health * 0.4)
+	health = minf(max_health, health + max_health * 0.4 * _healing_rate())
 	statuses.clear()
 	_say("REBIRTH", "green")
 
@@ -1823,7 +1827,7 @@ func _update_augment_effects(delta: float) -> void:
 	if _hot_left > 0.0:
 		var h := minf(_hot_left, _hot_rate * delta)
 		_hot_left -= h
-		health = minf(max_health, health + h)
+		health = minf(max_health, health + h * _healing_rate())
 	# Shield Surge: refill even while being hit
 	if surge_shield_time > 0.0 and shield < max_shield():
 		restore_shield(shield_regen * Run.mult("shield_regen") * delta)
@@ -1877,7 +1881,7 @@ func rewind(seconds: float) -> void:
 	preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "deja_vu", global_position)
 	on_piece = null
 	_update_height()
-	health = s.hp
+	health = minf(s.hp, max_health)
 	shield = minf(s.shield, max_shield())
 	reserves.timed = s.over if reserves.timed_left > 0.0 else 0.0
 	reserves.stored = s.stored

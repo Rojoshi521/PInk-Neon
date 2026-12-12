@@ -11,6 +11,7 @@ var data: Dictionary
 var kind: String
 var key_label: String
 var compact: bool
+var rewards_of_color := 0
 var color: Color
 var portrait: Control
 var panel := Control.new()
@@ -102,7 +103,10 @@ func _paint() -> void:
 	var number_box := Rect2(20, 16, 38, 32)
 	panel.draw_rect(number_box, Color(color, .14))
 	panel.draw_rect(number_box, Color(color, .65), false, 1.5)
-	_text(font, str(index + 1), 39, 20, Color.WHITE, 39)
+	if rewards_of_color > 0:
+		panel.draw_polyline(PackedVector2Array([Vector2(30,32), Vector2(37,39), Vector2(49,25)]), accent, 3, true)
+	else:
+		_text(font, str(index + 1), 39, 20, Color.WHITE, 39)
 	var family: String = DB.GROUP_NAMES[data.color] if kind == "chip" else String(data.color).to_upper()
 	if data.has("passive_slot"):
 		family = "PINK   /   PASSIVE %d" % data.passive_slot
@@ -129,7 +133,7 @@ func _paint() -> void:
 
 
 func _synergy() -> String:
-	var n: int = Run.count(data.color) + 1
+	var n: int = Run.count(data.color) + maxi(1, rewards_of_color)
 	for t in Synergy.TIERS.size():
 		if n == Synergy.TIERS[t]:
 			return "%s   /   %s" % [Synergy.TIER_NAMES[t], Synergy.SYNERGIES[data.color].tiers[t]]
