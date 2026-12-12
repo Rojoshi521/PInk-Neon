@@ -58,6 +58,8 @@ var _banner_sub := ""
 var _banner_t := 0.0
 var _ui: CanvasLayer
 var _walls: StaticBody2D
+var stations
+var last_piece: Node2D
 
 
 func _ready() -> void:
@@ -76,6 +78,9 @@ func _ready() -> void:
 	banner.name = "Banner"
 	_ui.add_child(banner)
 	layout = MapLayout.new()
+	stations = preload("res://scripts/run/station_hub.gd").new()
+	add_child(stations)
+	stations.setup(_player(), _world(), self)
 	var themes := CellDB.themes()
 	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
 	_attach(first, Vector2i.ZERO)
@@ -123,6 +128,8 @@ func _attach(piece: Dictionary, at: Vector2i) -> void:
 	node.position = CellBuilder.tile_pos(o.x, o.y)
 	node.set_meta("grid", at)
 	_world().add_child(node)
+	last_piece = node
+	stations.register(node)
 	for part in _world().get_children():
 		if part.has_meta("grid") and part.has_node("Rim"):
 			part.get_node("Rim").connect_piece(part.get_meta("grid"), layout)
@@ -197,6 +204,7 @@ func _rebake_nav() -> void:
 # ---------------------------------------------------------------- rounds
 
 func _start_round() -> void:
+	stations.start_round(last_piece)
 	var piece: Dictionary = layout.pieces[newest]
 	history.append({"round": Run.round_num, "spot": newest, "theme": piece.theme, "layout": piece.layout,
 		"cells": piece.cells.map(func(c): return c.id)})
@@ -307,12 +315,16 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 
 ## Called by every enemy that goes down for good.
 func on_enemy_down(npc: Node) -> void:
+	stations.on_enemy_down(npc)
+	if not alive.has(npc):
+		return
 	alive.erase(npc)
 	if phase == Phase.FIGHT and alive.is_empty():
 		_round_cleared()
 
 
 func _round_cleared() -> void:
+	stations.end_round()
 	var player := _player()
 	if player:
 		player.on_round_end()
@@ -347,7 +359,7 @@ func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
 	var p := ChipPicker.new()
-	p.choices = Run.roll_chips(4 if Run.has("black_market") else 3)
+	p.choices = Run.roll_chips((4 if Run.has("black_market") else 3) + stations.chest_bonus)
 	p.picked.connect(_on_chip_picked)
 	picker = p
 	add_child(p)

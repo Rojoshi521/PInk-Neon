@@ -26,6 +26,10 @@ var harvest_health := 0.0          # max health gained from Harvest
 var borrowed_health := 0.0         # max health lost to Borrowed Time
 var capacitor_slot := -1           # which ability Capacitor gave an extra charge (0-3)
 var kills := 0
+var scrap := 20
+var equipment_level := 1
+var upgraded_augments := {}
+var dashes := 0
 
 # Neural Augments: the 4 abilities picked on the loadout screen (Q F C V). The last loadout is
 # kept between runs so it's already selected next time.
@@ -45,6 +49,10 @@ func new_run() -> void:
 	borrowed_health = 0.0
 	capacitor_slot = -1
 	kills = 0
+	scrap = 20
+	equipment_level = 1
+	upgraded_augments.clear()
+	dashes = 0
 	_rebuild()
 
 
@@ -56,6 +64,19 @@ func add_chip(id: String) -> void:
 	if chips.has(id):
 		return
 	chips.append(id)
+	_rebuild()
+
+
+## Recalculate stats and color bonuses once for the whole transaction.
+func exchange_chips(give: Array, receive := "") -> void:
+	for id in give:
+		chips.erase(id)
+		if id == "capacitor":
+			capacitor_slot = -1
+	if receive != "":
+		if receive == "capacitor":
+			capacitor_slot = 0
+		chips.append(receive)
 	_rebuild()
 
 

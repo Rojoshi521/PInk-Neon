@@ -22,6 +22,8 @@ var overlay := Control.new()
 var player: CharacterBody2D
 var boundary: StaticBody2D
 var rim: Node2D
+var stations: CanvasLayer
+var previous_augments: Array
 var busy := false
 var selected := -1
 var tool := ""
@@ -382,7 +384,16 @@ func edit(action: String) -> void:
 
 func play() -> void:
 	choose("")
-	get_node("/root/Run").loadout_done = true
+	view.get_parent().mouse_filter = MOUSE_FILTER_STOP
+	var run := get_node("/root/Run")
+	run.new_run()
+	run.loadout_done = true
+	previous_augments = run.augments
+	run.augments = ["spectral_pulse"]
+	if cell.props.any(func(pr): return pr[0].begins_with(Palette.Stations.PREFIX)):
+		run.scrap = 100
+		for id in ["lightborn", "darkwalker", "barrier"]:
+			run.add_chip(id)
 	if cell.size == DB.BIG:
 		rim = preload("res://scripts/map/city_rim.gd").new()
 		rim.z_index = -8
@@ -391,14 +402,24 @@ func play() -> void:
 	boundary = Grid.ring_body(Vector2i.ZERO, cell.size)
 	world.add_child(boundary)
 	player = load("res://scenes/player.tscn").instantiate()
+	player.set_meta("workshop_test", true)
 	player.get_node("Camera2D").enabled = false
 	player.position = _pos(cell.spot)
 	world.add_child(player)
+	built.set_meta("workshop_size", cell.size)
+	stations = load("res://scripts/run/station_hub.gd").new()
+	add_child(stations)
+	stations.setup(player, built)
 	fit()
 	changed.emit()
 
 
 func stop() -> void:
+	view.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
+	stations.free()
+	var run := get_node("/root/Run")
+	run.augments = previous_augments
+	run.new_run()
 	if rim:
 		rim.free()
 	player.free()

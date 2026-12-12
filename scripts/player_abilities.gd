@@ -82,14 +82,16 @@ func slot_color(i: int) -> Color:
 
 
 func max_charges(i: int) -> int:
+	if i == EQ and Run.equipment_level >= 3:
+		return 2
 	return 2 if Run.capacitor_slot == i else 1
 
 
 func length(i: int) -> float:
 	var a := aug(i)
 	if i == EQ:
-		return a.get("cd", 20.0) * Run.mult("equip_cd")        # Technician
-	return a.get("cd", 10.0) * Run.mult("ability_cd")
+		return a.get("cd", 20.0) * Run.mult("equip_cd") * (.8 if Run.equipment_level >= 2 else 1.0)
+	return a.get("cd", 10.0) * Run.mult("ability_cd") * (.8 if Run.upgraded_augments.has(slots[i]) else 1.0)
 
 
 func dmg_mult() -> float:
@@ -678,6 +680,12 @@ func _aim_dir() -> Vector2:
 	return d.normalized() if d.length() > 5.0 else player.facing_vector()
 
 
+func equipment_bonus() -> String:
+	return {"red":"35% more equipment damage.", "orange":"Recover one dash.",
+		"purple":"Reduce augment timers by 4 seconds.", "blue":"Gain 25 overshield for 8 seconds.",
+		"green":"Heal 15 HP.", "pink":"Reduce exposure by 35."}.get(aug(EQ).get("color",""),"")
+
+
 func use_equipment() -> void:
 	var e := aug(EQ)
 	var id: String = e.get("id", "")
@@ -695,6 +703,16 @@ func use_equipment() -> void:
 	var p = player
 	var col: Color = ChipDB.COLORS[e.color]
 	var dm := dmg_mult()
+	if Run.equipment_level >= 3:
+		match e.color:
+			"red": dm *= 1.35
+			"orange": p.dash_charges = mini(p.max_dash_charges(), p.dash_charges + 1)
+			"purple":
+				for i in filled():
+					_reduce(i, 4.0)
+			"blue": p.add_overshield(25.0, 8.0)
+			"green": p.heal(15.0)
+			"pink": p.exposure = maxf(0.0, p.exposure - 35.0)
 	match id:
 		# ---- red
 		"sentry_turret":

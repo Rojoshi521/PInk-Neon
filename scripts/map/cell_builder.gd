@@ -288,6 +288,9 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 		key = variants[rng.randi() % variants.size()]
 	var body := StaticBody2D.new()
 	body.name = key.to_pascal_case() + str(n)
+	if key.begins_with("station_"):
+		body.set_meta("station", key.trim_prefix("station_"))
+		body.set_meta("station_span", pr[4])
 	body.collision_mask = 0
 	body.position = at
 	root.add_child(body)

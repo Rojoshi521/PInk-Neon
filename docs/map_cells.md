@@ -29,6 +29,40 @@ share lights and cover with their neighbours. Each layout keeps your exact objec
 Later draft edits stay separate until you choose **Update in runs**. **Remove from
 runs** keeps the draft. **Save copy** starts a separate draft with a new identity.
 
+## Special terrain
+
+Choose **Special terrain** in the object palette, place a machine and leave room to
+walk up to its base. Press **E** to interact and **Esc** to close the menu. If a
+chest is also in reach, **E** opens the chest and **B** opens the machine.
+Shopping pauses the action. A dimmed machine is spent for this run.
+
+**Playtest** starts you with 100 Scrap and sample chips. You can try the fights
+immediately. Lighting changes apply to the current cell, **Keep running** opens
+a sample chest and the bounty starts a practice fight. Stopping the test clears
+rewards and upgrades.
+
+Use **Add to runs** to include the cell in its theme. In F5 runs with special
+terrain in the pool, you start with 20 Scrap and collect 5 more by walking over
+each enemy drop. Clear the regular wave before triggering a vault or beacon.
+Open the chest after the optional fight. Next-round choices are unavailable
+on the last round.
+
+| Station | Effect in a run |
+| --- | --- |
+| Microchip Vending Machine | Buy one of three chips for 15 Scrap. Each reroll costs 3. |
+| Generator | Overload it to leave at most one working light next wave, or keep it running for one extra choice in the next round's chest. |
+| Light Tuner | Choose the color of the next piece's working lights for one round. |
+| Vault | Defeat the guards and spend a total of 8 seconds in the ring for a rare chip. |
+| Elite Beacon | Defeat one Overseer for a rare chip. |
+| Bounty Board | Clear the next wave without dashing or in under 40 seconds, according to the contract you accept, for a rare chip. |
+| Chip Fence | Sell a chip for 8 Scrap or fuse two of one color into a different chip of that color. Repeatable. |
+| Augment Rehab | Swap one augment for a choice of three for 10 Scrap, or pay 15 to shorten its cooldown by 20%. |
+| Equipment Workbench | Level 2 costs 15 Scrap and shortens cooldown by 20%. Level 3 costs 25 and adds a second charge and a color bonus. |
+| Slot Machine | Spend 6 Scrap for one spin. Equal chances of a chip, a corrupted chip, 35% healing or an equipment upgrade. A full prize category pays 12 Scrap. |
+
+Challenge rewards draw from the unowned chips in `StationHub.RARE`. Completing
+that set changes further challenge payouts to 30 Scrap each.
+
 ## Built-in library
 
 > **97 playable cells in nine themes.** The original 88 layouts below share the new terrain

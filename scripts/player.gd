@@ -719,6 +719,7 @@ func fire(stats: Dictionary) -> void:
 
 
 func start_dash(input_dir: Vector2) -> void:
+	Run.dashes += 1
 	# Dash the way you're pressing; if you're standing still, dash the way you face.
 	if input_dir != Vector2.ZERO:
 		dash_direction = input_dir.normalized()
@@ -1061,6 +1062,12 @@ func _lose_health(damage: float, point: Vector2, big: bool) -> void:
 
 # Out of health: chips that save you, in this order, or down you go.
 func _fatal() -> void:
+	# A workshop fight must never reload the scene and erase an unsaved design.
+	if get_meta("workshop_test", false):
+		health = max_health
+		invulnerable = 2.0
+		_say("PLAYTEST RESET", "green")
+		return
 	if life_support_time > 0.0:
 		life_support_time = 0.0
 		health = max_health * 0.15

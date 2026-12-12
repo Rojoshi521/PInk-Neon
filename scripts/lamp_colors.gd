@@ -59,6 +59,8 @@ const LIGHT := {
 
 var colour := ""
 var atlas_light := false   # Cell-run fixtures share a shader across their y-sorted slices.
+var _grid_dark := false
+var _grid_color := ""
 var _wait := 0.0
 var _tween: Tween
 var _down := false              # betty head pushed down
@@ -107,6 +109,10 @@ func _process(delta: float) -> void:
 		return
 	if _forced_time > 0.0:
 		_forced_time -= delta
+		return
+	if _grid_dark or _grid_color != "":
+		if not _grid_dark and colour != _grid_color:
+			_set_colour(_grid_color)
 		return
 	_wait -= delta
 	if _wait > 0.0:
@@ -290,6 +296,8 @@ func _set_bounce(f: float) -> void:
 
 # 0 = light off, 1 = fully on. The lamp art stays; only the beam and the light dim.
 func _set_power(p: float) -> void:
+	if _grid_dark:
+		p = 0.0
 	if atlas_light:
 		_sprite.material.set_shader_parameter("power", p)
 	if _beam:
@@ -306,7 +314,7 @@ const Sparks = preload("res://scripts/effects/sparks.gd")
 
 ## Shot by a bullet (or caught in a blast). Enough damage breaks the light for a while.
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
-	if _off_time > 0.0 or colour == "":
+	if is_broken() or colour == "":
 		return
 	_hp -= damage
 	if _hp > 0.0:
@@ -334,7 +342,22 @@ func switch_off(seconds: float) -> void:
 
 
 func is_broken() -> bool:
-	return _off_time > 0.0
+	return _off_time > 0.0 or _grid_dark
+
+
+## Keep generator power separate from damage and temporary ability timers.
+func set_grid(dark: bool, tint: String) -> void:
+	var was_dark := _grid_dark
+	_grid_dark = dark
+	_grid_color = tint
+	if dark or tint != "":
+		if _tween:
+			_tween.kill()
+		if tint != "":
+			_set_colour(tint)
+		_set_power(0.0 if is_broken() else 1.0)
+	elif was_dark and not is_broken():
+		_set_power(1.0)
 
 
 func _switch_on() -> void:
@@ -350,7 +373,7 @@ func _switch_on() -> void:
 
 ## Holds the light at one colour for a while (the Sovereign chip).
 func force_colour(c: String, seconds: float) -> void:
-	if _off_time > 0.0 or not LIGHT.has(c):
+	if is_broken() or not LIGHT.has(c):
 		return
 	_forced_time = seconds
 	if c != colour:

@@ -6,7 +6,8 @@ const CB = preload("res://scripts/map/cell_builder.gd")
 const City = CB.City
 const Ground = CB.Ground
 
-const GROUPS := ["Essentials", "Floors", "Working lights", "Buildings", "Street props",
+const Stations = preload("res://scripts/run/station_db.gd")
+const GROUPS := ["Essentials", Stations.GROUP, "Floors", "Working lights", "Buildings", "Street props",
 	"Vehicles", "Decorative lights", "Structures", "Details", "Climbable", "Walls & fences",
 	"Interiors", "Other terrain"]
 const FAVORITES := ["floor:paving", "floor:lane", "floor:pink", "Streetlamp", "Betty", "HalfWall",
@@ -29,6 +30,12 @@ func _init() -> void:
 		templates[key] = [key, 0.0, 0.0, 0, false]
 		categories[key] = "Working lights" if key in CB.LIGHT_PROPS else "Street props"
 	for key in City.Atlas.REGIONS:
+		var station := Stations.kind("city:" + key)
+		if not station.is_empty():
+			var data: Array = Stations.ITEMS[station]
+			templates["city:" + key] = ["city:" + key, 0.0, 0.0, data[2], data[3], Vector2(.5,.86)]
+			categories["city:" + key] = Stations.GROUP
+			continue
 		var sheet: String = City.Atlas.REGIONS[key][0].get_basename()
 		var group := "Street props"
 		var width := 150.0
@@ -94,16 +101,24 @@ func items(group: String, query: String) -> Array:
 		if query.is_empty():
 			if categories[key] == group:
 				out.append(key)
-		elif (label(key) + " " + key + " " + categories[key]).containsn(query):
+		elif (label(key) + " " + key + " " + categories[key] + " " + caption(key)).containsn(query):
 			out.append(key)
 	return out
 
 
 static func label(key: String) -> String:
+	if key.begins_with(Stations.PREFIX):
+		return Stations.ITEMS[Stations.kind(key)][0]
 	if LABELS.has(key):
 		return LABELS[key]
 	var file := key.get_slice(":", 1).get_file() if key.contains(":") else key
 	return file.trim_prefix("bldg_").trim_prefix("fences_").trim_prefix("trash_").capitalize()
+
+
+static func caption(key: String) -> String:
+	if key.begins_with(Stations.PREFIX):
+		return Stations.ITEMS[Stations.kind(key)][1]
+	return label(key)
 
 
 static func thumbnail(key: String) -> Node2D:

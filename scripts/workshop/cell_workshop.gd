@@ -240,7 +240,7 @@ func _catalog() -> void:
 		var art := Palette.thumbnail(key)
 		art.position = Vector2(56,45)
 		b.add_child(art)
-		var label := _label(b, Palette.label(key), TEXT, 16)
+		var label := _label(b, Palette.caption(key), TEXT, 16)
 		label.size = Vector2(106, 25)
 		label.position = Vector2(3, 85)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -330,7 +330,7 @@ func _sync() -> void:
 	_state()
 	if playing:
 		mode.text = "Playtest    /    WASD to move"
-		_message("Press Esc to return to your layout. Playtest changes are discarded.")
+		_message("Press E near special terrain to interact. Esc closes a menu or returns to the editor. Playtest rewards are temporary.")
 	elif brush == "start":
 		mode.text = "Set player start"
 		_message("Click open ground for the player’s feet. The turquoise marker shows the start.")
@@ -349,6 +349,8 @@ func _sync() -> void:
 
 
 func _kind_hint(key: String) -> String:
+	if key.begins_with(Palette.Stations.PREFIX):
+		return "E to interact. " + Palette.Stations.ITEMS[Palette.Stations.kind(key)][4]
 	match canvas.palette.categories.get(key, ""):
 		"Working lights": return "This lights the play area."
 		"Decorative lights": return "Decoration only. Choose Working lights for gameplay lighting."
@@ -601,6 +603,8 @@ func _toggle_play() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if canvas.busy or (_dialog and _dialog.visible):
