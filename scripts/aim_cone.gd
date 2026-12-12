@@ -54,8 +54,8 @@ static func sector(player: Node) -> Dictionary:
 	var spread := deg_to_rad(player.current_spread)
 
 	# Fade just past the aim point, capped at the current range.
-	var gun_range: float = player.WEAPON_STATS[player.weapon()].range
-	var reach := clampf(dist, 120.0, gun_range * 0.85)
+	var gun_range: float = player.weapon_range()
+	var reach := minf(maxf(dist, 120.0), gun_range * 0.85)
 	var tail := minf(reach + maxf(90.0, reach * 0.3), gun_range)
 	return {"origin": player.global_position + muzzle, "dir": dir, "spread": spread, "reach": reach, "tail": tail}
 

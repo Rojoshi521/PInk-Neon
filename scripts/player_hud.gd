@@ -342,7 +342,7 @@ func _draw_ammo(view: Vector2, font: Font) -> void:
 	var col := Color(1, 0.9, 0.95) if left > mag * 0.25 else Color(1.0, 0.4, 0.35)
 	_text(font, Vector2(right - bw - sw, y + 14), big, 46, col, 6)
 	_text(font, Vector2(right - sw, y + 14), small, 24, Color(0.8, 0.7, 0.8))
-	var gun_name := w.to_upper()
+	var gun_name: String = player.weapon_stats[w].label
 	var nw := font.get_string_size(gun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_text(font, Vector2(right - nw, y - 34), gun_name, 16, Color(1.0, 0.5, 0.8))
 	if player.reload_timer > 0.0:

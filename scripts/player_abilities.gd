@@ -533,7 +533,7 @@ func _activate(id: String, eff: float, target) -> void:
 			b.direction = (mouse_floor() - p.global_position).normalized()
 			b.speed = 2400.0
 			b.max_distance = 1500.0
-			b.damage = p.WEAPON_STATS[w].damage * 2.5 * Run.mult("dmg") * eff
+			b.damage = p.weapon_stats[w].damage * 2.5 * Run.mult("dmg") * eff
 			b.color = Color(1.0, 0.2, 0.35)
 			b.width = 3.0
 			b.pierce = 10

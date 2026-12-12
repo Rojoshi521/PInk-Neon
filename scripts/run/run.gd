@@ -17,19 +17,28 @@ signal chips_changed
 signal character_changed
 
 # Keep the last choice highlighted on retry. A new run still opens the picker.
+# Weapon keys are shared animation and ammo slots. Profiles set base damage,
+# shots per second and range in world pixels for each character.
 const CHARACTERS := {
 	"protagonist": {"name": "Gunslinger", "accent": Color("#ff4994"),
-		"weapons": ["pistol", "rifle"],
+		"weapons": {
+			"pistol": {"label": "PISTOL", "damage": 30.0, "shots_per_second": 5.0, "range": 1080.0},
+			"rifle": {"label": "RIFLE", "damage": 15.0, "shots_per_second": 10.0, "range": 1800.0},
+		},
 		"passives": ["quickdraw", "encore", "hot_swap"],
 		"cone": Color(1.0, 0.35, 0.75),
 		"frames": "res://art/protagonist/neon/player_frames.res"},
 	"photographer": {"name": "Snapshot", "accent": Color("#ffb634"),
-		"weapons": ["rifle"],
+		"weapons": {
+			"rifle": {"label": "MARKSMAN RIFLE", "damage": 50.0, "shots_per_second": 2.5, "range": 2400.0},
+		},
 		"passives": ["freeze_frame", "perfect_focus", "double_exposure"],
 		"cone": Color("#ffb634"),
 		"frames": "res://art/photographer/neon/player_frames.res"},
 	"volt": {"name": "Ronin", "accent": Color("#bcf33d"),
-		"weapons": ["rifle"],
+		"weapons": {
+			"rifle": {"label": "SMG", "damage": 11.0, "shots_per_second": 15.0, "range": 900.0},
+		},
 		"passives": ["perfect_step", "lone_wolf", "shadow_walker"],
 		"cone": Color("#66ff80"),
 		"frames": "res://art/volt/neon/player_frames.res"},

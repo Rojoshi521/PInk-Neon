@@ -126,28 +126,25 @@ void fragment() {
 }
 """
 
-# How each gun behaves. Change these numbers to tune the feel.
-#   fire_rate:   seconds between shots
+# Handling shared by animation slot. Run.CHARACTERS supplies each weapon's profile.
 #   automatic:   true = hold the button to keep firing, false = one click per shot
 #   hip_spread:  inaccuracy when NOT aiming, in degrees either side of the aim direction
 #   aim_spread:  inaccuracy while holding right click
 #   move_spread: extra inaccuracy while walking (half as much while aiming)
-#   range:       how far bullets fly, in pixels
 #   bloom:      extra spread added by each shot (rapid fire gets less accurate)
 #   max_bloom:   the most extra spread rapid fire can add
 #   bloom_recovery: how quickly that extra spread goes away (degrees per second)
 #   recoil:      how far (pixels) he jerks back per shot
 #   shake:       screen shake per shot
 #   flash_size:  size of the muzzle flash
-#   damage, bullet_speed: what you'd expect
-const WEAPON_STATS := {
-	"pistol": {"fire_rate": 0.22, "automatic": false, "hip_spread": 8.0, "aim_spread": 1.0,
-		"move_spread": 4.0, "range": 1080.0, "bloom": 2.0, "max_bloom": 4.0, "bloom_recovery": 6.0,
-		"recoil": 7.0, "shake": 4.0, "flash_size": 0.8, "damage": 30.0, "bullet_speed": 2600.0,
+const SLOT_STATS := {
+	"pistol": {"automatic": false, "hip_spread": 8.0, "aim_spread": 1.0,
+		"move_spread": 4.0, "bloom": 2.0, "max_bloom": 4.0, "bloom_recovery": 6.0,
+		"recoil": 7.0, "shake": 4.0, "flash_size": 0.8, "bullet_speed": 2600.0,
 		"shell_length": 6.0},
-	"rifle": {"fire_rate": 0.09, "automatic": true, "hip_spread": 11.0, "aim_spread": 1.5,
-		"move_spread": 5.0, "range": 1800.0, "bloom": 1.4, "max_bloom": 4.5, "bloom_recovery": 6.0,
-		"recoil": 5.0, "shake": 3.0, "flash_size": 1.15, "damage": 15.0, "bullet_speed": 3200.0,
+	"rifle": {"automatic": true, "hip_spread": 11.0, "aim_spread": 1.5,
+		"move_spread": 5.0, "bloom": 1.4, "max_bloom": 4.5, "bloom_recovery": 6.0,
+		"recoil": 5.0, "shake": 3.0, "flash_size": 1.15, "bullet_speed": 3200.0,
 		"shell_length": 9.0},
 }
 
@@ -177,6 +174,7 @@ const CAMERA_HEIGHT := -80.0
 var facing := "s"
 # The first slot always holsters. The character determines the remaining slots.
 var weapon_slots: Array = [""]
+var weapon_stats := {}
 var weapon_index := 0:
 	set(slot):
 		weapon_index = clampi(slot, 0, weapon_slots.size() - 1)
@@ -362,14 +360,17 @@ func _apply_character() -> void:
 	var character: Dictionary = Run.CHARACTERS[Run.character]
 	aim_cone_color = character.cone
 	var equipped := weapon()
-	weapon_slots = [""] + character.weapons
+	weapon_slots = [""] + character.weapons.keys()
 	weapon_index = weapon_slots.find(equipped) if equipped in weapon_slots else 1
 	passives.reset()
+	fire_timer = 0.0
 	reload_timer = 0.0
 	_history.clear() # Deja Vu cannot restore a previous character's inventory.
 	var previous := ammo
 	ammo = {}
+	weapon_stats.clear()
 	for w in character.weapons:
+		weapon_stats[w] = SLOT_STATS[w].merged(character.weapons[w])
 		ammo[w] = previous.get(w, mag_size(w))
 	var frames: SpriteFrames = load(character.frames)
 	if sprite.sprite_frames != frames:
@@ -381,6 +382,13 @@ func _apply_character() -> void:
 
 func weapon() -> String:
 	return weapon_slots[weapon_index]
+
+
+func weapon_range() -> float:
+	var reach: float = weapon_stats[weapon()].range
+	if debuffs.has("short_range"):
+		reach *= 1.0 - debuff_strength.get("short_range", 0.0)
+	return reach
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -593,12 +601,14 @@ func can_shoot() -> bool:
 
 
 func update_shooting(delta: float) -> void:
-	fire_timer = maxf(fire_timer - delta, 0.0)
+	# Carry the fractional tick into consecutive shots, never bank time while idle.
+	var remaining := fire_timer - delta if fire_timer > 0.0 else 0.0
+	fire_timer = remaining if remaining > 0.000001 else 0.0
 	# Recoil springs back quickly.
 	recoil_offset = recoil_offset.lerp(Vector2.ZERO, 1.0 - exp(-22.0 * delta))
 	if weapon() == "":
 		return
-	var stats: Dictionary = WEAPON_STATS[weapon()]
+	var stats: Dictionary = weapon_stats[weapon()]
 	# Reloading: R, or automatically when the magazine runs dry.
 	if reload_timer > 0.0:
 		reload_timer -= delta
@@ -624,6 +634,8 @@ func update_shooting(delta: float) -> void:
 			start_reload()
 		else:
 			fire(stats)
+			if stats.automatic:
+				fire_timer = maxf(0.0, fire_timer + remaining)
 
 
 ## A one-length arrow pointing the way he faces.
@@ -667,7 +679,7 @@ func muzzle_position() -> Vector2:
 
 
 func fire(stats: Dictionary) -> void:
-	fire_timer = stats.fire_rate * (rapid_fire if has_buff("gun") else 1.0) / Run.mult("fire_rate") \
+	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
 	var w := weapon()
 	var shot_mult := _magazine_shot(w)
@@ -1394,7 +1406,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	bullet.direction = dir
 	bullet.speed = stats.bullet_speed
 	bullet.storm = storm_time > 0.0
-	bullet.max_distance = stats.range * (1.0 - debuff_strength.get("short_range", 0.0) if debuffs.has("short_range") else 1.0)
+	bullet.max_distance = weapon_range()
 	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
 	var crit_margin := randf() - (crit_chance + Run.add("crit"))
 	var crit := crit_margin < 0.0

@@ -46,7 +46,11 @@ func _physics_process(delta: float) -> void:
 			if f.contains(global_position + Vector2(0.0, height)):
 				delta *= 0.25          # Stasis Projector
 				break
-	var step := direction * speed * delta
+	# The last collision check must stop at the player's range limit.
+	var distance := speed * delta
+	if not enemy:
+		distance = minf(distance, max_distance - _traveled)
+	var step := direction * distance
 	var ground := global_position + Vector2(0.0, height)
 	# a Hardlight Dome stops enemy shots coming in from outside
 	if enemy:
@@ -63,7 +67,8 @@ func _physics_process(delta: float) -> void:
 	query.collide_with_areas = true
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		var h_hit := height + height_rate * ground.distance_to(hit.position)
+		var hit_distance := ground.distance_to(hit.position)
+		var h_hit := height + height_rate * hit_distance
 		var at: Vector2 = hit.position - Vector2(0.0, h_hit)    # back up to where it's drawn
 		global_position = at
 		var target: Object = hit.collider
@@ -80,6 +85,11 @@ func _physics_process(delta: float) -> void:
 		if is_npc and ricochet > 0.0 and randf() < ricochet:
 			_ricochet(target, at)
 		if is_npc and pierce > 0:
+			_traveled += hit_distance
+			height = h_hit
+			if _traveled >= max_distance:
+				queue_free()
+				return
 			pierce -= 1
 			exclude.append(target.get_rid())
 			for part in ["Hitbox", "FeetHitbox"]:
@@ -89,7 +99,7 @@ func _physics_process(delta: float) -> void:
 			return
 		queue_free()
 		return
-	height += height_rate * step.length()
+	height += height_rate * distance
 	if height_rate < 0.0 and height <= 3.0:
 		# dropped all the way to the floor (shot down from up high and missed)
 		var sp := Sparks.new()
@@ -100,8 +110,8 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	global_position = ground + step - Vector2(0.0, height)
-	_traveled += step.length()
-	_tail = minf(_tail + step.length(), 90.0)
+	_traveled += distance
+	_tail = minf(_tail + distance, 90.0)
 	if _traveled >= max_distance:
 		queue_free()
 	queue_redraw()

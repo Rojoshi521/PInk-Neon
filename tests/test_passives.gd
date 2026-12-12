@@ -108,11 +108,11 @@ func _gunslinger() -> void:
 	await _clear_effects()
 	var target = _foe(Vector2(460,0))
 	p.crit_chance = 0.0
-	p._spawn_bullet(Vector2.RIGHT, p.WEAPON_STATS.pistol, 1, p.position - Vector2(0,100), 100, 0)
+	p._spawn_bullet(Vector2.RIGHT, p.weapon_stats.pistol, 1, p.position - Vector2(0,100), 100, 0)
 	_wheel()
 	await _frames(18)
 	_check(traits.marks[target.get_instance_id()].weapon == "pistol", "Switching changed a shot already in flight")
-	p._spawn_bullet(Vector2.RIGHT, p.WEAPON_STATS.rifle, 1, p.position - Vector2(0,100), 100, 0)
+	p._spawn_bullet(Vector2.RIGHT, p.weapon_stats.rifle, 1, p.position - Vector2(0,100), 100, 0)
 	await _frames(18)
 	_check(target.health == 904, "Live weapon hits did not trigger Hot Swap")
 	target.free()

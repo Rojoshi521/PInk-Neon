@@ -100,7 +100,6 @@ func _fight(delta: float) -> void:
 	var d := pos.distance_to(tpos)
 	var th: float = target.get("height") if target.get("height") != null else 0.0
 	player.aim_override = tpos + Vector2(0, -th - 100.0)
-	var stats: Dictionary = player.WEAPON_STATS[player.weapon()]
 	_strafe_t -= delta
 	if _strafe_t <= 0.0:
 		_strafe_t = rng.randf_range(0.6, 1.6)
@@ -122,7 +121,7 @@ func _fight(delta: float) -> void:
 		else:
 			want = (to.orthogonal() * _strafe + to * (0.25 if d > 550.0 else 0.0)).normalized()
 	_move(_unstick(want, delta))
-	_set_fire(sees and d < stats.range * 0.8)
+	_set_fire(sees and d < player.weapon_range() * 0.8)
 	# someone right on top of us: dash away
 	Input.action_release("dash")
 	if nearest and nd < 170.0 and player.dash_charges > 0 and player.dash_timer <= 0.0:
@@ -188,7 +187,7 @@ func _set_fire(on: bool) -> void:
 	if not on:
 		Input.action_release("fire")
 		return
-	var stats: Dictionary = player.WEAPON_STATS[player.weapon()]
+	var stats: Dictionary = player.weapon_stats[player.weapon()]
 	if stats.automatic:
 		Input.action_press("fire")
 	else:

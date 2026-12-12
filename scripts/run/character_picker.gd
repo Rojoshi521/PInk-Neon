@@ -4,7 +4,7 @@ signal picked(id: String)
 
 const POSES := {
 	"idle": "Idle", "walk": "Walk", "run_unarmed": "Sprint", "crouch_walk": "Sneak",
-	"aim_pistol": "Pistol", "aim_rifle": "Rifle", "run_rifle": "Rifle sprint",
+	"aim_pistol": "Pistol", "aim_rifle": "Primary", "run_rifle": "Armed sprint",
 }
 const FACING := ["s", "se", "e", "ne", "n", "nw", "w", "sw"]
 const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
@@ -174,7 +174,10 @@ func _draw_card(rect: Rect2, i: int) -> void:
 			draw_arc(Vector2.ZERO, 180, side + time, side + time + .65, 32, color, 10, true)
 	draw_set_transform(Vector2.ZERO)
 	_text(center + Vector2(0, -343), character.name.to_upper(), 32, color)
-	_text(center + Vector2(0, -313), "  +  ".join(character.weapons).to_upper(), 18, SOFT)
+	var labels := PackedStringArray()
+	for profile in character.weapons.values():
+		labels.append(profile.label)
+	_text(center + Vector2(0, -313), "  +  ".join(labels), 18, SOFT)
 	draw_line(corner + Vector2(0, 507), edge - Vector2(0, 283), trim, 2)
 	var font := ThemeDB.fallback_font
 	for j in character.passives.size():
