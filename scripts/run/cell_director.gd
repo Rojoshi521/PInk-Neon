@@ -4,7 +4,7 @@ extends Node2D
 ##   round 1      one piece, enemies in it
 ##   clear it     a chest drops: open it (E), pick 1 of 3 microchips
 ##   then         choose a site and one of its compatible cells for the next wave
-##   round 10     clear it and the run is won (the boss piece isn't built yet)
+##   every 10th   fight in a dedicated arena. The third boss ends the run.
 ##
 ## Who turns up each round: scripts/run/difficulty.gd. The map's open edges are walled off with
 ## glowing barriers until something is attached there.
@@ -22,7 +22,14 @@ const Explosion = preload("res://scripts/effects/explosion.gd")
 
 const OfferPicker = preload("res://scripts/run/offer_picker.gd")
 
-const VICTORY_ROUND := 10
+const Difficulty = preload("res://scripts/run/difficulty.gd")
+const ArenaBoss = preload("res://scripts/run/arena_boss.gd")
+const VICTORY_ROUND := Difficulty.FINAL_ROUND
+# Outside the maximum extent of the 27 city cells, within the backdrop.
+const ARENA_ORIGIN := Vector2(0,-18000)
+var arena: Node2D
+var return_position: Vector2
+var return_piece: Node
 ## You start with 1 Neural Augment and choose another (1 of 3) after every this many rounds.
 const AUGMENT_EVERY := 5
 ## Enemies warp in at least this far from the player (pixels) when the map allows it.
@@ -54,6 +61,13 @@ const ENEMY_SCENES := {
 	"h4": "res://scenes/characters/guard_h4.tscn",
 	"addict": "res://scenes/characters/light_addict.tscn",
 	"overseer": "res://scenes/characters/overseer.tscn",
+	"mirror": "res://scenes/characters/mirror.tscn",
+	"lamplighter": "res://scenes/characters/lamplighter.tscn",
+	"chemist": "res://scenes/characters/chemist.tscn",
+	"rusher": "res://scenes/characters/rusher.tscn",
+	"blind_seer": "res://scenes/characters/blind_seer.tscn",
+	"clipper": "res://scenes/characters/clipper.tscn",
+	"inventor": "res://scenes/characters/inventor.tscn",
 }
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
@@ -119,6 +133,11 @@ func _ready() -> void:
 		if player and player.abilities:
 			player.abilities.refresh()
 	_start_round()
+
+
+func _physics_process(delta: float) -> void:
+	if phase == Phase.FIGHT and not picker and not stations.menu:
+		Run.advance_combat_clock(delta, _player())
 
 
 func _process(delta: float) -> void:
@@ -207,6 +226,12 @@ func _rebake_nav() -> void:
 	nav.props_path = nav.get_path_to(_world())
 	nav.floor_outline = floors[0]
 	nav.extra_floor = floors.slice(1)
+	if arena:
+		nav.extra_floor = []
+		var outline := CellBuilder.outline(CellDB.BossCells.SIZE)
+		for i in outline.size():
+			outline[i] += ARENA_ORIGIN
+		nav.floor_outline = outline
 	await get_tree().physics_frame
 	nav.rebake()
 	for i in 120:
@@ -216,6 +241,8 @@ func _rebake_nav() -> void:
 	# ...and wait until it answers questions about the newest piece
 	var o2 := MapLayout.tile_origin(newest)
 	var probe := CellBuilder.tile_pos(o2.x + 3.0, o2.y + 3.0)
+	if arena:
+		probe = arena.get_node("PlayerStart").global_position
 	for i in 300:
 		await get_tree().physics_frame
 		if NavigationServer2D.map_get_closest_point(map, probe).distance_to(probe) < 400.0:
@@ -223,6 +250,53 @@ func _rebake_nav() -> void:
 
 
 # ---------------------------------------------------------------- rounds
+
+func _relocate(point: Vector2, deck: Node = null) -> void:
+	var actor := _player()
+	actor.velocity = Vector2.ZERO
+	actor.dash_timer = 0.
+	actor.on_piece = deck
+	actor.global_position = point
+	actor._update_height()
+	actor.get_node("Camera2D").reset_smoothing()
+
+
+func _enter_arena(id: String) -> void:
+	phase = Phase.STARTING
+	while _player()._vaulting:
+		await get_tree().physics_frame
+	return_position = _player().global_position
+	return_piece = _player().on_piece
+	var cell := CellDB.BossCells.make(id)
+	arena = CellBuilder.build(cell)
+	arena.position = ARENA_ORIGIN
+	var rim := preload("res://scripts/map/city_rim.gd").new()
+	rim.corners = CellBuilder.outline(cell.size)
+	rim.z_index = -8
+	arena.add_child(rim)
+	arena.add_child(preload("res://tests/floor_grid.gd").ring_body(Vector2i.ZERO,cell.size))
+	_world().add_child(arena)
+	_relocate(arena.get_node("PlayerStart").global_position)
+	await _rebake_nav()
+	stations.start_round(arena)
+	_player().on_round_start()
+	var boss := ArenaBoss.new()
+	boss.setup(id,arena)
+	boss.position = arena.get_node("BossStart").global_position
+	get_parent().add_child(boss)
+	alive.append(boss)
+	history.append({"round":Run.round_num,"spot":newest,"theme":cell.theme,"layout":cell.name,"cells":[cell.id]})
+	_banner(boss.display_name.to_upper(),CellDB.BossCells.SPECS[id][1].to_upper())
+	phase = Phase.FIGHT
+
+
+func _leave_arena() -> void:
+	while _player()._vaulting:
+		await get_tree().physics_frame
+	_relocate(return_position,return_piece)
+	arena.queue_free()
+	arena = null
+	await get_tree().physics_frame
 
 func _start_round() -> void:
 	stations.start_round(last_piece)
@@ -345,6 +419,8 @@ func on_enemy_down(npc: Node) -> void:
 	if not alive.has(npc):
 		return
 	alive.erase(npc)
+	if npc is ArenaBoss:
+		npc.create_tween().tween_interval(1.6).finished.connect(npc.queue_free)
 	if phase == Phase.FIGHT and alive.is_empty():
 		_round_cleared()
 
@@ -352,8 +428,9 @@ func on_enemy_down(npc: Node) -> void:
 func _round_cleared() -> void:
 	stations.end_round()
 	var player := _player()
-	if Run.round_num >= VICTORY_ROUND:
+	if Run.round_num == VICTORY_ROUND and arena:
 		phase = Phase.WON
+		player.invulnerable = 10.
 		_banner("RUN COMPLETE", "YOU SURVIVED %d ROUNDS" % VICTORY_ROUND)
 		run_won.emit()
 		# a moment to take it in, then back to the main menu for a fresh run
@@ -397,12 +474,23 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 		chest = null
 	picker = null
 	await get_tree().process_frame
+	if arena:
+		await _leave_arena()
+	if Run.round_num in Difficulty.BOSSES:
+		await _enter_arena(Difficulty.BOSSES[Run.round_num])
+		return
 	# every few rounds: a new Neural Augment (1 of 3), until all four keys are filled
 	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < Run.augment_limit():
 		var ap := OfferPicker.new()
 		ap.kind = "augment"
 		ap.title = "NEW NEURAL AUGMENT"
 		ap.choices = OfferPicker.roll("augment", 3, Run.augments)
+		if Run.round_num == 11:
+			ap.title = "RAMPAGE   /   NEURAL AUGMENT"
+			ap.choices.clear()
+			for hue in ["blue","orange","red"]:
+				var pool := OfferPicker.AugDB.AUGMENTS.filter(func(a): return a.color == hue and a.id not in Run.augments)
+				ap.choices.append(pool.pick_random().id)
 		picker = ap
 		add_child(ap)
 		var aug: String = await ap.picked
@@ -416,6 +504,7 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 	var sites := layout.site_offers(rng, newest, _station_offer())
 	if sites.is_empty():
 		push_warning("CellDirector: no piece fits the map - the round is fought where you are")
+		await _rebake_nav()
 		_start_round()
 		return
 	var pp := PiecePicker.new()
@@ -494,8 +583,18 @@ func _draw_banner(c: Control) -> void:
 	var view := c.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	var top := "ROUND %d / %d" % [Run.round_num, VICTORY_ROUND]
+	var seconds := int(Run.combat_seconds)
+	top += "   ·   %02d:%02d" % [seconds/60, seconds%60]
 	if phase == Phase.FIGHT:
-		top += "   ·   ENEMIES LEFT %d" % alive.size()
+		if arena and not alive.is_empty():
+			var boss = alive[0]
+			top += "   ·   " + boss.display_name.to_upper()
+			var bar := Rect2(view.x*.5-210,111,420,9)
+			c.draw_rect(bar.grow(2),Color("0c0c1e"))
+			bar.size.x *= boss.health/boss.max_health
+			c.draw_rect(bar,Color("ff419a"))
+		else:
+			top += "   ·   ENEMIES LEFT %d" % alive.size()
 	elif phase == Phase.CHEST:
 		top += "   ·   OPEN THE CHEST (E)"
 	var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
@@ -519,5 +618,13 @@ func _draw_banner(c: Control) -> void:
 func _reachable(nav_map: RID, player: Node2D, spot: Vector2) -> bool:
 	if player == null:
 		return true
-	var path := NavigationServer2D.map_get_path(nav_map, spot, player.global_position, true)
-	return not path.is_empty() and path[path.size() - 1].distance_to(player.global_position) < 80.0
+	var target := player.global_position
+	var deck = player.on_piece
+	if deck:
+		if deck.modular:
+			var route: Array = deck.route_to(null)
+			if not route.is_empty():
+				deck = route.back()
+		target = deck.entry_point()
+	var path := NavigationServer2D.map_get_path(nav_map, spot, target, true)
+	return not path.is_empty() and path[-1].distance_to(target) < 80.0

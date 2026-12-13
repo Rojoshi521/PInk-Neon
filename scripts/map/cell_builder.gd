@@ -217,6 +217,16 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell.id) ^ seed
 	_build_floor(cell, root, rng)
+	if cell.has("boss"):
+		var paint := preload("res://scripts/map/arena_floor.gd").new()
+		paint.arena = cell.boss
+		paint.position = tile_pos(4,4)
+		paint.z_index = -9
+		root.add_child(paint)
+		var boss_start := Marker2D.new()
+		boss_start.name = "BossStart"
+		boss_start.position = tile_pos(cell.boss_spot.x,cell.boss_spot.y)
+		root.add_child(boss_start)
 	var decals := Node2D.new()
 	decals.name = "Decals"
 	decals.z_index = -9
@@ -339,6 +349,10 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 			node.ready.connect(func(): node.switch_off(1.0e9), CONNECT_ONE_SHOT)
 		if LIGHT_PROPS.has(what) or what == "LampOff":
 			City.fixture(node, what, cell.id)
+			if cell.has("boss") and what != "LampOff":
+				var hues: Array = {"rampage":["orange","blue","red"], "prism":["pink","blue","purple"],
+					"rgb01":["red","orange","green","blue","purple"]}[cell.boss]
+				node.colours.assign([hues[info.lights % hues.size()]])
 			var tier := light_level(cell, pr)
 			if tier > 0:
 				node.mount_lift = tier * Elevation.STEP

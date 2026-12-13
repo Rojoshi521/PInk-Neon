@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/mirror.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/mirror_rig.gd" id="2"]
+
+[sub_resource type="CircleShape2D" id="feet"]
+radius = 34.0
+
+[sub_resource type="CircleShape2D" id="feet_hit"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(80, 166)
+
+[node name="Mirror" type="CharacterBody2D"]
+collision_mask = 17
+motion_mode = 1
+script = ExtResource("1")
+display_name = "Mirror"
+max_health = 200.0
+nameplate_height = 192.0
+chase_speed = 295.0
+aim_range = 430.0
+keep_distance = 270.0
+shoot_damage = 10.0
+draw_time = 0.55
+fire_interval_min = 2.0
+fire_interval_max = 2.0
+inaccuracy = 1.5
+bullet_speed = 690.0
+aim_anim = "aim_shard"
+aim_walk_anim = "aim_shard_walk"
+is_elite = true
+use_artist_colors = true
+drop_chance = 0.35
+bullet_color = Color(1, 0.35, 0.75, 1)
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 4
+script = ExtResource("2")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, -85)
+shape = SubResource("body")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="FeetHitbox"]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet_hit")

@@ -344,7 +344,7 @@ func _gui_input(event: InputEvent) -> void:
 				_pan += event.position - view.canvas_transform * _pos(_hover)
 				_transform_view()
 			MOUSE_BUTTON_LEFT:
-				click(_hover, event.shift_pressed or repeat_placement)
+				click(_hover, event.shift_pressed or (repeat_placement and tool != "start"))
 			MOUSE_BUTTON_RIGHT:
 				if tool.is_empty():
 					selected = _target(_hover)
@@ -377,7 +377,10 @@ func click(t: Vector2, repeat := false) -> void:
 	var point := _point(t)
 	_remember()
 	if tool == "start":
-		cell.spot = point
+		if repeat and cell.has("boss"):
+			cell.boss_spot = point
+		else:
+			cell.spot = point
 		choose("")
 	else:
 		var pr := _brush_prop()
@@ -606,7 +609,9 @@ func play() -> void:
 		run.scrap = 100
 		for id in ["lightborn", "darkwalker", "barrier"]:
 			run.add_chip(id)
-	if cell.size == DB.BIG:
+	if cell.has("boss"):
+		DB.BossCells.preview(cell,built)
+	if cell.size == DB.BIG or cell.has("boss"):
 		rim = preload("res://scripts/map/city_rim.gd").new()
 		rim.z_index = -8
 		rim.corners = CB.outline(cell.size)
@@ -740,6 +745,11 @@ func _draw_overlay() -> void:
 		if grid or k == selected:
 			overlay.draw_circle(p, 9 if k == selected else 6, Color("101221"))
 			overlay.draw_circle(p, 6 if k == selected else 3, CYAN if k == selected else Color("f5c6ea"))
+	if cell.has("boss"):
+		var marker: Vector2 = tr * _pos(cell.boss_spot)
+		overlay.draw_circle(marker,15,Color("40152c"))
+		overlay.draw_arc(marker,14,0,TAU,32,PINK,2,true)
+		overlay.draw_string(ThemeDB.fallback_font,marker+Vector2(-6,6),"B",HORIZONTAL_ALIGNMENT_LEFT,-1,16,PINK)
 	var at: Vector2 = tr * _pos(cell.spot)
 	overlay.draw_circle(at, 15, Color("113645"))
 	overlay.draw_arc(at, 14, 0, TAU, 32, CYAN, 2, true)

@@ -1,0 +1,6 @@
+RGB-01
+======
+
+ImageGen joint atlas based on Whelpling V4.
+
+Transparent LANDSCAPE 3:2 sprite parts atlas for this exact Pink Neon mechanical dragon RGB-01. Keep exact head and style, smoky neutral GREY steel, thick black ink, angular cel shadows, pink details, pale yellow eyes. NO assembled characters, NO labels. Three horizontal rows with clear transparent gaps separating all parts. TOP THIRD five isolated HEADS only including horns, ears and jaw, no neck. Facing front directly toward viewer, three quarter right like reference, profile right, rear three quarter right, directly back. MIDDLE THIRD five corresponding headless LEGLESS WINGLESS torsos from neck collar including yellow lamp to haunches, little pink dorsal fins, NO legs NO tail. Same five views. BOTTOM THIRD only FOUR complete separated pieces: one large complete left wing like the one on viewer left of reference (pink bat membrane and hinged dark frame with attachment at bottom right); one chunky mechanical front leg including claw paw; one chunky hind leg with bent haunch and paw; one separate curled armored segmented tail with pink diamond tip on left curling upwards, base on right. Fit everything, margins between rows.

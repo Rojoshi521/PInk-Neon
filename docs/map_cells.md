@@ -168,7 +168,7 @@ The player builds the map during the run.
 - After each chest, choose an open site and pick from its compatible cells.
 - **No rotation**: pieces always face the way they were drawn.
 - Next round's enemies spawn in the new piece.
-- Round 10 -> the **boss piece**.
+- Rounds 10, 20 and 30 take place in dedicated 9 × 9 boss arenas.
 - **Credits** drop from enemies and are spent at Shop cells.
 
 ---
@@ -305,14 +305,23 @@ D  dumpster            x  hazard (sparks / steam vent)
 
 ---
 
-## The boss piece (round 10)
+## Boss rounds and difficulty
 
-**Lumen Spire Plaza** - one big 2 x 2 arena, always offered alone as the last placement.
-- Middle: the base of the Lumen Dynamics tower with a giant light emitter that changes colour through
-  the fight (and hits everyone standing in its light).
-- Four pillars for cover, four betty lights at the corners.
-- Art needed: a large centrepiece (about 2x the size of a building prop), plaza floor tiles.
-- The boss itself is a separate thing to design.
+| Round | Boss | Arena |
+| --- | --- | --- |
+| 10 | Rampage | Breaker Yard |
+| 20 | DJ Prism | Afterimage |
+| 30 | RGB-01 | Spectrum Heliport |
+
+After the preceding chest, the player enters the arena automatically. The city stays
+intact. Collecting the first two bosses' chest rewards returns the player to the city
+and resumes placement. Defeating RGB-01 wins the run.
+
+The first elite appears in round 4. Round 5 has two, then ordinary waves gain one
+elite every three rounds. Advancing rounds leaves health and damage multipliers
+unchanged. Each minute of combat adds 3.5% of base health for new
+spawns and 2% of base damage. The timer pauses while choosing chips, augments,
+equipment or map pieces, and while any special terrain menu is open.
 
 ---
 

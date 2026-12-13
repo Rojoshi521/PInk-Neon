@@ -45,6 +45,13 @@ const ENEMY_SCENES := {
 	"h4": "res://scenes/characters/guard_h4.tscn",
 	"addict": "res://scenes/characters/light_addict.tscn",
 	"overseer": "res://scenes/characters/overseer.tscn",
+	"mirror": "res://scenes/characters/mirror.tscn",
+	"lamplighter": "res://scenes/characters/lamplighter.tscn",
+	"chemist": "res://scenes/characters/chemist.tscn",
+	"rusher": "res://scenes/characters/rusher.tscn",
+	"blind_seer": "res://scenes/characters/blind_seer.tscn",
+	"clipper": "res://scenes/characters/clipper.tscn",
+	"inventor": "res://scenes/characters/inventor.tscn",
 }
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
@@ -92,6 +99,11 @@ func _ready() -> void:
 		if pl and pl.abilities:
 			pl.abilities.refresh()
 	_start_round(false)
+
+
+func _physics_process(delta: float) -> void:
+	if phase == Phase.FIGHT:
+		Run.advance_combat_clock(delta, get_tree().get_first_node_in_group("player"))
 
 
 func _process(delta: float) -> void:

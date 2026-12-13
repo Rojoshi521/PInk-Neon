@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Network = preload("res://scripts/map/cell_network.gd")
+const BossCells = preload("res://scripts/map/boss_cells.gd")
 const S3 := Vector2i(3, 3)    # square cell
 const LI := Vector2i(6, 3)    # long cell running down-right
 const LJ := Vector2i(3, 6)    # long cell running down-left
@@ -18,7 +19,7 @@ static func all_cells() -> Array:
 			_by_id[cell.id] = cell
 		for path in Design.files():
 			var design := Design.read(path)
-			if design and not design.live.is_empty():
+			if design and not design.live.is_empty() and not design.live.has("boss"):
 				var cell: Dictionary = Network.full_size(design.live)
 				if THEMES.has(cell.theme) and not _by_id.has(cell.id):
 					_cells.append(cell)
@@ -27,6 +28,8 @@ static func all_cells() -> Array:
 
 
 static func get_cell(id: String) -> Dictionary:
+	if id.begins_with("boss/") and id.trim_prefix("boss/") in BossCells.SPECS:
+		return BossCells.make(id.trim_prefix("boss/"))
 	all_cells()
 	return _by_id.get(id, {})
 

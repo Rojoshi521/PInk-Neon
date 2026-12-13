@@ -80,7 +80,8 @@ static func _merge(polys: Array) -> Array:
 	for poly in polys:
 		if poly.size() < 3:
 			continue
-		var grown := Geometry2D.offset_polygon(poly, 1.0)
+		# Preserve straight corners to avoid tiny bevel edges on large city meshes.
+		var grown := Geometry2D.offset_polygon(poly, 1.0, Geometry2D.JOIN_MITER)
 		if grown.is_empty():
 			continue
 		var cur: PackedVector2Array = grown[0]

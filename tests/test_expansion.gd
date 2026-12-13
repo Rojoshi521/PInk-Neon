@@ -113,7 +113,7 @@ func _test_run():
 	var seen := []
 	var last_round := 0
 	var where := Vector2i.ZERO
-	for round_number in range(1,11):
+	for round_number in range(1,10):
 		for frame in 600:
 			await process_frame
 			if director.phase == director.Phase.FIGHT:
@@ -126,16 +126,17 @@ func _test_run():
 			last_round = round_number
 			seen.append(built.station)
 			check(director.stations.machines.back().get_meta("station") == built.station,"Live station registration")
-		if round_number == 10:
-			break
 		for npc in director.alive.duplicate():
 			director.on_enemy_down(npc)
 			npc.queue_free()
 		director.phase = director.Phase.PICKING
 		await director._on_chips_picked([],0)
+		if round_number == 9:
+			check(director.arena != null and director.alive[0].boss_id == "rampage","Round 10 arena")
+			break
 		var pp = director.picker
 		where = pp.sites.keys().back()
 		pp.select_site(where)
 		pp.choose(0)
-	check(seen.size() >= 3 and last_round >= 8,"Missing random stations")
+	check(seen.size() >= 3 and last_round >= 7,"Missing random stations")
 	print("10 rounds, stations ",seen)

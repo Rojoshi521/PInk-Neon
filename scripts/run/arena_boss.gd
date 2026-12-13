@@ -1,0 +1,271 @@
+extends "res://scripts/npc_wander.gd"
+## Uses the ordinary NPC hit, status, navigation and elimination paths.
+## The rig and damage windows share one clock, including Freeze Frame.
+const Arenas = preload("res://scripts/map/boss_cells.gd")
+const ROTATIONS := {
+	"rampage":["slam","shield","punch","overdrive","slam","punch"],
+	"prism":["vinyl","pulse","bass","lasers","spotlight","mirror"],
+	"rgb01":["bite","mortar","breath","sweep","dive","nest","siphon"]
+}
+const RANGES := {"slam":194,"punch":280,"shield":510,"overdrive":900,"bite":131,
+	"sweep":153,"breath":295,"mortar":260,"pulse":327,"vinyl":310,"lasers":257,
+	"bass":260,"nest":250,"siphon":660,"dive":660,"mirror":350,"spotlight":750}
+const HEALTH := {"rampage":1800., "prism":2100., "rgb01":2500.}
+const ISO := Vector2(1.,.48)
+var boss_id: String
+var rig
+var cooldown := 1.4
+var sequence := 0
+var ultimate := false
+var aim := Vector2.DOWN
+var struck := {}
+var source: Node2D
+var start_hp := 0.
+var arena: Node2D
+var bonus_scrap := 35
+
+
+func _buff_drop_chance() -> float:
+	return 0.0
+
+
+func setup(id: String, room: Node2D) -> void:
+	arena = room
+	boss_id = id
+	display_name = Arenas.SPECS[id][0]
+	max_health = HEALTH[id]*Run.enemy_health_mult()
+	respawn_time = 0
+	drop_chance = 0
+	use_artist_colors = true
+	is_elite = true
+	chase_speed = 228 if id == "rampage" else 262
+	nameplate_height = {"rampage":335.,"prism":219.,"rgb01":256.}[id]
+	motion_mode = MOTION_MODE_FLOATING
+	collision_mask = 17
+	rig = Arenas.RIGS[id].instantiate()
+	rig.name = "Sprite"
+	add_child(rig)
+	rig.set_process(false)
+	var feet := CollisionShape2D.new()
+	feet.name = "FeetCollision"
+	feet.shape = CircleShape2D.new()
+	feet.shape.radius = 34
+	feet.scale.y = .5
+	add_child(feet)
+	var width: float = {"rampage":220., "prism":92., "rgb01":143.}[id]
+	for layer in [2,8]:
+		var area := Area2D.new()
+		area.name = "Hitbox" if layer == 2 else "FeetHitbox"
+		area.collision_layer = layer
+		area.collision_mask = 0
+		area.monitoring = false
+		var shape := CollisionShape2D.new()
+		shape.name = "Shape"
+		var box := RectangleShape2D.new()
+		box.size = Vector2(width,nameplate_height-50 if layer == 2 else 56.)
+		shape.shape = box
+		shape.position.y = -box.size.y*.5 if layer == 2 else 0.
+		area.add_child(shape)
+		add_child(area)
+
+
+func _ready() -> void:
+	super._ready()
+	_set_state(State.CHASE)
+	facing = "s"
+
+
+func _update_animation(delta: float) -> void:
+	_update_hit_feedback(delta)
+	if dead and rig.action != "defeat":
+		rig.play_action("defeat",facing)
+	rig._process(delta)
+
+
+func light_hit(_colour: String, _light: Node) -> Variant:
+	# Bosses have their own abilities. A green lamp must never teleport one to the city.
+	return null
+
+
+func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
+	if rig.action == "shield" and rig.elapsed > .27 and rig.elapsed < 2.1:
+		if (-direction/ISO).normalized().dot(aim) > .32:
+			damage *= .1
+	super.hit(damage,point,direction,info)
+
+
+func _cast(move: String) -> void:
+	struck.clear()
+	start_hp = health
+	aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
+	rig.play_action(move,facing)
+	cooldown = .45 if health < max_health*.35 else .82
+
+
+func _chase(delta: float) -> void:
+	if not is_instance_valid(player) or player.dead:
+		return
+	velocity = Vector2.ZERO
+	var offset := (player.global_position-global_position)/ISO
+	if rig.action not in ["idle","walk"]:
+		_attack_tick(offset)
+		return
+	cooldown -= delta
+	var pattern: Array = ROTATIONS[boss_id]
+	var move: String = pattern[sequence%pattern.size()]
+	if not ultimate and boss_id != "rampage" and health <= max_health*(.30 if boss_id == "prism" else .25):
+		move = "blackout" if boss_id == "prism" else "meltdown"
+	var reach: float = RANGES.get(move,280.)
+	var same_floor := absf(player.height-height) < 40
+	if offset.length() > reach or not same_floor:
+		_move_to(player.global_position,chase_speed,delta,player.on_piece)
+		rig.facing = facing
+		rig.action = "walk"
+		return
+	_face(offset)
+	rig.action = "idle"
+	rig.facing = facing
+	if cooldown > 0:
+		return
+	if move in ["blackout","meltdown"]:
+		ultimate = true
+		if move == "blackout":
+			for lamp in _lamps():
+				lamp.switch_off(4.)
+	else:
+		sequence += 1
+	if move == "siphon":
+		source = null
+		for lamp in _lamps():
+			if lamp.is_lit() and (not source or global_position.distance_to(lamp.global_position) < global_position.distance_to(source.global_position)):
+				source = lamp
+		if not source:
+			move = "mortar"
+		else:
+			rig.siphon_target = rig.to_local(source.global_position)
+	_cast(move)
+
+
+func _lamps() -> Array:
+	return get_tree().get_nodes_in_group("light_fixture").filter(func(n): return arena.is_ancestor_of(n))
+
+
+func _strike(key: Variant, damage: float, kind := "melee", push := 0.) -> void:
+	if struck.has(key) or player.invulnerable > 0 or absf(player.height-height) > 48:
+		return
+	struck[key] = true
+	var dir := player.global_position-global_position
+	player.hit(damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,player.height+83),
+		dir.normalized(),{"kind":kind,"attacker":self,"knockback":push})
+
+
+func _attack_tick(offset: Vector2) -> void:
+	var t: float = rig.elapsed
+	var p: Vector2 = offset/rig.scale.x
+	var along := p.dot(aim)
+	var across := absf(p.cross(aim))
+	match rig.action:
+		"slam":
+			if t >= .72 and t < .94 and p.distance_to(aim*145) < 157:
+				_strike(0,22,"melee",240)
+		"shield","overdrive":
+			if offset.length() > 109:
+				_move_to(player.global_position,430 if rig.action == "overdrive" else 116,get_physics_process_delta_time(),player.on_piece)
+				rig.facing = facing
+				aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
+		"punch":
+			if t >= 1.18 and t < 1.49 and along > 0 and along < 332 and across < 109:
+				_strike(0,36,"melee",440)
+		"bite":
+			if t > .32 and t < .51 and along > 0 and p.length() < 215:
+				_strike(0,14,"melee",140)
+		"sweep":
+			if t > .35 and t < .87 and p.length() < 226 and player._vault_lift < 22:
+				_strike(0,11,"melee",320)
+		"dive":
+			var beat := fmod(t,1.2)
+			if beat < .26:
+				_face(offset)
+				aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
+				rig.facing = facing
+			elif beat > .36 and beat < .91:
+				velocity = aim*ISO*920*_speed_mult()
+				_keep_off_ledges(get_physics_process_delta_time())
+				move_and_slide()
+				_update_height()
+				if offset.length() < 124:
+					_strike(int(t/1.2),14,"melee",170)
+		"siphon":
+			if not is_instance_valid(source) or not source.is_lit() or start_hp-health > max_health*.04:
+				rig.play_action("idle",facing)
+				cooldown = 1.6
+			elif t > 2.35 and not struck.has(0):
+				struck[0] = true
+				source.switch_off(7)
+				health = minf(max_health,health+max_health*.055)
+				nameplate.health = health
+		_:
+			_hazards(p,t)
+
+
+# Ground positions use the same unprojected space as the rig's floor effects.
+func _hazards(p: Vector2,t: float) -> void:
+	var distance := p.length()
+	var handed := -1. if facing.contains("w") else 1.
+	match rig.action:
+		"breath","meltdown":
+			var normal: bool = rig.action == "breath"
+			var phase := (t-2.)/2. if normal else (t-.55)/2.45
+			var angle := lerpf(-PI/3,PI/3,phase)*handed if normal else TAU*phase
+			if phase <= 0 or phase >= 1 or distance > 410 or absf(aim.rotated(angle).angle_to(p)) > .33:
+				return
+			if not struck.has(0) and player.invulnerable <= 0 and absf(player.height-height) < 48:
+				_strike(0,9,"beam")
+				for hue in ["red","orange","green","blue","purple"]:
+					player.light_hit(hue,null)
+		"mortar":
+			for i in 3:
+				if t > 1.05+i*.29 and p.distance_to(aim.rotated((i-1)*.46)*306) < 81:
+					_strike(i,12,"explosive")
+		"nest":
+			for i in 5:
+				if t > 1.+i*.07 and p.distance_to(Vector2.RIGHT.rotated(TAU*i/5+.32)*258) < 84:
+					_strike(i,10,"explosive")
+		"bass":
+			for i in 3:
+				var phase := (t-.58-i*.63)/.76
+				if phase > 0 and phase < 1 and absf(distance-phase*373) < 36 and player._vault_lift < 20:
+					_strike(i,16 if i==2 else 10,"explosive")
+		"lasers":
+			if t > .8 and distance < 362:
+				for i in 3:
+					if absf(p.cross(Vector2.RIGHT.rotated(i*PI/3+(t-.8)*.68))) < 27:
+						_strike(int(t*3),4,"beam")
+		"spotlight":
+			if t < 3:
+				rig.spotlight_target = p*ISO
+			elif t > 3.5 and (p-rig.spotlight_target/ISO).length() < 105:
+				_strike(int(t*2),20 if t < 3.9 else 5,"beam")
+		"blackout":
+			var at := p*ISO
+			var x := roundi((at.x/49+at.y/23)*.5)
+			var y := roundi((at.y/23-at.x/49)*.5)
+			if t > .55 and absi(x)<=5 and absi(y)<=5 and posmod(x+y-int(t*4),4)==0:
+				_strike(int(t),9,"beam")
+		"vinyl":
+			var phase := (t-.29)/1.37
+			var center := aim*(30+385*sin(PI*phase))-aim.orthogonal()*84
+			if phase > 0 and phase < 1 and p.distance_to(center) < 83:
+				_strike(int(phase*2),12,"bullet")
+		"pulse","mirror":
+			var phase := fmod(t,1.36)-.39
+			if phase <= 0:
+				return
+			var origins := [Vector2.ZERO]
+			for echo in rig.copies:
+				origins.append(echo.position/ISO)
+			for origin in origins:
+				for i in 3:
+					var point: Vector2 = origin+aim.orthogonal()*70+aim*35+aim.rotated((i-1)*.48)*phase*437
+					if p.distance_to(point) < 64:
+						_strike(int(t/1.36),11 if origin==Vector2.ZERO else 6,"bullet")

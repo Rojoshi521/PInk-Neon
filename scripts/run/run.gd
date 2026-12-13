@@ -67,6 +67,7 @@ var character := "protagonist":
 			character_changed.emit()
 
 var round_num := 1
+var combat_seconds := 0.0
 var chips: Array[String] = []
 var _mods := {}              # stat -> total from all chips
 var _tiers := {}             # colour -> synergy tier (0-4)
@@ -94,6 +95,7 @@ var enemy_time := 1.0              # Time Fracture: enemies (and their shots) mo
 
 func new_run() -> void:
 	round_num = 1
+	combat_seconds = 0.0
 	loadout_done = false
 	enemy_time = 1.0
 	chips.clear()
@@ -297,13 +299,22 @@ func syn(color: String, level: int) -> bool:
 	return tier(color) >= level
 
 
-## How much tougher enemies are this round (health and damage multipliers).
+## Count playable combat only. Pickers pause the tree, and a selection
+## that suspends only the player's movement processing also stops the clock.
+func advance_combat_clock(delta: float, player: Node) -> void:
+	if get_tree().paused or not is_instance_valid(player) or player.dead:
+		return
+	if player.can_process() and player.is_physics_processing():
+		combat_seconds += delta
+
+
+## Health is sampled at spawn and damage at attack time.
 func enemy_health_mult() -> float:
-	return Difficulty.health_mult(round_num, has("black_market"))
+	return Difficulty.health_mult(combat_seconds, has("black_market"))
 
 
 func enemy_damage_mult() -> float:
-	return Difficulty.damage_mult(round_num, has("black_market"))
+	return Difficulty.damage_mult(combat_seconds, has("black_market"))
 
 
 func wave_roster() -> Array:

@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/blind_seer.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/blind_seer_rig.gd" id="2"]
+
+[sub_resource type="CircleShape2D" id="feet"]
+radius = 34.0
+
+[sub_resource type="CircleShape2D" id="feet_hit"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(80, 166)
+
+[node name="BlindSeer" type="CharacterBody2D"]
+collision_mask = 17
+motion_mode = 1
+script = ExtResource("1")
+display_name = "Blind Seer"
+max_health = 210.0
+nameplate_height = 192.0
+chase_speed = 220.0
+aim_range = 620.0
+keep_distance = 390.0
+shoot_damage = 12.0
+fire_interval_min = 1.5
+fire_interval_max = 1.5
+light_damage_time = 8.0
+light_speed_time = 8.0
+is_elite = true
+use_artist_colors = true
+drop_chance = 0.35
+bullet_color = Color(1, 0.35, 0.75, 1)
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 4
+script = ExtResource("2")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, -85)
+shape = SubResource("body")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="FeetHitbox"]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet_hit")

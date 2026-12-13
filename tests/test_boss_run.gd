@@ -1,0 +1,125 @@
+extends SceneTree
+var failed := 0
+
+func _initialize():
+	call_deferred("_run")
+
+func check(ok: bool, note: String):
+	if not ok:
+		push_error(note)
+		failed += 1
+
+func _run():
+	var run = root.get_node("Run")
+	run.new_run()
+	run.loadout_done = true
+	run.augments = ["blink"]
+	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
+	var d = level.get_node("CellDirector")
+	d.map_seed = 4545
+	root.add_child(level)
+	current_scene = level
+	var actor = d._player()
+	actor.invulnerable = 99999
+	var previous := 0
+	for n in range(1,31):
+		for frame in 1000:
+			await process_frame
+			if is_instance_valid(d.picker) and d.picker.get_script() == d.OfferPicker:
+				if n == 11:
+					for id in d.picker.choices:
+						check(d.OfferPicker.AugDB.get_aug(id).color in ["blue","orange","red"],"Rampage loot")
+				d.picker.choose(0)
+			elif is_instance_valid(d.picker) and d.picker.get_script() == d.PiecePicker:
+				d.picker.select_site(d.picker.sites.keys()[0])
+				d.picker.choose(0)
+			elif d.phase == d.Phase.FIGHT:
+				break
+		check(d.phase == d.Phase.FIGHT and not d.alive.is_empty() and run.round_num == n,"Fight %d" % n)
+		if d.alive.is_empty():
+			break
+		if n%10 == 0:
+			var boss = d.alive[0]
+			check(d.arena != null and boss.boss_id == run.Difficulty.BOSSES[n],"Boss round")
+			check(actor.position.distance_to(boss.position)<1050,"Arena entry")
+			for frame in 300:
+				await physics_frame
+			check(boss.sequence > 0,"Boss never attacked "+str(n))
+			exercise_attacks(boss,actor)
+			boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
+		else:
+			check(d.arena == null and d.layout.all_connected(),"City return")
+			var count := 0
+			for foe in d.alive.duplicate():
+				count += int(foe.is_elite)
+				d.on_enemy_down(foe)
+				foe.queue_free()
+			check(count >= previous, "Elite drop on round "+str(n))
+			previous = count
+		print("Cleared ",n," city ",d.layout.pieces.size()," elites ",previous)
+		if n == 30:
+			check(d.phase == d.Phase.WON and d.history.size()==30,"Victory")
+			break
+		check(d.phase == d.Phase.CHEST,"Chest")
+		var clock: float = run.combat_seconds
+		await physics_frame
+		check(run.combat_seconds == clock,"Timer advanced at reward")
+		d.phase = d.Phase.PICKING
+		d._on_chips_picked([],0)
+	var hp: float = run.enemy_health_mult()
+	var dmg: float = run.enemy_damage_mult()
+	check(run.combat_seconds > 0,"Combat clock never started")
+	run.round_num = 1
+	check(run.enemy_health_mult() == hp and run.enemy_damage_mult() == dmg,"Round 1 and 30 scaling differs at equal time")
+	run.combat_seconds += 60
+	check(is_equal_approx(run.enemy_health_mult(),hp+.035),"Health per minute")
+	check(is_equal_approx(run.enemy_damage_mult(),dmg+.02),"Damage per minute")
+	run.new_run()
+	check(run.combat_seconds == 0,"Clock reset")
+	print("Run failures ",failed)
+	quit(1 if failed else 0)
+
+
+# Sample the animated damage windows in rig space, facing east.
+func exercise_attacks(boss,actor):
+	var samples := {
+		"rampage":{"slam":[.8,145,0],"punch":[1.3,200,0]},
+		"prism":{"vinyl":[.975,415,84],"pulse":[.79,210,-70],"mirror":[.79,210,-70],
+			"bass":[.96,187,0],"lasers":[.9,100,0],"spotlight":[3.6,0,0],"blackout":[1.,0,0]},
+		"rgb01":{"bite":[.4,90,0],"sweep":[.5,95,0],"mortar":[1.4,306,0],
+			"nest":[1.1,245,81],"dive":[.5,80,0],"breath":[3.,180,0],"meltdown":[1.775,-180,0]}
+	}
+	actor.invulnerable = 0
+	actor.shield = 0
+	actor.height = boss.height
+	boss.facing = "e"
+	if boss.boss_id == "rampage":
+		boss._cast("shield")
+		boss.rig.elapsed = 1.
+		var before: float = boss.health
+		boss.hit(100,boss.position,Vector2.LEFT,{"player":true})
+		var front: float = before-boss.health
+		before = boss.health
+		boss.hit(100,boss.position,Vector2.RIGHT,{"player":true})
+		check(front > 0 and front < before-boss.health,"Directional shield")
+	if boss.boss_id == "rgb01":
+		boss.health = boss.max_health*.6
+		for fixture in boss._lamps():
+			if fixture.is_lit():
+				boss.source = fixture
+				break
+		boss._cast("siphon")
+		boss.rig.elapsed = 2.4
+		boss._attack_tick(Vector2.ZERO)
+		check(boss.health > boss.max_health*.6 and boss.source._off_time > 0,"Lamp siphon")
+	for move in samples[boss.boss_id]:
+		var sample = samples[boss.boss_id][move]
+		actor.health = actor.max_health
+		boss._cast(move)
+		if move == "spotlight":
+			boss._attack_tick(Vector2.ZERO)
+		boss.rig.elapsed = sample[0]
+		boss._attack_tick(Vector2(sample[1],sample[2])*boss.rig.scale.x)
+		check(actor.health < actor.max_health,move+" failed to damage")
+	actor.health = actor.max_health
+	actor.invulnerable = 99999

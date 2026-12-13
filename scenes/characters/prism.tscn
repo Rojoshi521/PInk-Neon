@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/prism_rig.gd" id="1"]
+
+[node name="DJPrism" type="AnimatedSprite2D"]
+scale = Vector2(0.74, 0.74)
+texture_filter = 4
+script = ExtResource("1")

@@ -15,7 +15,8 @@ extends Node2D
 @export var pickup_radius := 55.0    ## How close you have to walk.
 @export var respawn_time := 30.0     ## Seconds before it comes back (0 = never).
 @export var bob_height := 6.0        ## How far it floats up and down.
-@export var lifetime := 0.0           ## > 0: it disappears after this many seconds if nobody takes it (dropped health packs).
+@export var lifetime := 0.0           ## Seconds until an uncollected drop expires, or 0 for permanent spawns.
+var lift := 0.0                      # Height of the floor where the enemy fell.
 
 const FloatText = preload("res://scripts/effects/float_text.gd")
 
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_light.energy = 0.9
 	_light.texture_scale = 1.6
 	_light.scale = Vector2(1, 0.55)
+	_light.position.y = -lift
 	add_child(_light)
 
 
@@ -81,7 +83,7 @@ func _process(delta: float) -> void:
 			_come_back()
 		return
 	# float and pulse
-	_sprite.position.y = -bob_height * (0.5 + 0.5 * sin(_time * 2.4)) - 4.0
+	_sprite.position.y = -lift - bob_height * (0.5 + 0.5 * sin(_time * 2.4)) - 4.0
 	_light.energy = 0.75 + 0.25 * sin(_time * 3.1)
 	queue_redraw()
 	var p := get_tree().get_first_node_in_group("player") as Node2D
@@ -89,14 +91,17 @@ func _process(delta: float) -> void:
 		return
 	var d := p.global_position - global_position
 	d.y *= 2.0                      # the floor is squashed: measure in floor distance
-	if d.length() > pickup_radius:
+	if d.length() > pickup_radius or absf(p.height - lift) >= 40.0:
 		return
 	var message: String = p.apply_buff(kind, true)
 	if message == "":
 		return                      # not needed right now (full health)
 	_popup(message)
 	visible_parts(false)
-	_away = respawn_time if respawn_time > 0.0 else INF
+	if respawn_time <= 0.0:
+		queue_free()
+	else:
+		_away = respawn_time
 
 
 func visible_parts(on: bool) -> void:
@@ -116,11 +121,11 @@ func _draw() -> void:
 	if _away > 0.0:
 		return
 	# soft coloured shadow/glow on the floor
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
+	draw_set_transform(Vector2.UP * lift, 0.0, Vector2(1.0, 0.45))
 	var c: Color = COLORS[kind]
 	draw_circle(Vector2.ZERO, size * 0.42, Color(0, 0, 0, 0.35))
 	draw_circle(Vector2.ZERO, size * 0.55, Color(c.r, c.g, c.b, 0.12 + 0.05 * sin(_time * 3.1)))
 
 
 func _popup(text: String) -> void:
-	FloatText.show_at(get_parent(), global_position + Vector2(0, -size - 20), text, COLORS[kind])
+	FloatText.show_at(get_parent(), global_position + Vector2(0, -lift - size - 20), text, COLORS[kind])

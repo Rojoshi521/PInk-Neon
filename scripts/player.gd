@@ -468,6 +468,8 @@ func _physics_process(delta: float) -> void:
 			target_speed = walk_speed * (1.0 - 3.0 * Run.power("strafe") if Run.has("strafe") else aim_move_speed)
 		target_speed *= _speed_mods(input_dir)
 		var slow: float = debuff_strength["slow"] if debuffs.has("slow") else 0.0
+		if debuffs.has("lab_slow"):
+			slow = maxf(slow, debuff_strength["lab_slow"])
 		if debuffs.has("techie_slow"):
 			slow = maxf(slow, debuff_strength["techie_slow"])
 		if debuffs.has("ferret_slow"):
@@ -729,6 +731,13 @@ func fire(stats: Dictionary) -> void:
 		var feet: Vector2 = npc.global_position
 		if absf(target.x - feet.x) < 56.0 and target.y < feet.y - nh + 14.0 and target.y > feet.y - nh - 210.0:
 			target_height = (start_height - height) + nh   # aiming at a henchman: his chest
+			break
+	# Aim at the hovering sprite while tracing the shot along the floor beneath it.
+	for eye in get_tree().get_nodes_in_group("seer_drone"):
+		var center: Vector2 = eye.global_position - Vector2.DOWN * eye.lift
+		if eye.health > 0 and center.distance_to(target) <= 25.0:
+			target_height = eye.lift
+			target = center
 			break
 	var target_floor := target + Vector2(0.0, target_height)
 	var start_floor := global_position + Vector2(muzzle.x, 0.0)
@@ -1012,6 +1021,15 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		_deflect(info.get("attacker"))
 		return
 	damage *= _incoming_mult(kind)
+	var source = info.get("attacker")
+	if is_instance_valid(source) and source.get("buffs") != null and source.buffs.has("mutation"):
+		damage *= 1.3
+	if info.has("lab_slow"):
+		_start_debuff("lab_slow", .8, info.lab_slow)
+	if info.has("spectrum"):
+		light_hit(info.spectrum, null, info.get("light_duration", 1.0))
+		if dead:
+			return
 	if info.get("bleed", 0.0) > 0.0:
 		_add_status("bleed", info.bleed, 4.0)
 	if info.get("poison", 0.0) > 0.0:
@@ -1261,7 +1279,7 @@ const LIGHT_COLORS := {
 
 
 ## Called by scripts/light_effects.gd when he's standing in a coloured light.
-func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fixture (may be null)
+func light_hit(colour: String, _light: Node, duration_scale := 1.0) -> Variant:
 	if dead:
 		return null
 	# how much of it gets through: light resistance chips, and full exposure makes it worse
@@ -1283,7 +1301,7 @@ func light_hit(colour: String, _light: Node) -> Variant:  # _light: the light fi
 	# protection: the pink buff pickup and/or a pink light's ward (used up now)
 	var m := light_damage_multiplier() * (light_ward if warded else 1.0) * strength
 	warded = false
-	var dur := Run.mult("light_debuff_time")
+	var dur := Run.mult("light_debuff_time") * duration_scale
 	match colour:
 		"red":
 			hit(light_damage * m, global_position + Vector2(0, -120), Vector2.ZERO, {"kind": "light"})

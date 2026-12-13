@@ -10,7 +10,7 @@ const MIN_GAP := 6                  # a gap this many samples wide (0.75 tile) s
 const POCKET := 13                  # cut-off floor this big (samples, = 0.2 tile) is checked
 const SPLIT := 96                   # cut-off floor this big (1.5 tiles) means the cell is split: fails
 const GROUND_MASK := Grid.GROUND_MASK
-const MIN_SPACE := {"square": 0.40, "long": 0.40, "landmark": 0.25}
+const MIN_SPACE := {"square": 0.40, "long": 0.40, "landmark": 0.25, "boss": 0.55}
 const MAX_OVERHANG := 0.4
 
 var world: Node2D
@@ -99,6 +99,13 @@ func inspect(cell: Dictionary, node: Node2D, park := Callable()) -> void:
 	var cut_off := g.pockets()
 	ring.free()
 	await tree.physics_frame
+	if cell.has("boss"):
+		if g.reach[g.index_of(cell.boss_spot)] == 0:
+			fails.append(["boss", "The boss start is blocked or unreachable."])
+		for area in cut_off:
+			if area.size() >= POCKET:
+				fails.append(["connected", "Isolated arena floor near " + str(g.tile_at(area[0]))])
+		return
 	# ---- connected
 	# floor that can't be reached from the start: a small nook behind a prop that opens onto an
 	# open side is fine (it's reached from the next cell); sealed floor, or a big cut-off part

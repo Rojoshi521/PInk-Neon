@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rgb01_rig.gd" id="1"]
+
+[node name="RGB-01" type="AnimatedSprite2D"]
+scale = Vector2(0.78, 0.78)
+texture_filter = 4
+script = ExtResource("1")

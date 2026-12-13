@@ -40,6 +40,8 @@ func _ready() -> void:
 	rotation = (direction - Vector2(0.0, height_rate)).angle()   # as drawn: climbing/dropping tilts it
 	if not info.get("player", false):
 		add_to_group("enemy_bullet")
+	else:
+		hit_layers |= 1 << 10  # Destructible enemy drones
 
 
 func _physics_process(delta: float) -> void:
@@ -79,8 +81,12 @@ func _physics_process(delta: float) -> void:
 		if target != null and not target.has_method("hit") and target.get_parent() != null:
 			target = target.get_parent()
 		var is_npc: bool = target != null and target.is_in_group("npc")
-		if target != null and target.has_method("hit"):
-			target.hit(damage, at, direction, info)
+		if not enemy and is_npc and target.has_method("reflect_shot") and target.reflect_shot(self, h_hit):
+			queue_free()
+			return
+		if hit.collider is StaticBody2D and _bounce_wall(hit.normal, hit_distance, h_hit):
+			return
+		_impact(target, at, h_hit)
 		var sparks := Sparks.new()
 		sparks.global_position = at
 		sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
@@ -119,6 +125,15 @@ func _physics_process(delta: float) -> void:
 	if _traveled >= max_distance:
 		queue_free()
 	queue_redraw()
+
+
+func _impact(target: Object, at: Vector2, _lift: float) -> void:
+	if target != null and target.has_method("hit"):
+		target.hit(damage, at, direction, info)
+
+
+func _bounce_wall(_normal: Vector2, _distance: float, _height: float) -> bool:
+	return false
 
 
 func _draw() -> void:

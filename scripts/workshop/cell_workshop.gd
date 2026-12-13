@@ -365,12 +365,16 @@ func _sync() -> void:
 	if playing:
 		mode.text = "Playtest    /    WASD to move"
 		_message("Press E near special terrain to interact. Esc closes a menu or returns to the editor. Playtest rewards are temporary.")
+		if cell.has("boss"):
+			_message("Arena layout preview. The boss marks its starting position. Esc returns to the editor.")
 	elif brush == "wall":
 		mode.text = "Draw collision"
 		_message("Drag across the footprint to block movement. Click for a short box. R rotates a selected box.")
 	elif brush == "start":
 		mode.text = "Set player start"
 		_message("Click open ground for the player’s feet. The turquoise marker shows the start.")
+		if cell.has("boss"):
+			_message("Click to set the player start. Shift-click to move the pink boss marker.")
 	elif brush.begins_with("floor:"):
 		mode.text = "Paint    /    " + Palette.label(brush)
 		_message("Drag to paint tiles. Rotate changes the brush direction. Fill floor paints the entire cell. Right-click to finish.")
@@ -402,6 +406,8 @@ func _kind_hint(key: String) -> String:
 
 func _state() -> void:
 	var live := not design.live.is_empty()
+	publish.disabled = canvas.cell.has("boss")
+	publish.tooltip_text = "Boss arenas are separate from 7 × 7 run cells." if publish.disabled else ""
 	publish.text = "Update in runs" if live else "Add to runs"
 	withdraw.visible = live
 	state.text = "In runs" if live else "Draft only"
@@ -427,6 +433,10 @@ func _new_cell(dim: Vector2i, original := {}) -> void:
 		"props":[], "turns":{}, "special":{}, "spot":(Vector2(dim) - Vector2.ONE) * .5}
 	var rng := RandomNumberGenerator.new()
 	if not original.is_empty():
+		if original.has("boss"):
+			layout.boss = original.boss
+			layout.boss_spot = original.boss_spot
+			layout.shape = "boss"
 		layout.name = (original.name + " copy").left(42)
 		layout.theme = original.theme
 		layout.spot = original.spot
@@ -520,6 +530,9 @@ func _open_dialog() -> void:
 	list.size_flags_vertical = SIZE_EXPAND_FILL
 	col.add_child(list)
 	var options := []
+	for id in DB.BossCells.SPECS:
+		var arena := DB.BossCells.make(id)
+		options.append([arena, arena, "Boss"])
 	for path in Design.files():
 		var saved := Design.read(path)
 		if saved and not saved.draft.is_empty():
@@ -558,8 +571,9 @@ func _snapshot() -> Dictionary:
 		data.name = "Untitled"
 	data.theme = themes.get_item_metadata(themes.selected)
 	data.theme_title = DB.THEMES[data.theme][0]
-	data.levels = DB.Network.measure(data.props)
-	data.signature = DB.Network.signature(data.levels)
+	if not data.has("boss"):
+		data.levels = DB.Network.measure(data.props)
+		data.signature = DB.Network.signature(data.levels)
 	return data
 
 
@@ -601,6 +615,8 @@ func _withdraw() -> void:
 
 
 func _publish() -> void:
+	if canvas.cell.has("boss"):
+		return
 	var data := _snapshot()
 	canvas.busy = true
 	blocking.show()

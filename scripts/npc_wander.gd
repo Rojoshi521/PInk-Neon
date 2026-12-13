@@ -245,7 +245,7 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.WANDER: _wander(delta)
 		State.ALERT: _alert(delta)
-		State.CHASE: _chase(delta)
+		State.CHASE: _chase(delta * (1.3 if buffs.has("adrenaline") else 1.0))
 		State.SEARCH: _search(delta)
 		State.DOWN: velocity = Vector2.ZERO
 	_update_light_buffs(delta)
@@ -459,8 +459,12 @@ func _shoot() -> void:
 
 ## True if the player is in view. 'tracking' = already hunting them: no need to be facing them,
 ## and they can follow a little further than they first notice.
+func _sees_invisible() -> bool:
+	return false
+
+
 func _can_see_player(tracking: bool) -> bool:
-	if player == null or dead or player.get("dead") == true or player.get("invisible") == true:
+	if player == null or dead or player.get("dead") == true or (player.get("invisible") == true and not _sees_invisible()):
 		return false
 	var to := player.global_position - global_position
 	var dist := to.length()
@@ -779,7 +783,7 @@ func _speed_mult() -> float:
 		s *= 2.0
 	if root_timer > 0.0:
 		return 0.0                     # Tether Mine
-	return s * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0)
+	return s * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0) * (1.3 if buffs.has("adrenaline") else 1.0)
 
 
 func _update_light_buffs(delta: float) -> void:
@@ -825,8 +829,12 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	if dead:
 		return
 	var from_player: bool = info.get("player", false)
+	if buffs.has("bulwark"):
+		damage *= .65
 	var real_player := get_tree().get_first_node_in_group("player")
 	if from_player:
+		if real_player and real_player.get("debuffs") != null and real_player.debuffs.has("mutation"):
+			damage *= .8
 		if real_player and real_player.get("passives"):
 			# Piercing and ricocheting shots must keep their roll for the next target.
 			if info.has("weapon"):
@@ -1012,21 +1020,41 @@ func _on_eliminated() -> void:
 	if Run.has("chain_reaction") and randf() < 0.25:
 		Explosion.blast(get_parent(), global_position, 150.0, Run.power("chain_reaction"), Color(1.0, 0.45, 0.2),
 			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
-	if randf() < drop_chance:
-		_drop_health_pack.call_deferred(global_position)
+	var drops := _roll_pickups(randf(), randf())
+	if not drops.is_empty():
+		_drop_pickups.call_deferred(drops, position, height)
+
+
+const TEMPORARY_BUFFS := ["speed", "gun", "shield", "cooldown", "light"]
+
+
+func _buff_drop_chance() -> float:
+	return .25 if is_elite else .05
+
+
+func _roll_pickups(health_roll: float, buff_roll: float) -> Array:
+	var drops := []
+	if health_roll < drop_chance:
+		drops.append("health")
+	if buff_roll < _buff_drop_chance():
+		drops.append(TEMPORARY_BUFFS.pick_random())
+	return drops
 
 
 # The cell may unload on the same frame as the fall. Defer creation too,
 # so there is no orphaned pickup if the guard and its parent are freed.
-func _drop_health_pack(at: Vector2) -> void:
+func _drop_pickups(drops: Array, at: Vector2, lift: float) -> void:
 	if not is_inside_tree():
 		return
-	var pack = load("res://scenes/pickups/buff.tscn").instantiate()
-	pack.kind = "health"
-	pack.respawn_time = 0.0
-	pack.lifetime = 20.0
-	pack.position = at
-	get_parent().add_child(pack)
+	for i in drops.size():
+		var pack = load("res://scenes/pickups/buff.tscn").instantiate()
+		pack.kind = drops[i]
+		pack.respawn_time = 0.0
+		pack.lifetime = 20.0
+		# Both pickups stay within reach even at the edge of a platform.
+		pack.position = at + Vector2.RIGHT * (i - (drops.size() - 1) * .5) * 78
+		pack.lift = lift
+		get_parent().add_child(pack)
 
 
 # ---------------------------------------------------------------- Neural Augments used on him
