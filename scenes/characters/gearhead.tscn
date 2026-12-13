@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/gearhead.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/gearhead_rig.gd" id="2"]
+
+[sub_resource type="CircleShape2D" id="feet"]
+radius = 34.0
+
+[sub_resource type="CircleShape2D" id="feet_hit"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(80, 166)
+
+[node name="Gearhead" type="CharacterBody2D"]
+collision_mask = 17
+motion_mode = 1
+script = ExtResource("1")
+display_name = "Gearhead"
+use_artist_colors = true
+max_health = 155.0
+nameplate_height = 192.0
+chase_speed = 190.0
+aim_range = 530.0
+keep_distance = 265.0
+shoot_damage = 14.0
+bullet_color = Color(1, 0.8, 0.12, 1)
+bullet_speed = 690.0
+inaccuracy = 1.0
+draw_time = 0.35
+fire_interval_min = 1.2
+fire_interval_max = 1.5
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 4
+script = ExtResource("2")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, -85)
+shape = SubResource("body")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="FeetHitbox"]
+scale = Vector2(1, 0.5)
+shape = SubResource("feet_hit")

@@ -6,6 +6,7 @@ const Sparks = preload("res://scripts/effects/sparks.gd")
 const BANDS := [Color(1.0, 0.2, 0.55), Color(1.0, 0.15, 0.15), Color(1.0, 0.55, 0.1), Color(0.3, 1.0, 0.35), Color(0.25, 0.65, 1.0), Color(0.75, 0.3, 1.0)]
 
 var from := Vector2.ZERO        ## world positions (as drawn)
+var source: Node2D
 var to := Vector2.ZERO
 var sparks := true
 var life := 0.42
@@ -37,6 +38,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if is_instance_valid(source) and source._move == "attack":
+		from = source.beam_origin()
 	var k := _t / life
 	# quick flare up, then fade; flicker on top
 	var power := (minf(1.0, _t / 0.05)) * (1.0 - k) * (0.8 + 0.2 * sin(_t * 90.0))

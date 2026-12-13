@@ -3,6 +3,7 @@ extends Node2D
 ## up, and a thin coloured ring at his feet for each other buff (they spin, the last seconds blink).
 
 const COLORS := {
+	"encore": Color("ffda68"),
 	"speed": Color(1.0, 0.6, 0.15),
 	"gun": Color(1.0, 0.15, 0.15),
 	"cooldown": Color(0.8, 0.3, 1.0),
@@ -25,7 +26,7 @@ func _draw() -> void:
 	var buffs: Dictionary = player.buffs
 	# rings at his feet
 	var k := 0
-	for kind in ["speed", "gun", "cooldown", "light"]:
+	for kind in ["encore", "speed", "gun", "cooldown", "light"]:
 		if not buffs.has(kind):
 			continue
 		var left: float = buffs[kind]
@@ -33,6 +34,11 @@ func _draw() -> void:
 			k += 1
 			continue                      # running out: blink
 		var c: Color = COLORS[kind]
+		if kind == "encore":
+			draw_set_transform(Vector2(0,-raised),0,Vector2.ONE)
+			for j in 2:
+				var at := Vector2(-42,-24-10*j-9*fmod(_t*2,1))
+				draw_polyline(PackedVector2Array([at+Vector2(-8,6),at,at+Vector2(8,6)]),c,3,true)
 		var r := 40.0 + k * 9.0
 		draw_set_transform(Vector2(0, -raised), 0.0, Vector2(1.0, 0.45))
 		var spin := _t * (1.6 + k * 0.4) * (1 if k % 2 == 0 else -1)

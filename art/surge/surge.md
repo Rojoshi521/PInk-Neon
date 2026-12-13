@@ -1,0 +1,7 @@
+# Surge
+
+The image generation tool adapted the supplied Photo 1.jpg into [surge.png](surge.png).
+
+## Generation prompt
+
+Transparent landscape 3:2 animation cutout atlas of this exact adult female cyberpunk scientist for a chibi video game. Bold black outline, clean cel shading, pink rim lighting. NO assembled people, no words or shadows. Generous transparent gaps between ALL elements. THREE horizontal rows. Top third FIVE COMPLETE isolated heads only, in order front, front three-quarter facing right, right profile, rear three-quarter facing right, directly back. Asymmetrical windswept lime green sidecut hair draped over one eye, shaved temple with metal ports, rectangular dangling earring, angular black brows and rectangular black eyes, no neck. Middle third FIVE corresponding armless and headless torso cutouts in same order, from standing collar of ivory white lab coat with neon green vials in pocket over black belted jumpsuit to flaring coat hem at knee. No legs, no arms. Bottom third FIVE separate parts only, all upright. ONE normal arm from rolled up white sleeve to dark gloved fist, shoulder on top; ONE dark trouser leg with chunky boot front view; ONE dark trouser leg boot right profile; ONE mechanical upper arm only from shoulder armor to big round metal elbow joint, glowing yellow green power cell; ONE matching separate long robotic forearm with clenched metal fist at bottom, pink rim lighting and yellow green luminous stripes. Keep everything separate.

@@ -12,6 +12,7 @@ const ChipDB = preload("res://scripts/run/chip_db.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
 const STACK_LIMIT := 5
+const SLOT_KEYS := ["1", "2", "3", "4", "Q"]
 
 signal chips_changed
 signal character_changed
@@ -83,10 +84,10 @@ var equipment_level := 1
 var upgraded_augments := {}
 var dashes := 0
 
-# Neural Augments: the 4 abilities picked on the loadout screen (Q F C V). The last loadout is
+# Neural Augments: the 4 abilities on 1–4. The last loadout is
 # kept between runs so it's already selected next time.
 var augments: Array = ["spectral_pulse", "blink", "hardlight_dome", "rupture"]
-var equipment := "sentry_turret"  # the one piece of equipment (key 1)
+var equipment := "sentry_turret"
 var loadout_done := false          # picked for this run yet?
 var enemy_time := 1.0              # Time Fracture: enemies (and their shots) move at this speed
 
@@ -178,7 +179,7 @@ func chip_details(id: String, offer := false) -> Dictionary:
 		for i in 4:
 			var count_here := capacitor_slots.count(i)
 			if count_here > 0:
-				assigned.append("%s +%d" % [["Q", "F", "C", "V"][i], count_here])
+				assigned.append("%s +%d" % [SLOT_KEYS[i], count_here])
 		data.desc = "Extra charges   /   " + "   ".join(assigned)
 	var slot := PASSIVE_CHIPS.find(id)
 	if slot < 0:

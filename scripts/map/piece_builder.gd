@@ -1,106 +1,27 @@
 extends RefCounted
-## Map pieces: 6 x 6 tiles, filled with cells from one theme (docs/map_cells.md):
-## 4 squares, or 1 long + 2 squares, or 2 longs, or 1 landmark.
-##
-## A piece is only offered if it works: every cell can be reached from every other through open
-## sides, it has at least one light and some cover, and it has an open outer side to attach by.
-##
-##   var piece := PieceBuilder.generate("alley", rng)    # {theme, layout, cells: [{id, at}]}
-##   var node := PieceBuilder.build(piece, seed)          # put it in the map's World node
-##
-## Piece sides are cut into 3-tile segments like cell sides: "nw0", "nw1", "ne0", ... (index 0
-## at the top corner of that side).
-
+## Each run piece is a complete seven-tile square.
 const CellDB = preload("res://scripts/map/cell_db.gd")
 const CellBuilder = preload("res://scripts/map/cell_builder.gd")
 const Rim = preload("res://scripts/map/city_rim.gd")
+const Stations = preload("res://scripts/run/station_db.gd")
 
-const SIZE := 6
-const LAYOUTS := [
-	{"name": "4 squares", "slots": [["square", Vector2i(0, 0)], ["square", Vector2i(3, 0)], ["square", Vector2i(0, 3)], ["square", Vector2i(3, 3)]]},
-	{"name": "long + 2 squares (long at the back)", "slots": [["long_i", Vector2i(0, 0)], ["square", Vector2i(0, 3)], ["square", Vector2i(3, 3)]]},
-	{"name": "long + 2 squares (long at the front)", "slots": [["square", Vector2i(0, 0)], ["square", Vector2i(3, 0)], ["long_i", Vector2i(0, 3)]]},
-	{"name": "long + 2 squares (long on the left)", "slots": [["long_j", Vector2i(0, 0)], ["square", Vector2i(3, 0)], ["square", Vector2i(3, 3)]]},
-	{"name": "long + 2 squares (long on the right)", "slots": [["square", Vector2i(0, 0)], ["square", Vector2i(0, 3)], ["long_j", Vector2i(3, 0)]]},
-	{"name": "2 longs (across)", "slots": [["long_i", Vector2i(0, 0)], ["long_i", Vector2i(0, 3)]]},
-	{"name": "2 longs (side by side)", "slots": [["long_j", Vector2i(0, 0)], ["long_j", Vector2i(3, 0)]]},
-	{"name": "landmark", "slots": [["landmark", Vector2i(0, 0)]]},
-]
-const TRIES := 400
+const SIZE := CellDB.Network.SIZE
 
 
-## A random valid piece from a theme (empty dictionary if none could be made).
 static func generate(theme: String, rng: RandomNumberGenerator) -> Dictionary:
-	var rule: Dictionary = CellDB.THEME_RULES.get(theme, {})
-	var layouts := []
-	for lay in LAYOUTS:
-		if _layout_possible(theme, rule, lay):
-			layouts.append(lay)
-	if layouts.is_empty():
-		return {}
-	for attempt in TRIES:
-		var lay: Dictionary = layouts[rng.randi() % layouts.size()]
-		var piece := _fill(theme, rule, lay, rng)
-		if not piece.is_empty() and problems(piece).is_empty():
-			return piece
-	return {}
+	var pool := CellDB.cells_of(theme)
+	return {} if pool.is_empty() else from_cell(pool[rng.randi() % pool.size()])
 
 
-static func _pool(theme: String, kind: String) -> Array:
-	match kind:
-		"square":
-			return CellDB.cells_of(theme, "square")
-		"landmark":
-			return CellDB.cells_of(theme, "landmark")
-		"long_i":
-			return CellDB.cells_of(theme, "long").filter(func(c): return c.size == CellDB.LI)
-		"long_j":
-			return CellDB.cells_of(theme, "long").filter(func(c): return c.size == CellDB.LJ)
-	return []
+static func from_cell(cell: Dictionary) -> Dictionary:
+	return {"theme":cell.theme, "layout":"Network " + cell.get("signature","0000"),
+		"cells":[{"id":cell.id, "at":Vector2i.ZERO}]}
 
 
-static func _layout_possible(theme: String, rule: Dictionary, lay: Dictionary) -> bool:
-	var own := false
-	for slot in lay.slots:
-		if not _pool(theme, slot[0]).is_empty():
-			own = true
-		elif not rule.has("filler") or _pool(rule.filler, slot[0]).is_empty():
-			return false
-	return own
-
-
-static func _fill(theme: String, rule: Dictionary, lay: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var cells := []
-	var used := {}
-	var own := 0
-	var max_own: int = rule.get("max", 99)
-	var slots: Array = lay.slots.duplicate()
-	# themes with a cap (Gutted Rooms) get at least one of their own, the rest from the filler
-	var own_target := max_own
-	if rule.has("filler"):
-		own_target = 1 + rng.randi() % max_own
-	var order := range(slots.size())
-	_shuffle(order, rng)
-	var take_own := {}
-	for k in order:
-		if take_own.size() < own_target and not _pool(theme, slots[k][0]).is_empty():
-			take_own[k] = true
-	for k in slots.size():
-		var kind: String = slots[k][0]
-		var pool := _pool(theme, kind) if (take_own.has(k) or not rule.has("filler")) else _pool(rule.filler, kind)
-		var choices := pool.filter(func(c): return not used.has(c.id))
-		if choices.is_empty():
-			choices = pool
-		if choices.is_empty():
-			return {}
-		var c: Dictionary = choices[rng.randi() % choices.size()]
-		used[c.id] = true
-		if c.theme == theme:
-			own += 1
-		cells.append({"id": c.id, "at": slots[k][1]})
-	if own > max_own or (rule.has("filler") and own == 0):
-		return {}
-	return {"theme": theme, "layout": lay.name, "cells": cells}
+static func levels(piece: Dictionary) -> String:
+	if piece.cells.size() != 1:
+		return "0000"
+	return CellDB.get_cell(piece.cells[0].id).get("levels", "0000")
 
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
@@ -115,7 +36,7 @@ static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
 static func problems(piece: Dictionary) -> Array:
 	var out := []
 	var cells := _resolve(piece)
-	# fills the 6 x 6 exactly, no overlaps
+	# fills the 7 x 7 exactly, no overlaps
 	var covered := {}
 	for pc in cells:
 		var s: Vector2i = pc.cell.size
@@ -128,7 +49,7 @@ static func problems(piece: Dictionary) -> Array:
 					out.append("%s overlaps %s" % [pc.cell.id, covered[t]])
 				covered[t] = pc.cell.id
 	if covered.size() != SIZE * SIZE:
-		out.append("the piece isn't filled (%d of 36 tiles)" % covered.size())
+		out.append("the piece isn't filled (%d of %d tiles)" % [covered.size(),SIZE*SIZE])
 	# every cell reachable from every other through open shared sides
 	if cells.size() > 1:
 		var seen := {0: true}
@@ -175,7 +96,9 @@ static func light_and_cover(cell: Dictionary) -> Vector2i:
 		var what: String = pr[0]
 		if CellBuilder.LIGHT_PROPS.has(what):
 			lights += 1
-		if CellBuilder.COVER_PROPS.has(what) or what.begins_with("city:"):
+		if CellBuilder.Elevation.is_span(pr) or CellBuilder.scenery_only(pr):
+			continue
+		if what.begins_with(CellBuilder.Kit.PREFIX) or CellBuilder.COVER_PROPS.has(what) or what.begins_with("city:") or what.begins_with(CellBuilder.Elevation.PREFIX):
 			cover += 1
 		elif what.begins_with("t:") or what.begins_with("p:"):
 			if not CellBuilder.FLAT.has(what.get_file()):
@@ -250,7 +173,7 @@ static func segment_open(piece: Dictionary, side: String, index: int) -> bool:
 
 
 ## The open stretches of one outer segment of the piece (side nw/ne/se/sw, index 0 or 1 from the
-## top corner), as [a, b] in tiles along that side of the piece (0..6).
+## top corner), as [a, b] in tiles along that side of the piece (0..7).
 static func segment_runs(piece: Dictionary, side: String, index: int) -> Array:
 	var from := 3 * index
 	for pc in _resolve(piece):
@@ -270,7 +193,18 @@ static func segment_runs(piece: Dictionary, side: String, index: int) -> Array:
 	return []
 
 
-## Builds a piece: a node holding its cells (each placed at its tile offset).
+## Resolve the same station and terrain for the card and the live map.
+static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
+	var cell := CellDB.get_cell(id)
+	if piece.has("station") and cell.has("station_slot"):
+		# Reuse the furniture bay away from the four routes. Never edit the library.
+		cell = cell.duplicate()
+		cell.props = cell.props.duplicate()
+		var bay: Array = cell.props[cell.station_slot]
+		cell.props[cell.station_slot] = Stations.prop(piece.station, Vector2(bay[1],bay[2]))
+	return cell
+
+
 static func build(piece: Dictionary, seed := 0) -> Node2D:
 	var root := Node2D.new()
 	root.name = "Piece"
@@ -285,7 +219,7 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 	var k := 0
 	for c in piece.cells:
 		k += 1
-		var cell := CellDB.get_cell(c.id)
+		var cell := resolve_cell(piece, c.id)
 		var node := CellBuilder.build(cell, seed + k * 101)
 		node.position = CellBuilder.tile_pos(c.at.x, c.at.y)
 		root.add_child(node)

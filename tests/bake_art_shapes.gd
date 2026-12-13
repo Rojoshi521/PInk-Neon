@@ -18,7 +18,10 @@ const PROFILE := 48
 
 func _initialize() -> void:
 	var paths := {}
-	for c in CellDB.all_cells():
+	var sources := CellDB.all_cells().duplicate()
+	var presets := preload("res://scripts/workshop/terrain_templates.gd").ITEMS
+	sources.append({"props":presets.values().map(func(p): return p[1])})
+	for c in sources:
 		for pr in c.props:
 			var what: String = pr[0]
 			if what.begins_with("t:"):

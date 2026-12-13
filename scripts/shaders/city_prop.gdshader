@@ -2,6 +2,8 @@ shader_type canvas_item;
 
 // The original sheets have white gutters and dark outlines. Sample before
 // blending so downscaled signs retain their ink outline against dark streets.
+uniform bool enamel = true;
+uniform bool station = false;
 uniform bool paper = true;
 uniform bool fixture = false;
 uniform vec4 tube : source_color = vec4(1.0,0.12,0.55,1.0);
@@ -9,7 +11,25 @@ uniform float power = 1.0;
 // A few diagonal objects on the strip sheet share their bounding boxes
 // with the next item. Clip in sheet coordinates so y-slices stay seamless.
 uniform int cutout = 0;
+uniform vec4 sign_region = vec4(0.0);
+uniform bool mirrored_sign = false;
+uniform vec4 sign_band = vec4(0.0);
+uniform float sign_slope = 0.0;
+uniform vec4 side_band = vec4(0.0);
+uniform float side_slope = 0.0;
 varying vec4 tint;
+
+// Reverse only the lettering along its baseline on a mirrored facade.
+vec2 readable_sign(vec2 p, vec4 band, float slope, inout bool ink) {
+	float offset = p.x - (band.x + band.y) * 0.5;
+	if (p.x > band.x && p.x < band.y && abs(p.y - band.z - offset * slope) < band.w) {
+		ink = true;
+		if (mirrored_sign) {
+			return p - 2.0 * offset * vec2(1.0, slope);
+		}
+	}
+	return p;
+}
 
 void vertex() {
 	tint = COLOR;
@@ -34,6 +54,24 @@ vec4 sprite_sample(vec3 c, vec3 around) {
 	return vec4(paint * a,a);
 }
 
+// Keep luminous signs and paint in color. Put neutral materials on the
+// same blue-steel value scale as the modular street furniture.
+vec3 finish(vec3 rgb) {
+	float peak = max(rgb.r,max(rgb.g,rgb.b));
+	float sat = peak - min(rgb.r,min(rgb.g,rgb.b));
+	float luma = dot(rgb,vec3(.23,.65,.12));
+	if (station) {
+		// Cold steel cabinets with dark panel seams. Preserve the hot
+		// displays, colored controls and backlit signage on each machine.
+		vec3 steel = mix(vec3(.028,.045,.10),vec3(.51,.63,.82),clamp(luma*1.65,0.,1.));
+		float neon = smoothstep(.42,.88,peak) * smoothstep(.09,.35,sat);
+		return mix(steel,rgb,max(neon,smoothstep(.64,.95,luma)));
+	}
+	vec3 steel = mix(vec3(.023,.037,.088),vec3(.55,.67,.86),luma);
+	vec3 coat = mix(steel,rgb,.36 + .64*smoothstep(.06,.47,sat));
+	return mix(coat,rgb,smoothstep(.60,.95,peak));
+}
+
 void fragment() {
 	if (paper) {
 		vec2 dx = dFdx(UV)*0.25;
@@ -45,9 +83,22 @@ void fragment() {
 			discard;
 		}
 		vec4 c = vec4(0.0);
+		vec2 source = UV;
+		bool ink = false;
+		if (sign_region.z > 0.0) {
+			vec2 p = (px - sign_region.xy) * 400.0 / sign_region.zw;
+			p = readable_sign(p, sign_band, sign_slope, ink);
+			p = readable_sign(p, side_band, side_slope, ink);
+			source = (sign_region.xy + p * sign_region.zw / 400.0) * TEXTURE_PIXEL_SIZE;
+		}
 		for (int i=0; i<4; i++) {
-			vec2 uv = UV + (i<2 ? -dx : dx) + (i%2==0 ? -dy : dy);
+			vec2 uv = source + (i<2 ? -dx : dx) + (i%2==0 ? -dy : dy);
 			vec3 sample_rgb = textureLod(TEXTURE,uv,0.0).rgb;
+			// White inside a sign is illuminated lettering, not sheet background.
+			if (ink && min(sample_rgb.r, min(sample_rgb.g, sample_rgb.b)) > .62) {
+				c += vec4(sample_rgb, 1.0) * .25;
+				continue;
+			}
 			vec3 nearby = vec3(0.0);
 			if (min(sample_rgb.r,min(sample_rgb.g,sample_rgb.b)) > .62) {
 				vec2 pad = 3.0 * TEXTURE_PIXEL_SIZE;
@@ -58,7 +109,8 @@ void fragment() {
 			}
 			c += sprite_sample(sample_rgb,nearby) * .25;
 		}
-		COLOR = tint * vec4(c.rgb / max(c.a,0.001), c.a);
+		vec3 rgb = c.rgb / max(c.a,0.001);
+		COLOR = tint * vec4(enamel && !fixture && !ink ? finish(rgb) : rgb, c.a);
 	} else if (fixture) {
 		vec3 c = texture(TEXTURE, UV).rgb;
 		vec2 px = UV / TEXTURE_PIXEL_SIZE;
@@ -66,5 +118,7 @@ void fragment() {
 		float hot = lamp ? smoothstep(.46,.91,c.r) : 0.0;
 		vec3 glow = tube.rgb * (.62 + c.g*.78) + vec3(c.g*c.g*.58);
 		COLOR.rgb = tint.rgb * mix(c, mix(vec3(.15,.08,.18), glow, power), hot);
+	} else if (enamel) {
+		COLOR.rgb = tint.rgb * finish(texture(TEXTURE,UV).rgb);
 	}
 }

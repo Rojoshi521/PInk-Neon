@@ -1,0 +1,7 @@
+# Celebrity
+
+The built-in image generation tool adapted the supplied Photo 1.jpg into [celebrity.png](celebrity.png) for the directional rig.
+
+## Generation prompt
+
+Create one transparent landscape 3:2 sprite animation parts atlas of this exact adult female Celebrity character in matching thick black ink outlines and sharp cel shaded chibi game style. Blunt plum bob with pink rim light, straight bangs, gold lattice hairclip, rectangular dark eyes, cheek mole, pink rectangular gold earrings, black plum outfit with gold trims, pink jewel necklace and belt, iridescent lilac and pink loose sleeves. Strictly isolated separate body parts with transparent margins, no labels, shadows, text, assembled people. Three rows. TOP THIRD five isolated complete heads only, in order front, three-quarter front facing right, right profile, rear three-quarter facing right, back. MIDDLE THIRD five separate armless sleeveless torso tops only collar through belt, no sleeves, no head or legs, same angles. BOTTOM THIRD five individual objects side by side each upright. ONE hanging arm with bare shoulder and loose iridescent lilac pink jacket sleeve to gold bracelet and closed fist; ONE single plum cargo pant leg with gold-trimmed side pocket and chunky boot front; ONE single leg with boot facing right profile; ONE handheld gold microphone upright with hot pink glitter ball head; ONE separate flowing lilac iridescent shawl tail. All separated by generous gaps.

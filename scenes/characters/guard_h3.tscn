@@ -10,19 +10,19 @@ radius = 34.0
 radius = 48.0
 
 [sub_resource type="RectangleShape2D" id="body"]
-size = Vector2(80, 195)
+size = Vector2(80, 166)
 
 [node name="Henchman3" type="CharacterBody2D"]
 collision_mask = 17
 motion_mode = 1
 script = ExtResource("1")
 use_artist_colors = true
+nameplate_height = 192.0
 display_name = "Henchman"
 max_health = 100.0
 aim_anim = "aim_sniper"
 aim_walk_anim = ""
 muzzle_px = {"e": Vector2(674, 238), "ne": Vector2(660, 105), "se": Vector2(634, 179), "s": Vector2(586, 209), "sw": Vector2(-82, 270), "w": Vector2(-156, 161), "nw": Vector2(-112, 170), "n": Vector2(586, 234)}
-nameplate_height = 232.0
 
 [node name="FeetCollision" type="CollisionShape2D" parent="."]
 scale = Vector2(1, 0.5)
@@ -31,7 +31,7 @@ shape = SubResource("feet")
 [node name="Sprite" type="AnimatedSprite2D" parent="."]
 self_modulate = Color(1.25, 1.25, 1.25, 1)
 texture_filter = 4
-scale = Vector2(0.4, 0.4)
+scale = Vector2(0.36, 0.32)
 sprite_frames = ExtResource("2")
 animation = &"idle_s"
 autoplay = "idle_s"
@@ -43,7 +43,7 @@ collision_mask = 0
 monitoring = false
 
 [node name="Shape" type="CollisionShape2D" parent="Hitbox"]
-position = Vector2(0, -100)
+position = Vector2(0, -85)
 shape = SubResource("body")
 
 [node name="FeetHitbox" type="Area2D" parent="."]

@@ -41,26 +41,10 @@ func _draw() -> void:
 	draw_set_transform(p, k * TAU * signf(to.x - from.x + 0.001), Vector2.ONE)
 	_glow(Vector2.ZERO, 22 if small else 42, color)
 	match kind:
-		"cluster_grenade":
-			for i in 4:
-				var tip := Vector2.from_angle(i * PI / 2) * (15 + 10 * k * k)
-				_strut(Vector2.ZERO, tip, 5, PINK_LOW)
-				_lens(tip, 6, SCARLET)
-			_lens(Vector2.ZERO, 11, SCARLET)
-		"emp_grenade":
-			_plate(Vector2.ZERO, Vector2(23, 42), VIOLET.darkened(0.4))
-			_bolt(Vector2.ZERO, 13, Color.WHITE)
 		"nanite_canister":
 			_plate(Vector2.ZERO, Vector2(30, 36), SHELL)
 			_plate(Vector2(0, -16), Vector2(32, 10))
 			_plus(Vector2(0, 1), 10, MINT)
-		"prism_grenade":
-			_strut(Vector2.ZERO, Vector2(0, 24), 10, PINK_LOW)
-			draw_circle(Vector2.ZERO, 21, INK)
-			for i in 6:
-				draw_colored_polygon([Vector2.ZERO, Vector2.from_angle(i * PI / 3) * 18,
-					Vector2.from_angle((i + 1) * PI / 3) * 18], PALETTE[i])
-			_star(Vector2.ZERO, 12, Color.WHITE)
 		"stasis_projector":
 			_plate(Vector2.ZERO, Vector2(29, 37))
 			for side in [-1, 1]:

@@ -57,6 +57,7 @@ const LIGHT := {
 @onready var _light: PointLight2D = get_node_or_null("Light")
 @onready var _head: Sprite2D = get_node_or_null("HeadGlow")
 
+var mount_lift := 0.0
 var colour := ""
 var atlas_light := false   # Cell-run fixtures share a shader across their y-sorted slices.
 var _grid_dark := false
@@ -226,7 +227,10 @@ func is_lit() -> bool:
 
 
 ## Is this floor point inside the light's zone? (The oval of light it throws on the floor.)
-func covers(point: Vector2) -> bool:
+func covers(point: Vector2, height := 0.0) -> bool:
+	if absf(height - mount_lift) > 26.0:
+		return false
+	point.y -= mount_lift
 	if _light == null or _light.texture == null:
 		return false
 	var local := _light.global_transform.affine_inverse() * point
@@ -235,6 +239,10 @@ func covers(point: Vector2) -> bool:
 
 ## The middle of the zone (where a henchman lands when a green light teleports him here).
 func zone_center() -> Vector2:
+	return projected_center() + Vector2.DOWN * mount_lift
+
+
+func projected_center() -> Vector2:
 	return _light.global_position if _light else global_position
 
 
@@ -247,7 +255,7 @@ func zone_points() -> Array:
 	for f in [0.45, 0.8]:
 		for i in 8:
 			var a := i * TAU / 8.0
-			pts.append(_light.global_transform * (Vector2(cos(a), sin(a)) * r * f))
+			pts.append(_light.global_transform * (Vector2(cos(a), sin(a)) * r * f) + Vector2.DOWN * mount_lift)
 	return pts
 
 

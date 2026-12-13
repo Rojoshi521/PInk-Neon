@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## Before each run:
 ##   1 - choose a character
-##   2 - choose your first Neural Augment out of 3 random ones (it goes on Q)
-##   3 - choose your Equipment out of 3 random ones (key 1)
+##   2 - choose your first Neural Augment out of 3 random ones (key 1)
+##   3 - choose your Equipment out of 3 random ones (Q)
 ## More augments come later in the run (cell_director.gd, every AUGMENT_EVERY rounds).
 
 signal done
@@ -26,14 +26,14 @@ func _run() -> void:
 	var a := OfferPicker.new()
 	a.kind = "augment"
 	a.title = "CHOOSE YOUR FIRST NEURAL AUGMENT"
-	a.subtitle = "Step 2 of 3   /   Use Q for your first augment. You can add more during the run."
+	a.subtitle = "Step 2 of 3   /   Press %s to use your first augment. You can add more during the run." % Run.SLOT_KEYS[0]
 	a.choices = OfferPicker.roll("augment", 3)
 	add_child(a)
 	var aug: String = await a.picked
 	get_tree().paused = true
 	var e := OfferPicker.new()
 	e.kind = "equipment"
-	e.subtitle = "Step 3 of 3   /   Press 1 to use this gadget during the run."
+	e.subtitle = "Step 3 of 3   /   Press %s to use this gadget during the run." % Run.SLOT_KEYS[4]
 	e.choices = OfferPicker.roll("equipment", 3)
 	add_child(e)
 	var gear: String = await e.picked

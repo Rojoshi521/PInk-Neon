@@ -10,6 +10,13 @@ const ANKLE := [197, 515, 867, 1214, 1576]
 
 
 func _initialize() -> void:
+	head_centers = [209,575,896,1228,1563]
+	head_cut = 74
+	head_scale = Vector2(1.57,1.82)
+	head_base = 125
+	head_top = 9
+	head_width = 72
+	trace_jaw = true
 	sheet = load(ART + "henchman.png")
 	idle_x = [224, 674, 1103, 1542, 224, 665, 1111, 1547]
 	aim_x = [224, 648, 1076, 1530, 224, 666, 1107, 1552]
@@ -32,7 +39,8 @@ func _initialize() -> void:
 
 func _jacket(belt: Vector2, lean: float, _t: float, _running: bool, _reacting: bool) -> void:
 	var x: int = BELT[view]
-	_part(Rect2(x-130, RIG+6, 260, 293), Vector2(x,RIG+269), belt, lean, Vector2(mirror,1)*0.94)
+	_part(Rect2(x-130, RIG+92, 260, 207), Vector2(x,RIG+269), belt, lean, Vector2(mirror,1)*0.94)
+	_head(belt+Vector2(0,-117).rotated(lean),lean,view)
 
 
 func _sleeve(shoulder: Vector2, side: int, front: bool, a: float, b: float) -> void:

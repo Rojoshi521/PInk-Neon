@@ -13,13 +13,13 @@ const BLACK_MARKET_DAMAGE := 1.15
 
 ## Fixed rosters for the first rounds; after that: more each round, elites more often.
 const ROSTERS := [
-	["h1", "h1", "h1"],
-	["h1", "h1", "h2", "h2"],
-	["h1", "h2", "h2", "h3", "h4"],
-	["h1", "h2", "h3", "h4", "overseer"],
-	["h2", "h2", "h3", "h4", "overseer", "addict"],
+	["h1", "ferret", "rat"],
+	["toad", "brute", "cat", "ruffian"],
+	["celebrity", "shinobi", "hacker", "wretch", "pigeon"],
+	["techie", "billionaire", "gearhead", "surge", "moth", "overseer"],
+	["mercenary", "crab", "hermit", "contractor", "overseer", "addict"],
 ]
-const ENDLESS_POOL := ["h1", "h2", "h2", "h3", "h4", "h4"]
+const ENDLESS_POOL := ["h1", "h2", "h2", "h3", "h4", "h4", "hacker", "techie", "mercenary", "celebrity", "billionaire", "hermit", "ruffian", "shinobi", "gearhead", "contractor", "surge", "brute", "wretch", "rat", "ferret", "cat", "pigeon", "toad", "crab", "moth"]
 const ENDLESS_ELITES := ["overseer", "addict"]
 const ENDLESS_BASE := 5           ## henchmen in the first round past the fixed rosters
 const ENDLESS_EXTRA_PER_ROUND := 1

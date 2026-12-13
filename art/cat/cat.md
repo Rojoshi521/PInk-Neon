@@ -1,0 +1,7 @@
+# Cat
+
+The image generation tool adapted the supplied Photo 1.jpg into [cat.png](cat.png).
+
+## Generation prompt
+
+Transparent landscape 3:2 game animation parts atlas of this exact chibi quadruped cyberpunk cat. Thick black outlines, cel shading, mauve gray striped tabby, pink inner ears, angry rectangular yellow eyes, pink triangular nose, forehead and cheek scars, whiskers and a small metallic ear implant with glowing pink light. STRICTLY separate cutout parts, transparent gaps, no assembled characters, words or shadows. THREE ROWS. TOP THIRD FIVE separate COMPLETE cat heads only including pointy ears in order front facing viewer, front three-quarter facing right, profile facing right like photo, rear three-quarter facing right, directly back. MIDDLE THIRD FIVE corresponding matching armless legless headless tailless furry cat torsos with dark purple collar and square gold buckle, round haunches, same order. Bottom third SIX separate objects only: ONE bent furry hind leg with paw right profile; ONE slim normal front leg with bandaged paw right profile; ONE bionic front leg with metal elbow and silver metal claw paw right profile; ONE separate long upright curled striped tabby tail with neon pink band and base at bottom; ONE round tangled spiky ball of mauve fur threaded with pink glowing fibers; ONE little open cat mouth with tiny fangs and pink tongue. Generous transparent gaps between all parts.

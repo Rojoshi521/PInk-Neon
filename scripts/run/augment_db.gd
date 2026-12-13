@@ -3,7 +3,7 @@ extends RefCounted
 ## loadout screen; they go on Q, F, C and V in the order you picked them.
 ## What each one does is in scripts/player_abilities.gd (look for its id).
 ##
-## (Equipment - the 5th slot, key 1 - is in equipment_db.gd; the Technician chip shortens that.)
+## (The Technician chip shortens equipment cooldowns.)
 ## target = needs an enemy (or light) under the mouse; nothing there = not used up.
 
 const AUGMENTS := [

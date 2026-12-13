@@ -168,7 +168,8 @@ func pockets() -> Array:
 func edge_row(side: String, index: int) -> Array:
 	var out := []
 	var a := index * 3 * PER_TILE
-	for s in 3 * PER_TILE:
+	var length := nj if side in ["nw","se"] else ni
+	for s in (3 * PER_TILE if index == 0 else length - a):
 		match side:
 			"nw": out.append((a + s) * ni + 1)
 			"se": out.append((a + s) * ni + ni - 2)

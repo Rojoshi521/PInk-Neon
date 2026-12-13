@@ -14,6 +14,12 @@ const ANKLE := [141,290, 473,612, 811,941, 1145,1282, 1482,1627]
 
 
 func _initialize() -> void:
+	head_centers = NECK
+	head_cut = 100
+	head_scale = Vector2(1.20,1.41)
+	head_base = 166
+	head_top = 7
+	head_width = 114
 	sheet = load(ART + "henchman.png")
 	idle_x = [248, 666, 1103, 1538, 249, 667, 1105, 1541]
 	aim_x = [243, 661, 1088, 1524, 250, 669, 1110, 1541]
@@ -47,7 +53,7 @@ func _jacket(belt: Vector2, lean: float, t: float, running: bool, reacting: bool
 	# Mask the fixed shoulder caps, and overlap the articulated hood at the collar.
 	var edge: int = COAT_LEFT[view]
 	_part(Rect2(edge,RIG+164,COAT_RIGHT[view]-edge,149), waist, belt, lean, size)
-	_part(Rect2(x-117,RIG+7,234,166), neck, pivot, lean*0.7+nod, size)
+	_head(pivot,lean*0.7+nod,view)
 
 
 func _pair_index(side: int) -> int:

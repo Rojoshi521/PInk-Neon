@@ -27,6 +27,25 @@ var _half_pending := false
 var _hidden := false
 
 
+func _ready() -> void:
+	super._ready()
+	hit_material.shader = preload("res://scripts/shaders/overseer_phase.gdshader")
+	sprite.pose(self, 0.0)
+
+
+func _can_aim_walk() -> bool:
+	return true
+
+
+func _update_animation(delta: float) -> void:
+	_update_hit_feedback(delta)
+	sprite.pose(self, delta)
+
+
+func _muzzle_offset() -> Vector2:
+	return sprite.shot_origin()
+
+
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	recoil_offset = recoil_offset.move_toward(Vector2.ZERO, recoil * 6.0 * delta)
@@ -58,13 +77,7 @@ func _start_teleport() -> void:
 	if player:
 		_face(player.global_position - global_position)
 	anim_action = "teleport"
-	var anim := "teleport_" + facing
-	sprite.stop()
-	if sprite.sprite_frames.has_animation(anim):
-		sprite.play(anim)
-		_move_len = sprite.sprite_frames.get_frame_count(anim) / maxf(sprite.sprite_frames.get_animation_speed(anim), 1.0)
-	else:
-		_move_len = 0.8
+	_move_len = 1.0 # Original 28 frames at 28 fps.
 	_say("TELEPORT", "pink")
 
 
@@ -78,7 +91,7 @@ func _do_move(delta: float) -> void:
 			_move = "gone"
 			_move_t = 0.0
 			_set_hidden(true)
-			_pink_flash(global_position)
+			_pink_flash(global_position - Vector2.DOWN * height)
 	elif _move == "gone":
 		if _move_t >= gone_time:
 			_reappear()
@@ -101,16 +114,11 @@ func _reappear() -> void:
 		_face(player.global_position - global_position)
 	_set_hidden(false)
 	_set_hittable(true)
-	_pink_flash(spot)
+	_pink_flash(spot - Vector2.DOWN * height)
 	_move = "appear"
 	_move_t = 0.0
 	anim_action = "teleport"
-	var anim := "teleport_" + facing
-	if sprite.sprite_frames.has_animation(anim):
-		sprite.play(anim, -appear_speed, true)     # the vanish, backwards: sparkles come together
-		_move_len = sprite.sprite_frames.get_frame_count(anim) / maxf(sprite.sprite_frames.get_animation_speed(anim), 1.0) / appear_speed
-	else:
-		_move_len = 0.5
+	_move_len = 1.0 / appear_speed
 
 
 ## A walkable spot beside or behind the player, that he can see them from.
@@ -165,6 +173,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 
 
 func _shoot() -> void:
+	sprite.prepare_shot(self)
 	super._shoot()
 	if player:
 		recoil_offset = -(player.global_position - global_position).normalized() * recoil

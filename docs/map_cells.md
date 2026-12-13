@@ -5,13 +5,15 @@
 Open `res://Cell_Workshop.tscn` in the FileSystem dock and press **F6** (Run Current Scene).
 You can create, test and save the entire layout here without writing code.
 
-1. Start with the blank **6 × 6** for complete control over a whole map piece.
-   **New** also offers 3 × 3, 3 × 6 and 6 × 3 cells that the game joins with other cells.
+1. Start with the blank **7 × 7** for complete control over a whole map piece.
+   **New** also offers 3 × 3, 3 × 6 and 6 × 3 drafts. In runs these get extra ground and a light wall to fill the 7 × 7 plot.
    **Open / Copy** reopens saved designs or copies one of the built-in layouts.
 2. Select a floor on the left and drag to paint. **Rotate** changes the next stroke.
    **Fill floor** repaints every tile. Right-click to finish painting.
 3. Pick an object and click to place its base. Shift-click to place several.
    **Working lights** affect gameplay. **Climbable** has functional stairs and ramps.
+   Click a flat platform to mount a working light at its height. Hold **Alt** to place it on the street below.
+   Mounted lights affect characters on the same level and leave the route underneath clear.
    **Details** can be walked over. Decorative lights and structures are scenery.
 4. Drag an object or its base dot to move it. For overlapping objects, select one in
    the **Objects** list. Use **Collision** to see blocked ground. Scroll to zoom,
@@ -24,10 +26,30 @@ You can create, test and save the entire layout here without writing code.
 
 **Add to runs** checks the layout, measures its open edges and makes it eligible for
 random selection in the chosen theme the next time you launch the game with F5.
-A full 6 × 6 needs a working light, some cover and a clear exit. Smaller cells can
-share lights and cover with their neighbours. Each layout keeps your exact object list.
+A full 7 × 7 needs a working light, some cover and a clear exit. Use 7 × 7 for full control of the edges.
 Later draft edits stay separate until you choose **Update in runs**. **Remove from
 runs** keeps the draft. **Save copy** starts a separate draft with a new identity.
+
+## Terrain and collision
+
+- **Street kit** pieces and modular elevation turn in 90° steps. Press **R** to turn
+  forward, **Shift+R** to go back, or hold **Shift** while scrolling. Flat sprite
+  props have two facing directions. Their lettering stays readable.
+- Turn on **Repeat** to keep the current brush and direction after placing it.
+- **Solid collision** switches a selected street piece or ordinary scenery prop
+  between solid and decorative. Terrain bases follow their orientation.
+- Press **B** or choose **Draw box** and drag to draw an independent solid footprint.
+  Click once for a short box. Select its center dot to move, rotate or delete it.
+  A box stays where you put it when you move the art. It only appears in the editor.
+- Older six-tile square drafts open on a larger plot. Check the new center guides
+  before publishing an old layout with raised edges.
+
+## Expanding the map
+
+After taking a chest reward, click a **+** or use the left and right arrow keys to select
+an open location. The white dot marks your cell. Pink marks the selected site.
+The cards show up to three cells whose elevations match all neighbors. Switching
+locations keeps the same offers. Click a card or press its number to build.
 
 ## Special terrain
 
@@ -41,8 +63,12 @@ immediately. Lighting changes apply to the current cell, **Keep running** opens
 a sample chest and the bounty starts a practice fight. Stopping the test clears
 rewards and upgrades.
 
-Use **Add to runs** to include the cell in its theme. In F5 runs with special
-terrain in the pool, you start with 20 Scrap and collect 5 more by walking over
+Use **Add to runs** to include the cell in its theme. Built-in cells offer a random
+station in round 2 or 3 and every 2–3 rounds afterward. The card shows its name in
+gold. Workshop cells keep their own machines. Choosing one defers a pending random
+station until the next expansion.
+
+In F5 runs you start with 20 Scrap and collect 5 more by walking over
 each enemy drop. Clear the regular wave before triggering a vault or beacon.
 Open the chest after the optional fight. Next-round choices are unavailable
 on the last round.
@@ -63,39 +89,31 @@ on the last round.
 Challenge rewards draw from the unowned chips in `StationHub.RARE`. Completing
 that set changes further challenge payouts to 30 Scrap each.
 
-## Built-in library
+## Modular elevation
 
-> **97 playable cells in nine themes.** The original 88 layouts below share the new terrain
-> renderer with nine [After Hours blocks](city_art.md). To explore them in Godot, run
-> `scenes/levels/sakura_crossing.tscn` with F6 and press N to cycle through the blocks.
->
-> | File | What it does |
-> |---|---|
-> | `scripts/map/cell_db.gd` | The cell library (layouts from round 3) |
-> | `scripts/map/cell_builder.gd` | Builds a cell: floor, props, walls/fences as collision strips, solid art, walk-up stairs (dock, ramp, metal/concrete stairs, the 4 landmark buildings), "Block" areas hidden behind big art |
-> | `scripts/map/cell_openings.gd` | Generated: where each cell side can be walked across (measured from the real collision) |
-> | `scripts/map/piece_builder.gd` | Makes 6x6 pieces from one theme (8 layouts); only offers pieces whose cells all join up, with a light, cover and an open side |
-> | `scripts/map/map_layout.gd` | The run's map: where a piece may attach (openings must overlap 3/4 tile), offers of 3 pieces from 3 themes |
-> | `scenes/levels/map_test.tscn` | Walk around a random 9-piece map (N = new map) |
->
-> **Tests** (`Godot --headless --fixed-fps 60 --path . --script res://tests/<name>.gd`):
-> - `test_cells.gd` - every cell: builds, solid parts inside, start spot free, enough floor, all floor
->   connected (assuming a wall right outside every side), openings match `cell_openings.gd`, enemies
->   path from the start to every opening, the real player walks out through every opening, every
->   stairs climbed up and back down. After changing a cell run it once with `UPDATE_OPENINGS=1`.
-> - `test_pieces.gd` checks 60 generated pieces per theme and walks 45 built pieces. It checks the
->   connections on six nine-piece maps and builds and walks two of them.
-> - `test_terrain.gd` checks the atlas bounds, tile surfaces, fixture states, preview cycling and the outer rim.
-> - `render_cells.gd` - pictures of the built cells with collision drawn on (needs a window).
-> - `bake_art_shapes.gd` - re-measures art footprints after adding art to a cell.
->
-> Rules that came out of testing: Gutted Rooms pieces mix 1-2 rooms with Back Alley squares (a
-> piece of 4 rooms seals its back cell in); solid parts are trimmed to their cell so neighbours'
-> openings line up; enemy pathfinding on cell maps keeps 34 px from props (the Alley uses 44).
-> Not yet done: climbing the small platforms (Raised Deck, Stair Platform, walkways - they're solid
-> cover for now) and the bridge deck; doors from landmark buildings into rooms; the cells are not
-> yet used by the run (the Alley still is).
+The run library contains 633 plots across nine themes. Each plot covers 7 × 7 tiles.
+There are 624 elevated configurations and a flat court for each theme.
 
+Read the digits in **front-left, front-right, back-left, back-right** order.
+A height code of **2041** means L2, street, L4 and L1. The corresponding binary
+signature is **1011**. Search either code in **Open / Copy**. Each level adds 54 pixels.
+
+- With **Grid** on, the mint marks show the one-tile connection slots. Use tile index 3
+  along the edge, counting from zero. Keep the whole slot clear.
+- Press **R** to turn a piece. Join flat decks at equal heights and use **Level links**
+  between tiers. Connect each route to ground with a ramp or stairs.
+- **Collision** shows linked edges. **Playtest** shows the current height.
+- Select a platform or level link and toggle **Walk underneath** to open a street-level passage.
+- In a run the pink diamond shows exactly where the card will go. The colored lines
+  trace elevated routes. Every touching side must match, including inside corners.
+
+The generator lives in scripts/map/cell_network.gd. Run tests/test_cell_network.gd
+to check all signatures, heights, widths, routes and seam crossings. The longer
+tests/test_cells.gd checks actual floor clearance, enemy navigation and player movement.
+
+## Historical design notes
+
+The following notes describe earlier layouts and design ideas. The current run uses the modular library above.
 
 > **Update (round 3): the cell library - 88 cells, 8 themes.** Pictures: `docs/cell_previews/v3_*.png`
 > (all existing art; the script is a preview only, nothing in the game uses it yet).
@@ -147,7 +165,7 @@ The player builds the map during the run.
 
 - **Cell** = 5 x 5 floor tiles (about 640 px across, roughly half a screen).
 - **Piece** = 2 x 2 cells (10 x 10 tiles). Round 1 starts on one piece.
-- After each round (chest -> chip) you **choose 1 of 3 pieces** and attach it **anywhere it touches** your map.
+- After each chest, choose an open site and pick from its compatible cells.
 - **No rotation**: pieces always face the way they were drawn.
 - Next round's enemies spawn in the new piece.
 - Round 10 -> the **boss piece**.

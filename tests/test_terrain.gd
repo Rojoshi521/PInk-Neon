@@ -47,9 +47,7 @@ func _run() -> void:
 		layout.place(piece, Vector2i(seen.size(),0))
 		seen[cell.id] = true
 		var fixtures := get_nodes_in_group("light_fixture")
-		var expected := 1
-		if cell.get("handmade", false):
-			expected = cell.props.filter(func(p): return p[0] in ["Streetlamp", "LampOff", "Betty", "HalfWall", "FloorLight"]).size()
+		var expected: int = Piece.light_and_cover(cell).x + cell.props.filter(func(p): return p[0] == "LampOff").size()
 		check(fixtures.size() == expected, "Unexpected fixture count: " + cell.id)
 		for fixture in fixtures:
 			var s: Sprite2D = fixture.get_node("Sprite")
@@ -60,7 +58,7 @@ func _run() -> void:
 			fixture._set_power(0.0)
 			check(s.material.get_shader_parameter("power") == 0.0, "Light stayed on: " + cell.id)
 		stage._unhandled_input(advance)
-	check(stage.first_landmark == "district/sakura_crossing","Preview did not loop")
+	check(stage.first_landmark == "district/0000","Preview did not loop")
 	stage.free()
 	for spot in layout.pieces:
 		var node := Piece.build(layout.pieces[spot], 38)

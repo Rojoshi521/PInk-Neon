@@ -22,6 +22,26 @@ const ENEMY_SCENES := {
 	"h1": "res://scenes/characters/guard_h1.tscn",
 	"h2": "res://scenes/characters/guard_h2.tscn",
 	"h3": "res://scenes/characters/guard_h3.tscn",
+	"hacker": "res://scenes/characters/hacker.tscn",
+	"techie": "res://scenes/characters/techie.tscn",
+	"mercenary": "res://scenes/characters/mercenary.tscn",
+	"celebrity": "res://scenes/characters/celebrity.tscn",
+	"billionaire": "res://scenes/characters/billionaire.tscn",
+	"hermit": "res://scenes/characters/hermit.tscn",
+	"ruffian": "res://scenes/characters/ruffian.tscn",
+	"shinobi": "res://scenes/characters/shinobi.tscn",
+	"gearhead": "res://scenes/characters/gearhead.tscn",
+	"contractor": "res://scenes/characters/contractor.tscn",
+	"surge": "res://scenes/characters/surge.tscn",
+	"brute": "res://scenes/characters/brute.tscn",
+	"wretch": "res://scenes/characters/wretch.tscn",
+	"rat": "res://scenes/characters/rat.tscn",
+	"ferret": "res://scenes/characters/ferret.tscn",
+	"cat": "res://scenes/characters/cat.tscn",
+	"pigeon": "res://scenes/characters/pigeon.tscn",
+	"toad": "res://scenes/characters/toad.tscn",
+	"crab": "res://scenes/characters/crab.tscn",
+	"moth": "res://scenes/characters/moth.tscn",
 	"h4": "res://scenes/characters/guard_h4.tscn",
 	"addict": "res://scenes/characters/light_addict.tscn",
 	"overseer": "res://scenes/characters/overseer.tscn",
@@ -155,7 +175,7 @@ func _rebake_nav() -> void:
 			break
 
 
-# Half walls and jersey barriers can be vaulted over (Space).
+# Half walls and jersey barriers can be vaulted over (Ctrl).
 func _tag_vaultable() -> void:
 	var world := get_parent().get_node_or_null("World")
 	if world == null:
@@ -270,6 +290,11 @@ func _spawn_spot(z: int, player: Node2D, nav_map: RID, used: Array):
 
 
 ## Called by every enemy that goes down for good.
+func register_reinforcement(caller: Node, guard: Node) -> void:
+	if alive.has(caller) and not alive.has(guard):
+		alive.append(guard)
+
+
 func on_enemy_down(npc: Node) -> void:
 	Pickup.drop_for(npc, get_tree().get_first_node_in_group("player"), false)
 	alive.erase(npc)

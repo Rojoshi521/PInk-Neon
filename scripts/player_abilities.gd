@@ -1,5 +1,5 @@
 extends Node
-## The player's 4 Neural Augments (chosen on the loadout screen before each run) on Q F C V.
+## The player's four Neural Augments on 1–4.
 ## Each has its own cooldown; purple chips and synergies change cooldowns, damage, area, duration.
 ## The augments themselves are listed in scripts/run/augment_db.gd; what each does is below
 ## (look for its id in _activate).
@@ -13,16 +13,15 @@ const Bullet = preload("res://scripts/effects/bullet.gd")
 const StatusFX = preload("res://scripts/effects/status_fx.gd")
 const CastFX = preload("res://scripts/effects/cast_fx.gd")
 
-const KEYS := ["Q", "F", "C", "V", "1"]
 const ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4", "equipment"]
 const PINK := Color(1.0, 0.3, 0.8)
 const LIGHT_TINT := {"pink": Color(1.0, 0.3, 0.8), "red": Color(1.0, 0.25, 0.25), "orange": Color(1.0, 0.6, 0.2),
 	"blue": Color(0.3, 0.7, 1.0), "purple": Color(0.8, 0.4, 1.0), "green": Color(0.4, 1.0, 0.45)}
 const EqDB = preload("res://scripts/run/equipment_db.gd")
-const EQ := 4                            # the equipment slot (key 1)
+const EQ := 4                            # the equipment slot
 
 var player: Node
-var slots: Array = ["", "", "", "", ""]  # augment ids on Q F C V, then the equipment on 1
+var slots: Array = ["", "", "", "", ""]  # four augment IDs, then the equipment ID
 var charges := [1, 1, 1, 1, 1]
 var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes back
 var last_id := ""                        # Neural Echo repeats this augment
@@ -38,6 +37,13 @@ var _beacon: Node2D = null               # Extraction Beacon that's been dropped
 var _equipment_scale := 1.0
 var _augment_scale := 1.0
 var _capacitors := [0, 0, 0, 0]
+var _pending_uses := 0
+var hacked_time := 0.0
+
+
+func hack(seconds: float) -> void:
+	hacked_time = maxf(hacked_time, seconds)
+	_pending_uses = 0
 
 
 func _ready() -> void:
@@ -125,6 +131,28 @@ func dmg_mult() -> float:
 	return m
 
 
+# Shared by the live loadout and the effects. These are per-hit values
+# before target defenses, conditional finishers or automatic repeats.
+const DAMAGE := {
+	"spectral_pulse":40.0, "life_drain":20.0, "contagion":10.0, "repulsion":15.0,
+	"singularity":80.0, "kinetic_slam":50.0, "afterimage_aug":60.0,
+	"ricochet_array":20.0, "execution":60.0, "sentry_turret":10.0, "seeker_drone":80.0,
+	"rail_cannon":150.0, "nanite_canister":12.0,
+}
+
+
+func damage_for(id: String) -> float:
+	if id == "rupture":
+		var w: String = player.weapon() if player.weapon() != "" else player.weapon_slots[1]
+		return player.weapon_stats[w].damage * 2.5 * Run.mult("dmg")
+	var value: float = DAMAGE.get(id,0.0) * dmg_mult()
+	if id == "spectral_pulse" and player.last_light_color == "red":
+		value *= 1.5
+	if Run.equipment_level >= 3 and id in ["sentry_turret","seeker_drone","rail_cannon"]:
+		value *= 1.35
+	return value
+
+
 func area_mult() -> float:
 	return Run.mult("ability_area") * (1.25 if overdrive_time > 0.0 else 1.0)
 
@@ -137,7 +165,20 @@ func rng() -> float:
 	return Run.mult("ability_range")
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if hacked_time > 0:
+		return
+	# Number shortcuts consumed by a picker should never activate a slot.
+	for i in ACTIONS.size():
+		if event.is_action_pressed(ACTIONS[i]):
+			_pending_uses |= 1 << i
+			return
+
+
 func _physics_process(delta: float) -> void:
+	var pending_uses := _pending_uses if hacked_time <= 0 else 0
+	hacked_time = maxf(0.0, hacked_time - delta)
+	_pending_uses = 0
 	_clock += delta
 	if player == null or player.dead:
 		return
@@ -157,19 +198,18 @@ func _physics_process(delta: float) -> void:
 	if overdrive_time > 0.0:
 		overdrive_time -= delta
 		aug_rate *= 3.0                  # Neural Overdrive
-	if player.in_overclock > 0.0:
-		aug_rate *= 2.0                  # Overclock Station
 	# Extraction Beacon: its cooldown waits until you've used (or lost) the beacon
 	if _beacon != null and not is_instance_valid(_beacon):
 		_beacon = null
 	for i in 5:
+		var pressed := (pending_uses & (1 << i)) != 0
 		if i < EQ and i >= Run.augment_limit():
 			continue
 		if charges[i] > max_charges(i):
 			charges[i] = max_charges(i)
 		if i == EQ and _beacon != null:
 			cd_left[i] = length(i)
-			if Input.is_action_just_pressed(ACTIONS[i]):
+			if pressed:
 				_beacon_return()
 			continue
 		if charges[i] < max_charges(i):
@@ -179,7 +219,7 @@ func _physics_process(delta: float) -> void:
 				cd_left[i] = length(i) if charges[i] < max_charges(i) else 0.0
 		else:
 			cd_left[i] = 0.0
-		if Input.is_action_just_pressed(ACTIONS[i]) and charges[i] > 0 and not player._vaulting and slots[i] != "":
+		if pressed and charges[i] > 0 and not player._vaulting and slots[i] != "":
 			if i == EQ:
 				use_equipment()
 			else:
@@ -187,7 +227,7 @@ func _physics_process(delta: float) -> void:
 
 
 func use(i: int) -> void:
-	if i >= Run.augment_limit():
+	if hacked_time > 0 or i >= Run.augment_limit():
 		return
 	var a := aug(i)
 	var id: String = a.id
@@ -337,7 +377,8 @@ func target_light() -> Node:
 	for l in get_tree().get_nodes_in_group("light_fixture"):
 		if not l.has_method("force_colour") or l.is_broken():
 			continue
-		var d: float = l.zone_center().distance_to(m)
+		var projected: Vector2 = l.projected_center()
+		var d: float = projected.distance_to(m - Vector2.DOWN * player.height)
 		if d < best_d and l.global_position.distance_to(player.global_position) < 1000.0:
 			best_d = d
 			best = l
@@ -388,9 +429,7 @@ func _activate(id: String, eff: float, target) -> void:
 			var r := 210.0 * area_mult()
 			var col: String = p.last_light_color if p.last_light_color != "" else "pink"
 			CastFX.play(_world(), id, p.global_position, r, LIGHT_TINT.get(col, PINK))
-			var dmg := 40.0 * dmg_mult() * eff
-			if col == "red":
-				dmg *= 1.5
+			var dmg := damage_for(id) * eff
 			info["stagger"] = 1.0 if col == "orange" else 0.3
 			info["knockback"] = 260.0
 			Explosion.blast(_world(), p.global_position, r, dmg, LIGHT_TINT.get(col, PINK), info)
@@ -424,14 +463,14 @@ func _activate(id: String, eff: float, target) -> void:
 			t.player = p
 			t.target = target
 			t.life = 5.0 * dur()
-			t.dps = 20.0 * dmg_mult() * eff
+			t.dps = damage_for(id) * eff
 			_world().add_child(t)
 		"adrenal_surge":
 			p.surge_time = 6.0 * dur()
 			p.surge_amt = (0.4 if p.health < p.max_health * 0.3 else 0.2) * eff
 			p._say("ADRENAL SURGE", "green")
 		"contagion":
-			target.infect(10.0 * dmg_mult() * eff, 6.0 * dur())
+			target.infect(damage_for(id) * eff, 6.0 * dur())
 		"mutation":
 			p.mutation_time = 8.0 * dur()
 			p.overheal = maxf(p.overheal, p.max_health * 0.4 * eff)
@@ -448,7 +487,7 @@ func _activate(id: String, eff: float, target) -> void:
 			info["stagger"] = 0.7
 			info["knockback"] = 520.0
 			CastFX.play(_world(), id, p.global_position, r, LIGHT_TINT.blue)
-			Explosion.blast(_world(), p.global_position, r, 15.0 * dmg_mult() * eff, Color(0.3, 0.7, 1.0), info)
+			Explosion.blast(_world(), p.global_position, r, damage_for(id) * eff, Color(0.3, 0.7, 1.0), info)
 			for b in get_tree().get_nodes_in_group("enemy_bullet"):
 				if b.global_position.distance_to(p.global_position - Vector2(0, 100)) < r * 1.2:
 					b.queue_free()
@@ -469,7 +508,7 @@ func _activate(id: String, eff: float, target) -> void:
 				to = to.normalized() * reach
 			var s = load("res://scripts/effects/singularity.gd").new()
 			s.radius = 200.0 * area_mult()
-			s.damage = 80.0 * dmg_mult() * eff
+			s.damage = damage_for(id) * eff
 			_world().add_child(s)
 			s.global_position = p.global_position + to
 		# ---- purple
@@ -510,14 +549,14 @@ func _activate(id: String, eff: float, target) -> void:
 			var reach2 := 420.0 * rng()
 			if to2.length() > reach2:
 				to2 = to2.normalized() * reach2
-			p.slam_to(p.global_position + to2, 50.0 * dmg_mult() * eff, 210.0 * area_mult(), self)
+			p.slam_to(p.global_position + to2, damage_for(id) * eff, 210.0 * area_mult(), self)
 		"afterimage_aug":
 			var d2 = load("res://scripts/effects/exploding_decoy.gd").new()
 			d2.texture = p.sprite.sprite_frames.get_frame_texture(p.sprite.animation, p.sprite.frame)
 			d2.flip = p.sprite.flip_h
 			d2.sprite_offset = p.sprite.offset
 			d2.sprite_scale = p.sprite.scale
-			d2.damage = 60.0 * dmg_mult() * eff
+			d2.damage = damage_for(id) * eff
 			d2.radius = 180.0 * area_mult()
 			_world().add_child(d2)
 			d2.global_position = p.global_position
@@ -527,13 +566,12 @@ func _activate(id: String, eff: float, target) -> void:
 			p._say("VELOCITY", "orange")
 		# ---- red
 		"rupture":
-			var w: String = p.weapon() if p.weapon() != "" else p.weapon_slots[1]
 			var b := Bullet.new()
 			var from: Vector2 = p.global_position + p.muzzle_position()
 			b.direction = (mouse_floor() - p.global_position).normalized()
 			b.speed = 2400.0
 			b.max_distance = 1500.0
-			b.damage = p.weapon_stats[w].damage * 2.5 * Run.mult("dmg") * eff
+			b.damage = damage_for(id) * eff
 			b.color = Color(1.0, 0.2, 0.35)
 			b.width = 3.0
 			b.pierce = 10
@@ -558,14 +596,14 @@ func _activate(id: String, eff: float, target) -> void:
 			for k in 6:
 				var orb = load("res://scripts/effects/homing_orb.gd").new()
 				orb.target = foes[k % foes.size()] if not foes.is_empty() else null
-				orb.damage = 20.0 * dmg_mult() * eff
+				orb.damage = damage_for(id) * eff
 				orb.velocity = Vector2.RIGHT.rotated(k * TAU / 6.0) * 500.0
 				_world().add_child(orb)
 				orb.global_position = p.global_position - Vector2(0, 110.0 + p.height)
 		"execution":
 			var n2 = _nearest_enemy(170.0 * rng())
 			if n2:
-				var dmg2 := 60.0 * dmg_mult() * eff
+				var dmg2 := damage_for(id) * eff
 				if n2.get("is_elite") != true and n2.health < n2.max_health * 0.2:
 					dmg2 = n2.health + 9999.0
 					p._say("EXECUTED", "red")
@@ -656,7 +694,7 @@ func reset_random() -> void:
 	cd_left[i] = length(i) if charges[i] < max_charges(i) else 0.0
 
 
-# ================================================================ Equipment (key 1)
+# ================================================================ Equipment
 
 func _throw(kind: String, to: Vector2, col: Color, on_land: Callable, reach := 520.0) -> void:
 	var d: Vector2 = to - player.global_position
@@ -678,6 +716,11 @@ func _zone(kind: String, at: Vector2, radius: float, life: float, col: Color) ->
 	z.life = life * dur()
 	z.color = col
 	z.position = at                    # placed before it starts (it checks what's around it straight away)
+	if kind in ["beacon", "launchpad"] and player.on_piece != null:
+		z.surface = player.on_piece
+		if z.surface.height_at(at) < 0:
+			z.position = player.global_position
+		z.mount_height = z.surface.height_at(z.position)
 	_world().add_child(z)
 	return z
 
@@ -694,6 +737,8 @@ func equipment_bonus() -> String:
 
 
 func use_equipment() -> void:
+	if hacked_time > 0:
+		return
 	var e := aug(EQ)
 	var id: String = e.get("id", "")
 	if id == "":
@@ -709,10 +754,9 @@ func use_equipment() -> void:
 		cd_left[EQ] = length(EQ)
 	var p = player
 	var col: Color = ChipDB.COLORS[e.color]
-	var dm := dmg_mult()
+	var damage := damage_for(id)
 	if Run.equipment_level >= 3:
 		match e.color:
-			"red": dm *= 1.35
 			"orange": p.dash_charges = mini(p.max_dash_charges(), p.dash_charges + 1)
 			"purple":
 				for i in filled():
@@ -724,89 +768,35 @@ func use_equipment() -> void:
 		# ---- red
 		"sentry_turret":
 			var s = load("res://scripts/effects/sentry_turret.gd").new()
-			s.damage = 10.0 * dm
+			s.damage = damage
 			s.life = 15.0 * dur()
 			_world().add_child(s)
 			s.global_position = p.global_position + _aim_dir() * 40.0
 		"seeker_drone":
 			var orb = load("res://scripts/effects/homing_orb.gd").new()
 			orb.target = target
-			orb.damage = 80.0 * dm
+			orb.damage = damage
 			orb.bounces = 0
 			orb.explode_radius = 150.0 * area_mult()
 			orb.speed = 650.0
 			orb.velocity = Vector2(0, -400)
 			_world().add_child(orb)
 			orb.global_position = p.global_position - Vector2(0, 150.0 + p.height)
-		"cluster_grenade":
-			_throw(id, mouse_floor(), col, func(at: Vector2):
-				for k in 6:
-					var off := Vector2.RIGHT.rotated(k * TAU / 6.0 + randf() * 0.4) * Vector2(1.0, 0.5) * randf_range(70.0, 140.0) * area_mult()
-					var t = load("res://scripts/effects/thrown_device.gd").new()
-					t.from = at
-					t.to = at + off
-					t.flight = 0.35 + 0.05 * k
-					t.color = col
-					t.on_land = func(spot: Vector2):
-						Explosion.blast(_world(), spot, 100.0 * area_mult(), 35.0 * dm, col, {"player": true, "kind": "explosive", "stagger": 0.3, "knockback": 180.0})
-					_world().add_child(t))
 		"rail_cannon":
 			var rc = load("res://scripts/effects/rail_cannon.gd").new()
-			rc.damage = 150.0 * dm
+			rc.damage = damage
 			rc.aim = _aim_dir()
 			_world().add_child(rc)
 			rc.global_position = p.global_position + _aim_dir() * 50.0
-		"proximity_mine":
-			var mines := get_tree().get_nodes_in_group("prox_mine")
-			if mines.size() >= 3:
-				mines[0].queue_free()
-			var m = load("res://scripts/effects/arc_mine.gd").new()
-			m.from = p.global_position
-			m.to = p.global_position
-			m.damage = 70.0 * dm
-			m.radius = 140.0 * area_mult()
-			m.life = 120.0
-			m.hidden_mine = true
-			_world().add_child(m)
-			m.add_to_group("prox_mine")
 		# ---- orange
-		"grappling_launcher":
-			var to: Vector2 = mouse_floor() - p.global_position
-			if to.length() > 560.0 * rng():
-				to = to.normalized() * 560.0 * rng()
-			var cable = load("res://scripts/effects/cable.gd").new()
-			cable.from_node = p
-			cable.to = p.global_position + to
-			_world().add_child(cable)
-			p.slam_to(p.global_position + to, 0.0, 0.0, null, 0.28, 40.0)
 		"thruster_pack":
 			p.start_thrust(5.0 * dur())
 		"extraction_beacon":
 			_beacon = _zone("beacon", p.global_position, 60.0, 15.0, col)
-			p._say("BEACON SET - PRESS 1 TO RETURN", "orange")
+			p._say("BEACON SET - PRESS Q TO RETURN", "orange")
 		"kinetic_launchpad":
 			_zone("launchpad", p.global_position + _aim_dir() * 70.0, 60.0, 15.0, col)
-		"tether_mine":
-			_zone("tether", p.global_position, 230.0, 6.0, col)
 		# ---- purple
-		"emp_grenade":
-			_throw(id, mouse_floor(), col, func(at: Vector2):
-				var r := 260.0 * area_mult()
-				CastFX.play(_world(), "emp_grenade", at, r)
-				Explosion.blast(_world(), at, r, 0.0, col, {})
-				for n in get_tree().get_nodes_in_group("npc"):
-					var dd: Vector2 = n.global_position - at
-					if n.get("dead") != true and Vector2(dd.x, dd.y * 2.0).length() <= r:
-						n.stagger(1.5)
-						n.emp_timer = 5.0 * dur()
-						n.shield = 0.0
-						n.buffs.clear()
-						n.empowered = false
-				for g in get_tree().get_nodes_in_group("enemy_grenade"):
-					if g.to.distance_to(at) < r:
-						g.queue_free())
-		"overclock_station":
-			_zone("overclock", p.global_position, 200.0, 12.0, col)
 		"interference_drone":
 			var dr = load("res://scripts/effects/follow_drone.gd").new()
 			dr.kind = "interference"
@@ -819,13 +809,13 @@ func use_equipment() -> void:
 		"signal_scrambler":
 			_zone("scrambler", p.global_position, 400.0, 10.0, col)
 		# ---- blue
-		"portable_barricade", "magnetic_barrier":
+		"magnetic_barrier":
 			var b = load("res://scripts/effects/barrier_device.gd").new()
-			b.kind = "barricade" if id == "portable_barricade" else "magnetic"
+			b.kind = "magnetic"
 			b.facing = _aim_dir()
-			b.life = (12.0 if id == "portable_barricade" else 8.0) * dur()
-			b.length = (170.0 if id == "portable_barricade" else 230.0) * area_mult()
-			b.position = p.global_position + _aim_dir() * (75.0 if id == "portable_barricade" else 95.0)
+			b.life = 8.0 * dur()
+			b.length = 230.0 * area_mult()
+			b.position = p.global_position + _aim_dir() * 95.0
 			_world().add_child(b)
 		"guardian_drone":
 			var gd = load("res://scripts/effects/follow_drone.gd").new()
@@ -833,35 +823,22 @@ func use_equipment() -> void:
 			gd.life = 12.0 * dur()
 			gd.color = col
 			_world().add_child(gd)
-		"shield_generator":
-			_zone("shield_gen", p.global_position, 200.0, 10.0, col)
 		"interceptor_array":
 			_zone("interceptor", p.global_position, 350.0, 12.0, col)
 		# ---- green
 		"medical_station":
 			_zone("medical", p.global_position, 160.0, 15.0, col)
-		"auto_injector":
-			p.heal(p.max_health * 0.2)
-			p.statuses.clear()
-			p.status_immune_time = 8.0 * dur()
-			p._say("AUTO-INJECTOR", "green")
 		"nanite_canister":
 			_throw(id, mouse_floor(), col, func(at: Vector2):
 				var f := DamageField.new()
 				f.radius = 200.0 * area_mult()
-				f.dps = 12.0 * dm
+				f.dps = damage
 				f.duration = 8.0 * dur()
 				f.color = col
 				f.info = {"player": true, "kind": "nanite"}
 				_world().add_child(f)
 				f.global_position = at)
 			p.add_hot(25.0, 8.0)
-		"harvest_drone":
-			var hd = load("res://scripts/effects/follow_drone.gd").new()
-			hd.kind = "harvest"
-			hd.life = 15.0 * dur()
-			hd.color = col
-			_world().add_child(hd)
 		"life_support":
 			p.life_support_time = 10.0 * dur()
 			p._say("LIFE SUPPORT ARMED", "green")
@@ -876,20 +853,6 @@ func use_equipment() -> void:
 			wheel.light = pl
 			wheel.seconds = pl.life
 			_world().add_child(wheel)
-		"null_lamp":
-			_zone("null_lamp", p.global_position, 320.0, 12.0, col)
-		"prism_grenade":
-			_throw(id, mouse_floor(), col, func(at: Vector2):
-				CastFX.play(_world(), "prism_grenade", at, 150.0 * area_mult())
-				var cols := ["pink", "red", "orange", "purple", "blue", "green"]
-				for k in 6:
-					var pl2 = load("res://scripts/effects/portable_light.gd").new()
-					pl2.colour = cols[k]
-					pl2.radius = 90.0 * area_mult()
-					pl2.life = 8.0 * dur()
-					pl2.enemy_effect = true
-					_world().add_child(pl2)
-					pl2.global_position = at + Vector2.RIGHT.rotated(k * TAU / 6.0) * Vector2(1.0, 0.5) * 150.0 * area_mult())
 		"spectrum_drone":
 			var sd = load("res://scripts/effects/portable_light.gd").new()
 			sd.life = 15.0 * dur()
@@ -911,12 +874,15 @@ func use_equipment() -> void:
 
 ## Extraction Beacon: back to the beacon (then its cooldown starts).
 func _beacon_return() -> void:
+	if hacked_time > 0:
+		return
 	CastFX.play(_world(), "exit", player.global_position)
-	CastFX.play(_world(), "recall", _beacon.global_position)
+	CastFX.play(_world(), "recall", _beacon.global_position - Vector2.DOWN * _beacon.mount_height)
 	var p = player
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
 	p.global_position = _beacon.global_position
-	p.on_piece = null
+	p.velocity = Vector2.ZERO
+	p.on_piece = _beacon.surface if is_instance_valid(_beacon.surface) else null
 	p._update_height()
 	p.invulnerable = maxf(p.invulnerable, 0.3)
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})

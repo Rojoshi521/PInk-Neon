@@ -3,6 +3,27 @@ extends RefCounted
 const Atlas = preload("res://scripts/map/terrain_atlas.gd")
 const PROP = preload("res://scripts/shaders/city_prop.gdshader")
 const ROOT := "res://art/terrain/"
+# Lettering inside each atlas region, measured on a 400 x 400 grid.
+# Each band stores left, right, center Y and half-height. Slopes follow
+# the sign's perspective so the frame and icons can turn with the building.
+const SIGNS := {
+	"phone": [Vector4(216, 349, 100, 15), -.19],
+	"holo": [Vector4(140, 249, 111, 15), .01],
+	"terminal": [Vector4(76, 258, 101, 13), .17],
+	"cash": [Vector4(74, 172, 96, 16), .08],
+	"tickets": [Vector4(208, 378, 105, 13), -.13],
+	"diner": [Vector4(103, 218, 161, 22), .13],
+	"ramen": [Vector4(118, 235, 163, 35), .13],
+	"arcade": [Vector4(92, 226, 165, 22), .13],
+	"boutique": [Vector4(75, 228, 164, 24), .11],
+	"electronics": [Vector4(107, 275, 171, 27), .12],
+	"market": [Vector4(84, 257, 158, 28), .13, Vector4(278, 312, 214, 22), -.17],
+	"station_microchips": [Vector4(166, 338, 75, 18), -.09],
+	"station_generator": [Vector4(170, 323, 99, 18), -.12],
+	"station_tuner": [Vector4(166, 319, 87, 18), -.13],
+	"station_bounty": [Vector4(156, 345, 84, 18), -.09],
+	"station_fence": [Vector4(163, 304, 97, 18), -.13, Vector4(333, 374, 170, 50), -.13],
+}
 # Same footprint and silhouette, alternate storefronts on repeat visits.
 const VARIANTS := {
 	"city:hq": ["hq", "office", "museum"],
@@ -43,9 +64,18 @@ const RESKINS := {
 	"walkway_09":["pylon",.9,3.2], "walkway_06":["scissor",.78,.95],
 }
 static var _textures := {}
+static var _enamel: ShaderMaterial
 static var _paper: ShaderMaterial
 static var _falloff: GradientTexture2D
 static var _add: CanvasItemMaterial
+
+static func enamel() -> ShaderMaterial:
+	if not _enamel:
+		_enamel = ShaderMaterial.new()
+		_enamel.shader = PROP
+		_enamel.set_shader_parameter("paper",false)
+	return _enamel
+
 
 static func texture(file: String) -> Texture2D:
 	if not _textures.has(file):
@@ -74,11 +104,26 @@ static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 
 			_paper.shader = PROP
 		s.material = _paper
 		var cutout: int = {"roadlamp":1,"lamp":1,"strip":2,"striped":3}.get(key,0)
-		if fixture or cutout != 0:
+		if fixture or cutout != 0 or SIGNS.has(key) or key.begins_with("station_"):
 			s.material = _paper.duplicate()
+			s.material.set_shader_parameter("station",key.begins_with("station_"))
 			s.material.set_shader_parameter("cutout", cutout)
 			s.material.set_shader_parameter("fixture", fixture)
 			s.material.set_shader_parameter("paper", paper)
+		if SIGNS.has(key):
+			var bands: Array = SIGNS[key]
+			s.material.set_shader_parameter("mirrored_sign", s.flip_h)
+			s.material.set_shader_parameter("sign_region", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+			s.material.set_shader_parameter("sign_band", bands[0])
+			s.material.set_shader_parameter("sign_slope", bands[1])
+			if bands.size() > 2:
+				s.material.set_shader_parameter("side_band", bands[2])
+				s.material.set_shader_parameter("side_slope", bands[3])
+	if not paper and not fixture:
+		s.material = enamel()
+		if key.begins_with("station_"):
+			s.material = s.material.duplicate()
+			s.material.set_shader_parameter("station",true)
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if paper else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
@@ -227,8 +272,27 @@ static func _strip(node: Node2D, key: String, width: float, height: float, flip:
 	src.free()
 
 
+# Atlas key, width, height, pool size. Use the same color controller,
+# beam and breakable behavior as other working lights.
+const FIXTURES := {
+	"Halo":["halo",104,239,1.7], "Flood":["worklight",112,159,2.0],
+	"Twin":["lamp_pair",117,166,1.65], "Pylon":["pylon",65,203,1.2],
+	"Arc":["arch",120,236,1.9], "Spot":["spotlight",95,136,1.45]
+}
+
+
 static func fixture(node: Node2D, kind: String, cell_id: String) -> void:
 	var s: Sprite2D = node.get_node("Sprite")
+	if FIXTURES.has(kind):
+		var spec: Array = FIXTURES[kind]
+		skin(s,spec[0],spec[1],Vector2(.5,.91),spec[2],true)
+		node.get_node("HeadGlow").hide()
+		node.down_path = ""
+		node.get_node("Light").texture_scale = spec[3]
+		node.get_node("Beam").scale *= spec[3]
+		node.get_node("Beam").position.y *= spec[3]
+		node.get_node("Shadow").scale *= .6
+		node.get_node("Footprint").polygon = PackedVector2Array([Vector2(0,-13),Vector2(26,0),Vector2(0,13),Vector2(-26,0)])
 	match kind:
 		"HalfWall":
 			_strip(node, "jersey", 306, 261, true)
@@ -242,3 +306,34 @@ static func fixture(node: Node2D, kind: String, cell_id: String) -> void:
 			var arch := cell_id in ["street/avenue","street/neon_row","street/bus_stop"]
 			skin(s, "roadlamp" if arch else "lamp", 175, Vector2(.25,.95), 444, true)
 	node.atlas_light = true
+
+
+# A riveted service plinth follows the same projected corners as the machine.
+static func station_base(body: Node2D, foot: PackedVector2Array, key: String) -> void:
+	var accent := Color("53eee9")
+	if key in ["station_beacon","station_vault","station_bounty"]:
+		accent = Color("ff599f")
+	elif key in ["station_slots","station_fence","station_microchips"]:
+		accent = Color("ffb347")
+	pool(body, Vector2(0,12), Vector2(360,136), Color(accent,.24))
+	var plate := Node2D.new()
+	plate.name = "ServiceBase"
+	plate.show_behind_parent = true
+	body.add_child(plate)
+	body.move_child(plate,0)
+	plate.draw.connect(func():
+		var rim := PackedVector2Array()
+		for p in foot:
+			rim.append(p * 1.09 + Vector2(0,4))
+		plate.draw_colored_polygon(rim,Color("485979"))
+		for i in [1,2,3]:
+			var a := rim[i]
+			var b := rim[(i+1)%4]
+			var down := Vector2(0,12)
+			plate.draw_colored_polygon([a,b,b+down,a+down],Color("25334e" if i == 2 else "14192e"))
+			plate.draw_polyline([a,b,b+down,a+down,a],Color("090f21"),3,true)
+			plate.draw_line(a,b,Color("859cc0"),2,true)
+			for t in [.12,.72]:
+				plate.draw_line(a.lerp(b,t)+down*.5,a.lerp(b,t+.16)+down*.5,accent,4,true)
+			plate.draw_circle(a+down*.5,2,Color("b2bdcd"))
+	)

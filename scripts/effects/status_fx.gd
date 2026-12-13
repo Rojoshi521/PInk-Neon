@@ -9,7 +9,7 @@ const TIMERS := {
 	"velocity": "velocity_time", "bullet_storm": "storm_time",
 	"phase_dash": "dash_timer", "contagion": "infect_timer",
 	"neural_hijack": "confuse_timer", "deathmark": "deathmark_timer",
-	"auto_injector": "status_immune_time", "life_support": "life_support_time",
+	"life_support": "life_support_time",
 	"thruster_pack": "thrust_time", "time_fracture": "_fracture_time"
 }
 var kind: String
@@ -168,15 +168,6 @@ func _draw() -> void:
 				var dir := Vector2(20, 42)
 				_beam(pos - dir, pos, Color(SCARLET, sin(k * PI)), 7)
 				_star(pos, 13, Color(Color.WHITE, sin(k * PI)))
-		"auto_injector":
-			for i in 2:
-				var a := _t * 3 + i * PI
-				var pos := Vector2(cos(a) * 66, -31 + sin(a) * 28)
-				draw_set_transform(pos, 0.85, Vector2.ONE)
-				_plate(Vector2.ZERO, Vector2(17, 32), SHELL)
-				_beam(Vector2(0, -10), Vector2(0, 9), MINT, 8)
-				_plate(Vector2(0, -16), Vector2(16, 8))
-				draw_line(Vector2(0, 13), Vector2(0, 24), MINT, 3)
 		"life_support":
 			var pos := Vector2(54, -127 + 5 * pulse)
 			_plate(pos, Vector2(54, 37))

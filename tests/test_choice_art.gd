@@ -154,10 +154,10 @@ func _run() -> void:
 		if kind == "augment":
 			picker.choices = ["neural_hijack", "blink", "hardlight_dome"]
 			picker.title = "CHOOSE YOUR FIRST NEURAL AUGMENT"
-			picker.subtitle = "Step 1 of 2 - it goes on Q. You'll get to add more as the run goes on."
+			picker.subtitle = "Step 1 of 2 - it goes on 1. You'll get to add more as the run goes on."
 		else:
 			picker.choices = ["sentry_turret", "spectrum_drone", "stasis_projector"]
-			picker.subtitle = "Step 2 of 2 - one gadget for the whole run, used with the 1 key"
+			picker.subtitle = "Step 2 of 2 - press Q to use your gadget during the run."
 		root.add_child(picker)
 		picker.picked.connect(_record)
 		await _show(picker, "pick_" + kind)

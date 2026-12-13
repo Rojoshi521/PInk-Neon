@@ -3,7 +3,6 @@ extends "res://scripts/effects/neon_paint.gd"
 ## kind:
 ##   guardian     - shoots down enemy bullets coming at you
 ##   interference - every few seconds cancels nearby enemies' special attacks
-##   harvest      - brings nearby health packs to you; enemies killed near you heal you
 
 var kind := "guardian"
 var life := 12.0
@@ -54,17 +53,12 @@ func _process(delta: float) -> void:
 				for n in get_tree().get_nodes_in_group("npc"):
 					if n.get("dead") == true or n.global_position.distance_to(p.global_position) > 450.0:
 						continue
-					if "_move" in n and n._move in ["aim", "snipe", "throw", "roll"]:
+					if "_move" in n and n._move in ["aim", "snipe", "throw", "roll", "beam"]:
 						n._move = ""
 						n.stagger(0.4)
 						_zaps.append([n.global_position - Vector2(0, 110) - global_position, 0.2])
 					if n.get("_burst_left") != null and n._burst_left > 0:
 						n._burst_left = 0
-		"harvest":
-			p.harvest_time = 0.3
-			for b in get_tree().get_nodes_in_group("health_pack"):
-				if b.global_position.distance_to(p.global_position) < 450.0 and b._away <= 0.0:
-					b.global_position = b.global_position.move_toward(p.global_position, 500.0 * delta)
 	for z in _zaps:
 		z[1] -= delta
 	_zaps = _zaps.filter(func(z): return z[1] > 0.0)

@@ -55,6 +55,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode - KEY_1
 		if k >= 0 and k < 6:
+			get_viewport().set_input_as_handled()
 			_pick(ORDER[k])
 
 
@@ -62,7 +63,7 @@ func _pick(c: String) -> void:
 	Engine.time_scale = 1.0
 	if light and is_instance_valid(light):
 		light.force_colour(c, seconds)
-		preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "chromatic_override", light.zone_center(), 145.0, COLS[c])
+		preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "chromatic_override", light.projected_center(), 145.0, COLS[c])
 		if light.has_method("set_friendly"):
 			light.set_friendly(seconds)
 	queue_free()

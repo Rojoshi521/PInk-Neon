@@ -2,7 +2,7 @@ extends Node2D
 ## Everything about the player on screen:
 ##  - bottom left: health (gold = overheal), shield (light blue = extra shield), buffs, light
 ##    debuffs, bleeding/poison, and the light exposure meter
-##  - bottom middle: dash charges and the four abilities (Q F C V) with their cooldowns
+##  - bottom middle: dash charges and the four abilities (1–4) with their cooldowns
 ##  - bottom right: the gun and its ammo (and the reload bar)
 ##  - top left: the microchips you've picked this run
 ##  - a red flash around the edges when hit, and "YOU'RE DOWN"
@@ -22,8 +22,8 @@ const ICON_COLORS := {
 	"cooldown": Color(0.8, 0.3, 1.0), "light": Color(1.0, 0.25, 0.65),
 }
 
-const DEBUFF_NAMES := {"slow": "SLOWED", "short_range": "SHORT RANGE", "slow_dash": "SLOW DASH"}
-const DEBUFF_COLORS := {"slow": Color(1.0, 0.6, 0.2), "short_range": Color(0.4, 0.75, 1.0), "slow_dash": Color(0.8, 0.4, 1.0)}
+const DEBUFF_NAMES := {"ferret_slow": "BITE SLOW", "techie_slow": "SLOWED", "slow": "SLOWED", "short_range": "SHORT RANGE", "slow_dash": "SLOW DASH"}
+const DEBUFF_COLORS := {"ferret_slow": Color("ff55ac"), "techie_slow": Color("39faff"), "slow": Color(1.0, 0.6, 0.2), "short_range": Color(0.4, 0.75, 1.0), "slow_dash": Color(0.8, 0.4, 1.0)}
 const STATUS_NAMES := {"bleed": "BLEEDING", "poison": "POISONED"}
 const STATUS_COLORS := {"bleed": Color(1.0, 0.2, 0.2), "poison": Color(0.5, 1.0, 0.3)}
 
@@ -151,7 +151,7 @@ func _draw() -> void:
 	var tags := []
 	if player.get("warded"):
 		tags.append(["WARD", Color(1.0, 0.35, 0.75), -1.0])
-	for kind in ["slow", "short_range", "slow_dash"]:
+	for kind in ["ferret_slow", "techie_slow", "slow", "short_range", "slow_dash"]:
 		if player.debuffs.has(kind):
 			tags.append([DEBUFF_NAMES[kind], DEBUFF_COLORS[kind], player.debuffs[kind]])
 	for e in [["REFRACTION", "refraction_time", Color(1.0, 0.35, 0.8)], ["MIRROR", "mirror_time", Color(0.4, 0.8, 1.0)], ["SURGE", "surge_time", Color(0.4, 1.0, 0.45)],
@@ -200,7 +200,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 	var x0 := view.x / 2.0 - total / 2.0
 	var y0 := view.y - box - 40.0
 	for i in 4:
-		var key: String = ab.KEYS[i]
+		var key: String = Run.SLOT_KEYS[i]
 		var r := Rect2(Vector2(x0 + i * (box + gap), y0), Vector2(box, box))
 		if i >= Run.augment_limit():
 			var lock := ChipDB.COLORS.corrupted.lerp(Color.WHITE, .3)
@@ -239,7 +239,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		draw_circle(p, 8.0, Color(1.0, 0.6, 0.2) if full else Color(0.25, 0.2, 0.15))
 		draw_arc(p, 8.0, 0, TAU, 20, Color(1.0, 0.6, 0.2, 0.8), 1.5)
 	_text(font, Vector2(dx - (mx - 1) * 22.0 - 20, y0 + box / 2.0 + 30), "DASH", 13, Color(1.0, 0.75, 0.4), 3)
-	# Equipment (1), to the right, set apart
+	# Equipment, to the right, set apart
 	if ab.slots.size() > 4 and ab.slots[4] != "":
 		var er := Rect2(Vector2(x0 + total + 50.0, y0), Vector2(box, box))
 		var ecol: Color = ab.slot_color(4)
@@ -251,7 +251,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 			draw_rect(Rect2(er.position, Vector2(box, box * ek)), Color(0, 0, 0, 0.6))
 		draw_rect(er, Color(ecol, 1.0 if eok or beacon else 0.4), false, 2.5)
 		draw_rect(er.grow(4), Color(ecol, 0.35), false, 1.0)
-		_text(font, er.position + Vector2(8, 26), "1", 24, Color(1, 1, 1) if eok or beacon else Color(0.6, 0.6, 0.6))
+		_text(font, er.position + Vector2(8, 26), Run.SLOT_KEYS[4], 24, Color(1, 1, 1) if eok or beacon else Color(0.6, 0.6, 0.6))
 		if beacon:
 			_text(font, er.position + Vector2(8, box - 10), "RETURN", 13, ecol, 3)
 		elif not eok:
@@ -261,6 +261,20 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		var en: String = ab.slot_name(4)
 		var enw := font.get_string_size(en, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_text(font, Vector2(er.position.x + box / 2.0 - enw / 2.0, er.end.y + 16), en, 12, ecol, 3)
+	if ab.hacked_time > 0:
+		var pink := Color("ff559f")
+		var label := "HACKED    /    AUGMENTS + EQUIPMENT OFFLINE    %.1f s" % ab.hacked_time
+		var w := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		_text(font,Vector2(view.x*.5-w*.5,y0-15),label,17,pink,5)
+		for slot in 5:
+			if ab.slots[slot] == "":
+				continue
+			var x := x0 + (slot*(box+gap) if slot < 4 else total+50)
+			var area := Rect2(x,y0,box,box)
+			draw_rect(area,Color(.13,.015,.10,.77))
+			draw_rect(area,pink,false,2)
+			_text(font,area.position+Vector2(8,26),Run.SLOT_KEYS[slot],24,Color.WHITE)
+			_text(font,area.position+Vector2(7,58),"OFFLINE",14,pink)
 
 
 # The gun and its ammo, bottom right.
@@ -357,6 +371,7 @@ func _draw_ammo(view: Vector2, font: Font) -> void:
 # The chips you've picked, top left (under the debug text).
 func _draw_chips(font: Font) -> void:
 	if Run.chips.is_empty():
+		_text(font, Vector2(24, 98), "TAB   Loadout", 15, Color(1,.8,.92,.82), 3)
 		return
 	var x := 24.0
 	var y := 100.0
@@ -406,7 +421,7 @@ func _draw_synergy_list(font: Font, y: float) -> void:
 		draw_rect(Rect2(Vector2(x, y - 11), Vector2(10, 10)), c if t > 0 else Color(c, 0.4))
 		_text(font, Vector2(x + 16, y), txt, 14, c if t > 0 else Color(c, 0.6), 3)
 		y += 20.0
-	_text(font, Vector2(x, y + 4), "Hold TAB to see the synergies", 12, Color(1, 0.8, 0.9, 0.6), 3)
+	_text(font, Vector2(x, y + 4), "TAB  Loadout     H  Synergies", 12, Color(1, 0.8, 0.9, 0.6), 3)
 
 
 # Ascension powers (12 chips of one colour): their charge or time left, above the abilities.
@@ -446,7 +461,7 @@ func _draw_ascensions(view: Vector2, font: Font) -> void:
 		y += 26.0
 
 
-# Hold Tab: the six synergy cards, with how far you are on each.
+# Hold H: the six synergy cards, with how far you are on each.
 func _draw_synergy_cards(view: Vector2, font: Font) -> void:
 	draw_rect(Rect2(Vector2.ZERO, view), Color(0.02, 0.0, 0.04, 0.85))
 	var gap := 10.0

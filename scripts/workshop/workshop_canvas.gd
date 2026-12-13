@@ -40,8 +40,11 @@ var _drag_offset := Vector2.ZERO
 var _dragging := false
 var _stroke := false
 var _painting := false
-var _ghost: Sprite2D
+var _ghost: Node2D
 var _turns := 0
+var _wall_from := NOWHERE
+var _preview_shapes := []
+var repeat_placement := false
 
 
 func _ready() -> void:
@@ -69,6 +72,8 @@ func _ready() -> void:
 
 
 func open(layout: Dictionary) -> void:
+	if _ghost:
+		_ghost.free()
 	cell = layout.duplicate(true)
 	undo_stack.clear()
 	redo_stack.clear()
@@ -103,8 +108,9 @@ func _redraw() -> void:
 	lines.queue_redraw()
 	overlay.queue_redraw()
 	if _ghost:
-		_ghost.visible = _inside(_hover) and not player
-		_ghost.position = _pos(_point(_hover))
+		var tier := _pick_level(tool,_hover)
+		_ghost.visible = (_inside(_hover) or tier > 0) and not player
+		_ghost.position = _pos(Vector2(_tile(_hover)) if tool.begins_with("floor:") else _point(_hover)) - Vector2.DOWN * tier * CB.Elevation.STEP
 
 
 func rebuild() -> void:
@@ -138,44 +144,116 @@ func history(redo := false) -> void:
 
 
 func choose(key: String, index := -1) -> void:
+	_wall_from = NOWHERE
 	tool = key
 	selected = index
 	_turns = 0
 	_dragging = false
 	_painting = false
 	_stroke = false
+	_preview()
+	changed.emit()
+
+
+static func modular(key: String) -> bool:
+	return key.begins_with(CB.Kit.PREFIX) or key.begins_with(CB.Elevation.PREFIX)
+
+
+static func footprint(key: String, turns: int) -> Vector2:
+	return CB.Kit.footprint(key, turns) if key.begins_with(CB.Kit.PREFIX) else CB.Elevation.footprint(key, turns)
+
+
+func _brush_prop() -> Array:
+	var pr: Array = palette.templates[tool].duplicate()
+	if modular(tool):
+		pr[4] = _turns
+	elif _turns:
+		_turn_prop(pr)
+	return pr
+
+
+func _preview() -> void:
+	_preview_shapes.clear()
 	if _ghost:
 		_ghost.free()
-	if key in palette.templates:
+	if tool.begins_with("floor:"):
+		_ghost = CB.Ground.tile(tool.substr(6), Vector2.ZERO, _turns)
+	elif modular(tool):
+		_ghost = CB.Kit.new() if tool.begins_with(CB.Kit.PREFIX) else CB.Elevation.new()
+		_ghost.setup(tool, _turns)
+	elif tool in palette.templates:
 		# A drawing only. Never register a second collision body or lamp.
 		var sample := cell.duplicate()
-		var pr: Array = palette.templates[key].duplicate()
-		pr[1] = 1.0
-		pr[2] = 1.0
+		var pr := _brush_prop()
+		pr[1] = 3.0
+		pr[2] = 3.0
 		sample.props = [pr]
-		sample.size = DB.S3
+		sample.size = DB.BIG
 		var temp := CB.build(sample)
-		var sprite := temp.find_child("Sprite", true, false) as Sprite2D
-		if not sprite:
-			sprite = temp.find_child("Detail", true, false) as Sprite2D
-		if sprite:
-			_ghost = sprite.duplicate(0)
-			_ghost.modulate.a = .67
-			_ghost.z_index = 15
-			view.add_child(_ghost)
+		_ghost = Node2D.new()
+		for sprite in temp.find_children("Sprite*", "Sprite2D", true, false) + temp.find_children("Detail", "Sprite2D", true, false):
+			var copy := sprite.duplicate(0) as Sprite2D
+			copy.position = sprite.global_position - CB.tile_pos(3, 3)
+			_ghost.add_child(copy)
+		# Working lights mirror their slices in _ready, after this preview is built.
+		if pr[0] in CB.LIGHT_PROPS + ["LampOff"] and pr[4]:
+			_ghost.scale.x = -1
+		for cp in temp.find_children("*","CollisionPolygon2D",true,false):
+			var body := cp.get_parent() as StaticBody2D
+			if body and body.collision_layer & (1 | CB.WalkableScript.GROUND_BLOCK_LAYER):
+				var polygon: PackedVector2Array = cp.global_transform * cp.polygon
+				_preview_shapes.append(Transform2D(0,-CB.tile_pos(3,3)) * polygon)
 		temp.free()
+	if _ghost:
+		_ghost.modulate.a = .67
+		_ghost.z_index = 15
+		view.add_child(_ghost)
 	_redraw()
-	changed.emit()
 
 
 func _inside(t: Vector2) -> bool:
 	return Rect2(Vector2(-.5,-.5), Vector2(cell.size)).has_point(t)
 
 
+func _pick_level(key: String, t: Vector2) -> int:
+	if key not in CB.LIGHT_PROPS or Input.is_key_pressed(KEY_ALT):
+		return 0
+	return CB.Elevation.deck_at(cell.props,t,true)
+
+
+func _handle(pr: Array) -> Vector2:
+	return _pos(_anchor(pr)) - Vector2.DOWN * CB.light_level(cell,pr) * CB.Elevation.STEP
+
+
 func _point(t: Vector2) -> Vector2:
+	var key: String = cell.props[selected][0] if selected >= 0 else tool
+	var tier := _pick_level(key,t)
+	if tier > 0:
+		var base := t + Vector2.ONE * (tier * CB.Elevation.STEP / 128.0)
+		var snapped := base.snapped(Vector2.ONE * snap) if snap > 0 else base
+		return snapped if CB.Elevation.deck_at(cell.props,snapped) == tier else base
+	if modular(key):
+		var turns: int = cell.props[selected][4] if selected >= 0 else _turns
+		return _deck_point(t, key, turns)
 	if snap > 0:
 		t = t.snapped(Vector2.ONE * snap)
+	# Keep the visible base and the unclipped collision together at the rim.
+	if key.begins_with("city:"):
+		var pr: Array = cell.props[selected] if selected >= 0 else _brush_prop()
+		var half: Vector2 = pr[4] * .5
+		return t.clamp(half-Vector2(.5,.5), Vector2(cell.size)-Vector2(.5,.5)-half)
 	return t.clamp(Vector2(-.5,-.5), Vector2(cell.size) - Vector2(.5,.5))
+
+
+func _deck_point(t: Vector2, key: String, turns: int) -> Vector2:
+	var span := footprint(key, turns)
+	var margin := (span - Vector2.ONE) * .5
+	# Snap the edges, so odd and even widths meet on the same grid.
+	if snap > 0 and key.begins_with(CB.Kit.PREFIX):
+		t = t.snapped(Vector2.ONE * snap)
+	elif snap > 0:
+		t = (t - margin).snapped(Vector2.ONE * snap) + margin
+	return t.clamp(margin, Vector2(cell.size) - Vector2.ONE - margin)
 
 
 func _tile(t: Vector2) -> Vector2i:
@@ -187,6 +265,8 @@ func _pos(t: Vector2) -> Vector2:
 
 
 func _anchor(pr: Array) -> Vector2:
+	if pr[0] == "Block":
+		return Vector2(pr[1]+pr[3],pr[2]+pr[4])*.5
 	return Vector2(pr[1],pr[2])
 
 
@@ -196,18 +276,28 @@ func _target(t: Vector2) -> int:
 	var best := -1
 	var distance := 19.0 / view.canvas_transform.x.x
 	for i in cell.props.size():
-		var d := _pos(_anchor(cell.props[i])).distance_to(_pos(t))
+		var d := _handle(cell.props[i]).distance_to(_pos(t))
 		if d <= distance:
 			best = i
 			distance = d
 	if best >= 0:
 		return best
+	for i in range(cell.props.size()-1,-1,-1):
+		var pr: Array = cell.props[i]
+		if pr[0] == "Block" and Rect2(pr[1],pr[2],pr[3]-pr[1],pr[4]-pr[2]).has_point(t):
+			return i
 	var front := -INF
 	for child in built.get_children() + built.get_node("Decals").get_children():
 		if not child.has_meta("prop_index"):
 			continue
-		var sprite := child as Sprite2D if child is Sprite2D else child.get_node_or_null("Sprite") as Sprite2D
-		if not sprite or not sprite.get_rect().has_point(sprite.to_local(_pos(t))):
+		var sprite = child if child is Sprite2D else child.get_node_or_null("Sprite")
+		if not sprite:
+			continue
+		var local: Vector2 = sprite.to_local(_pos(t))
+		if sprite is CB.Elevation or sprite is CB.Kit:
+			if not sprite.contains_point(local):
+				continue
+		elif not sprite.get_rect().has_point(local):
 			continue
 		var depth: float = child.global_position.y if child.get_parent() == built else -10000
 		if depth >= front:
@@ -234,6 +324,8 @@ func _gui_input(event: InputEvent) -> void:
 		_hover = CB.tile_of(view.canvas_transform.affine_inverse() * event.position)
 		if not event.pressed:
 			if event.button_index == MOUSE_BUTTON_LEFT:
+				if _wall_from != NOWHERE:
+					_finish_wall()
 				if _dragging and _stroke:
 					rebuild()
 				_dragging = false
@@ -244,12 +336,15 @@ func _gui_input(event: InputEvent) -> void:
 			get_viewport().gui_release_focus()
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if event.shift_pressed and can_rotate():
+					rotate_terrain(-1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else 1)
+					return
 				_zoom = clampf(_zoom * (1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.15), .6, 3.5)
 				_transform_view()
 				_pan += event.position - view.canvas_transform * _pos(_hover)
 				_transform_view()
 			MOUSE_BUTTON_LEFT:
-				click(_hover, event.shift_pressed)
+				click(_hover, event.shift_pressed or repeat_placement)
 			MOUSE_BUTTON_RIGHT:
 				if tool.is_empty():
 					selected = _target(_hover)
@@ -262,16 +357,22 @@ func click(t: Vector2, repeat := false) -> void:
 	_stroke = false
 	if tool.is_empty():
 		choose("", _target(t))
-		if selected >= 0 and cell.props[selected][0] != "Block":
+		if selected >= 0:
 			_dragging = true
-			_drag_offset = _anchor(cell.props[selected]) - t
+			_drag_offset = CB.tile_of(_handle(cell.props[selected])) - t
 		return
-	if not _inside(t):
+	if not _inside(t) and _pick_level(tool,t) == 0:
 		hint.emit("Place the base inside the cell outline.")
+		return
+	if tool == "wall":
+		_wall_from = _point(t)
+		_redraw()
 		return
 	if tool.begins_with("floor:"):
 		_painting = true
 		_paint(_tile(t))
+		return
+	if modular(tool) and not _fits(tool, _turns):
 		return
 	var point := _point(t)
 	_remember()
@@ -279,18 +380,49 @@ func click(t: Vector2, repeat := false) -> void:
 		cell.spot = point
 		choose("")
 	else:
-		var pr: Array = palette.templates[tool].duplicate()
+		var pr := _brush_prop()
 		pr[1] = point.x
 		pr[2] = point.y
+		if tool in CB.LIGHT_PROPS:
+			pr.append(_pick_level(tool,t))
 		cell.props.append(pr)
 		if not repeat:
 			choose("", cell.props.size() - 1)
 	rebuild()
 
 
+func _wall_rect() -> Rect2:
+	var end := _point(_hover)
+	var a := _wall_from.min(end)
+	var b := _wall_from.max(end)
+	var thick := maxf(.125,snap)
+	if a == b:
+		a = (a - Vector2(.5,.125)).clamp(Vector2(-.5,-.5),Vector2(cell.size)-Vector2(1.5,.75))
+		b = a + Vector2(1,.25)
+	else:
+		for axis in 2:
+			if b[axis]-a[axis] < thick:
+				a[axis] = clampf(a[axis] - thick*.5,-.5,cell.size[axis]-.5-thick)
+				b[axis] = a[axis]+thick
+	return Rect2(a,b-a)
+
+
+func _finish_wall() -> void:
+	var rect := _wall_rect()
+	_remember()
+	cell.props.append(["Block",rect.position.x,rect.position.y,rect.end.x,rect.end.y])
+	choose("", cell.props.size()-1)
+	rebuild()
+
+
 func _move_to(point: Vector2) -> void:
 	var pr: Array = cell.props[selected]
-	if _anchor(pr).is_equal_approx(point):
+	if pr[0] == "Block":
+		var half := Vector2(pr[3]-pr[1],pr[4]-pr[2])*.5
+		point = point.clamp(half-Vector2(.5,.5),Vector2(cell.size)-Vector2(.5,.5)-half)
+	var tier := _pick_level(pr[0],_hover + _drag_offset)
+	var old := CB.light_level(cell,pr)
+	if _anchor(pr).is_equal_approx(point) and old == tier:
 		return
 	if not _stroke:
 		_remember()
@@ -298,11 +430,24 @@ func _move_to(point: Vector2) -> void:
 	# During free dragging, move the current sprites and their shadows as
 	# a unit. Rebuild clipped collision only once on mouse release.
 	var delta := _pos(point) - _pos(_anchor(pr))
+	if pr[0] in CB.LIGHT_PROPS:
+		delta.y += (old - tier) * CB.Elevation.STEP
+		if pr.size() == 5:
+			pr.append(tier)
+		else:
+			pr[5] = tier
 	for child in built.get_children() + built.get_node("Decals").get_children():
 		if child.get_meta("prop_index", -1) == selected:
 			child.position += delta
-	pr[1] = point.x
-	pr[2] = point.y
+	if pr[0] == "Block":
+		var d := point - _anchor(pr)
+		pr[1] += d.x
+		pr[2] += d.y
+		pr[3] += d.x
+		pr[4] += d.y
+	else:
+		pr[1] = point.x
+		pr[2] = point.y
 
 
 func _paint(tile: Vector2i, fill := false) -> void:
@@ -331,9 +476,47 @@ func fill_floor() -> void:
 	rebuild()
 
 
-func rotate_floor() -> void:
-	_turns = (_turns + 1) % 4
+func rotate_floor(direction := 1) -> void:
+	_turns = posmod(_turns + direction, 4)
+	_preview()
 	hint.emit("Floor brush rotated to %d°." % (_turns * 90))
+
+
+func can_rotate() -> bool:
+	return tool.begins_with("floor:") or tool in palette.templates or selected >= 0
+
+
+func _fits(key: String, turns: int) -> bool:
+	var span := footprint(key, turns)
+	if span.x > cell.size.x or span.y > cell.size.y:
+		hint.emit("This piece needs more space. Rotate it or choose a larger cell.")
+		return false
+	return true
+
+
+func rotate_terrain(direction := 1) -> void:
+	if player or busy or not can_rotate():
+		return
+	if tool.begins_with("floor:"):
+		rotate_floor(direction)
+	elif tool in palette.templates:
+		_turns = posmod(_turns + direction, 4) if modular(tool) else 1 - _turns
+		_preview()
+		hint.emit("Facing changed. Press R to turn again.")
+	else:
+		edit("flip", direction)
+
+
+static func _turn_prop(pr: Array, direction := 1) -> void:
+	if modular(pr[0]):
+		pr[4] = posmod(pr[4] + direction,4)
+	elif pr[0].begins_with("city:"):
+		if pr.size() == 6:
+			pr.append(false)
+		pr[6] = not pr[6]
+		pr[4] = Vector2(pr[4].y, pr[4].x)
+	else:
+		pr[4] = not pr[4]
 
 
 func erase() -> void:
@@ -346,17 +529,48 @@ func erase() -> void:
 	rebuild()
 
 
-func edit(action: String) -> void:
+func edit(action: String, direction := 1) -> void:
 	if selected < 0:
 		return
 	var pr: Array = cell.props[selected]
 	var what: String = pr[0]
 	if what == "Block":
+		if action == "flip":
+			var ext := Vector2(pr[4]-pr[2],pr[3]-pr[1])*.5
+			if ext.x*2 > cell.size.x or ext.y*2 > cell.size.y:
+				hint.emit("This collision box is too long to rotate here.")
+				return
+			_remember()
+			var center := _anchor(pr).clamp(ext-Vector2(.5,.5),Vector2(cell.size)-ext-Vector2(.5,.5))
+			cell.props[selected] = ["Block",center.x-ext.x,center.y-ext.y,center.x+ext.x,center.y+ext.y]
+			rebuild()
+		return
+	if action == "collision":
+		if not CB.can_toggle(what):
+			return
+		_remember()
+		if CB.scenery_only(pr):
+			pr.pop_back()
+		else:
+			if what.begins_with("city:") and pr.size() == 6:
+				pr.append(false)
+			pr.append({"scenery":true})
+		rebuild()
 		return
 	var city := what.begins_with("city:")
 	var detail := what.begins_with("detail:")
+	if modular(what):
+		if action in ["smaller", "larger"]:
+			return
+		if action == "flip" and not _fits(what, (pr[4] + 1) % 4):
+			return
 	_remember()
 	match action:
+		"underpass":
+			if pr.size() == 5:
+				pr.append(true)
+			else:
+				pr[5] = not pr[5]
 		"copy":
 			var copy := pr.duplicate()
 			var to := _point(_anchor(pr) + Vector2(.5, .5))
@@ -365,13 +579,11 @@ func edit(action: String) -> void:
 			cell.props.append(copy)
 			selected = cell.props.size() - 1
 		"flip":
-			if city:
-				if pr.size() == 6:
-					pr.append(false)
-				pr[6] = not pr[6]
-				pr[4] = Vector2(pr[4].y, pr[4].x)
-			else:
-				pr[4] = not pr[4]
+			_turn_prop(pr, direction)
+			if modular(what) or city:
+				var point := _point(_anchor(pr))
+				pr[1] = point.x
+				pr[2] = point.y
 		"larger", "smaller":
 			var factor := 1.12 if action == "larger" else 1.0/1.12
 			var pixels := city or detail
@@ -444,24 +656,78 @@ func _draw_grid() -> void:
 	border.append(border[0])
 	lines.draw_polyline(border, Color(.8,.32,.87,.18), 13, true)
 	lines.draw_polyline(border, Color("e28cfc"), 3, true)
+	if grid and sz == DB.BIG:
+		for i in 4:
+			var center := DB.Network.midpoint(i)
+			var half: Vector2 = DB.Network.AXES[i].orthogonal() * .5
+			lines.draw_line(_pos(center - half), _pos(center + half), CYAN, 9, true)
 
 
 func _draw_overlay() -> void:
 	if cell.is_empty() or player or not is_instance_valid(built):
 		return
 	var tr := view.canvas_transform
-	if _inside(_hover) and not tool.is_empty():
+	if _wall_from != NOWHERE:
+		var rect := _wall_rect()
+		var border := PackedVector2Array()
+		for corner in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y),rect.position]:
+			border.append(tr * _pos(corner))
+		overlay.draw_colored_polygon(border.slice(0,4),Color(PINK,.35))
+		overlay.draw_polyline(border,PINK,3,true)
+	elif not tool.is_empty() and (_inside(_hover) or _pick_level(tool,_hover) > 0):
 		var point := Vector2(_tile(_hover)) if tool.begins_with("floor:") else _point(_hover)
 		var diamond := Transform2D(0,_pos(point)) * CB.outline(Vector2i.ONE)
-		overlay.draw_colored_polygon(tr * diamond, Color(.2,.96,1,.20))
+		if _ghost is CB.Elevation or _ghost is CB.Kit:
+			diamond = _ghost.transform * _ghost.base
+		var tier := _pick_level(tool,_hover)
+		if tier > 0:
+			var mark := tr * _ghost.position
+			overlay.draw_circle(mark,15,Color("101221"))
+			overlay.draw_string(ThemeDB.fallback_font,mark+Vector2(-10,5),"L%d" % tier,HORIZONTAL_ALIGNMENT_CENTER,20,15,CYAN)
+		elif not _preview_shapes.is_empty():
+			for shape in _preview_shapes:
+				var edges: PackedVector2Array = tr * _ghost.transform * shape
+				overlay.draw_colored_polygon(edges, Color(CYAN,.25))
+				edges.append(edges[0])
+				overlay.draw_polyline(edges,CYAN,2,true)
+		else:
+			overlay.draw_colored_polygon(tr * diamond, Color(.2,.96,1,.20))
 		diamond.append(diamond[0])
-		overlay.draw_polyline(tr * diamond, CYAN, 2, true)
-	if solids or selected >= 0:
+		if _preview_shapes.is_empty():
+			overlay.draw_polyline(tr * diamond, CYAN, 2, true)
+	if grid and cell.size == DB.BIG:
+		var code := DB.Network.measure(cell.props)
+		for i in 4:
+			var level := int(code[i])
+			if level == 0:
+				continue
+			var edge := DB.Network.midpoint(i)
+			var dir: Vector2 = DB.Network.AXES[i]
+			var p := tr * (_pos(edge) - Vector2.DOWN * CB.Elevation.STEP * level)
+			var label := p + _pos(dir).normalized() * 31
+			var ink: Color = CB.Elevation.LIGHTS[level-1]
+			overlay.draw_line(p,label,ink,2,true)
+			overlay.draw_circle(label,16,Color("101221"))
+			overlay.draw_arc(label,16,0,TAU,32,ink,1.5,true)
+			overlay.draw_string(ThemeDB.fallback_font,label+Vector2(-10,5),"L%d" % level,HORIZONTAL_ALIGNMENT_CENTER,20,15,ink)
+	if solids or selected >= 0 or tool == "wall" or cell.props.any(func(p): return p[0] == "Block"):
 		for child in built.get_children():
 			var index: int = child.get_meta("prop_index",-1)
-			if index < 0 or (not solids and selected != index):
+			if index < 0 or (not solids and selected != index and cell.props[index][0] != "Block" and tool != "wall"):
 				continue
-			for cp in child.find_children("Footprint*", "CollisionPolygon2D", true, false):
+			if child is CB.WalkableScript and child.modular and not _dragging:
+				if index == selected:
+					var ring: PackedVector2Array = tr * child.global_transform * child.get_node("Sprite").top
+					ring.append(ring[0])
+					overlay.draw_polyline(ring, CYAN, 2, true)
+				for edge in child.connections.values():
+					var at_edge: Vector2 = tr * (edge - Vector2.DOWN * child.edge_height(edge))
+					overlay.draw_circle(at_edge, 8, Color("101221"))
+					overlay.draw_circle(at_edge, 5, CYAN)
+			for cp in child.find_children("*", "CollisionPolygon2D", true, false):
+				var body := cp.get_parent() as StaticBody2D
+				if not body or not (body.collision_layer & (1 | CB.WalkableScript.GROUND_BLOCK_LAYER)):
+					continue
 				var poly: PackedVector2Array = tr * cp.global_transform * cp.polygon
 				if poly.size() < 3:
 					continue
@@ -470,7 +736,7 @@ func _draw_overlay() -> void:
 				poly.append(poly[0])
 				overlay.draw_polyline(poly, c, 2.0, true)
 	for k in cell.props.size():
-		var p: Vector2 = tr * _pos(_anchor(cell.props[k]))
+		var p: Vector2 = tr * _handle(cell.props[k])
 		if grid or k == selected:
 			overlay.draw_circle(p, 9 if k == selected else 6, Color("101221"))
 			overlay.draw_circle(p, 6 if k == selected else 3, CYAN if k == selected else Color("f5c6ea"))

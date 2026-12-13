@@ -7,7 +7,7 @@ const Design = DB.Design
 const Survey = preload("res://scripts/map/cell_survey.gd")
 const Pieces = preload("res://scripts/map/piece_builder.gd")
 const SIZES := [DB.S3, DB.LI, DB.LJ, DB.BIG]
-const SHAPES := ["3 × 3    Square", "6 × 3    Long right", "3 × 6    Long left", "6 × 6    Full piece"]
+const SHAPES := ["3 × 3    Square", "6 × 3    Long right", "3 × 6    Long left", "7 × 7    Full piece"]
 const PANEL := Color("1b1b2c")
 const DARK := Color("10101e")
 const TEXT := Color("f7f4ff")
@@ -25,6 +25,8 @@ var themes := OptionButton.new()
 var scroll := ScrollContainer.new()
 var cards := GridContainer.new()
 var layers := ItemList.new()
+var solid_toggle := CheckButton.new()
+var underpass := CheckButton.new()
 var status: Label
 var mode: Label
 var stats: Label
@@ -91,7 +93,8 @@ func _ready() -> void:
 	_btn(tools, "Move", canvas.choose.bind(""), 91)
 	_btn(tools, "Set start", canvas.choose.bind("start"), 110)
 	_btn(tools, "Fill floor", canvas.fill_floor, 108)
-	_btn(tools, "Rotate", canvas.rotate_floor, 90)
+	_btn(tools, "Rotate", canvas.rotate_terrain, 90)
+	_btn(tools, "Draw box", canvas.choose.bind("wall"), 116).tooltip_text = "Drag to add ground collision (B)"
 	_space(tools)
 	_btn(tools, "Undo", canvas.history, 84)
 	_btn(tools, "Redo", canvas.history.bind(true), 84)
@@ -105,6 +108,11 @@ func _ready() -> void:
 	mode = _label(info, "", MINT)
 	_space(info)
 	view_tools = _row(info, 12)
+	var repeat := CheckButton.new()
+	repeat.text = "Repeat"
+	repeat.focus_mode = FOCUS_NONE
+	repeat.toggled.connect(func(on): canvas.repeat_placement = on)
+	view_tools.add_child(repeat)
 	var grid := CheckButton.new()
 	grid.text = "Grid"
 	grid.button_pressed = true
@@ -277,6 +285,14 @@ func _build_inspector(col: VBoxContainer) -> void:
 	layers.custom_minimum_size.y = 116
 	layers.item_selected.connect(func(n): canvas.choose("", n))
 	layers.allow_reselect = true
+	solid_toggle.text = "Solid collision"
+	solid_toggle.focus_mode = FOCUS_NONE
+	solid_toggle.pressed.connect(canvas.edit.bind("collision"))
+	col.add_child(solid_toggle)
+	underpass.text = "Walk underneath"
+	underpass.focus_mode = FOCUS_NONE
+	underpass.pressed.connect(canvas.edit.bind("underpass"))
+	col.add_child(underpass)
 	var row := _row(col)
 	for pair in [["− Size", "smaller"], ["+ Size", "larger"], ["Flip", "flip"]]:
 		edit_buttons[pair[1]] = _btn(row, pair[0], canvas.edit.bind(pair[1]), 98)
@@ -292,6 +308,11 @@ func _build_inspector(col: VBoxContainer) -> void:
 	tip.custom_minimum_size.x = 282
 
 
+func _process(_delta: float) -> void:
+	if is_instance_valid(canvas.player):
+		mode.text = "Playtest    /    WASD to move    /    Height %d px" % roundi(canvas.player.height)
+
+
 func _sync() -> void:
 	var cell := canvas.cell
 	var sel := canvas.selected
@@ -303,34 +324,50 @@ func _sync() -> void:
 	left.visible = not playing
 	right.visible = not playing
 	walk.text = "Stop playtest" if playing else "▶   Playtest"
+	title.tooltip_text = ""
 	title.text = "Cell    %d × %d" % [cell.size.x, cell.size.y]
+	if cell.size == DB.BIG:
+		var code := DB.Network.measure(cell.props)
+		title.text += "    Edges " + code
+		title.tooltip_text = "Edge levels in order — front left, front right, back left, back right. 0 means ground."
 	var counts := Pieces.light_and_cover(cell)
 	stats.text = "%d objects    •    %d lights    •    %d cover" % [cell.props.size(), counts.x, counts.y]
 	var old_scroll := layers.get_v_scroll_bar().value
 	layers.clear()
 	for pr in cell.props:
-		layers.add_item(Palette.label(pr[0]) if pr[0] != "Block" else "Invisible wall")
+		var tier := Canvas.CB.light_level(cell,pr)
+		var label := Palette.label(pr[0]) if pr[0] != "Block" else "Collision box"
+		layers.add_item(label + ("   •   L%d" % tier if tier else ""))
 	layers.get_v_scroll_bar().value = old_scroll
 	if sel >= 0:
 		layers.select(sel)
 		layers.ensure_current_is_visible()
 	var what: String = cell.props[sel][0] if sel >= 0 else ""
-	var fixed := what in Canvas.CB.PROP_SCENES
+	solid_toggle.visible = Canvas.CB.can_toggle(what)
+	if solid_toggle.visible:
+		solid_toggle.set_pressed_no_signal(not Canvas.CB.scenery_only(cell.props[sel]))
+	underpass.visible = Palette.Elevation.can_suspend(what)
+	if underpass.visible:
+		underpass.set_pressed_no_signal(Palette.Elevation.is_span(cell.props[sel]))
+	var fixed := what in Canvas.CB.PROP_SCENES or Canvas.modular(what)
 	for action in edit_buttons:
-		edit_buttons[action].disabled = sel < 0 or (what == "Block" and action != "erase")
+		edit_buttons[action].disabled = sel < 0 or (what == "Block" and action not in ["flip","erase"])
 	if fixed:
 		edit_buttons.smaller.disabled = true
 		edit_buttons.larger.disabled = true
-		edit_buttons.flip.disabled = what not in Canvas.CB.LIGHT_PROPS and what != "LampOff"
+	edit_buttons.flip.text = "Rotate" if Canvas.modular(what) or what == "Block" else "Flip"
 	buttons.Undo.disabled = canvas.undo_stack.is_empty()
 	buttons.Redo.disabled = canvas.redo_stack.is_empty()
 	buttons["Fill floor"].disabled = not brush.begins_with("floor:")
-	buttons.Rotate.disabled = buttons["Fill floor"].disabled
+	buttons.Rotate.disabled = not canvas.can_rotate()
 	_mark_card()
 	_state()
 	if playing:
 		mode.text = "Playtest    /    WASD to move"
 		_message("Press E near special terrain to interact. Esc closes a menu or returns to the editor. Playtest rewards are temporary.")
+	elif brush == "wall":
+		mode.text = "Draw collision"
+		_message("Drag across the footprint to block movement. Click for a short box. R rotates a selected box.")
 	elif brush == "start":
 		mode.text = "Set player start"
 		_message("Click open ground for the player’s feet. The turquoise marker shows the start.")
@@ -339,20 +376,24 @@ func _sync() -> void:
 		_message("Drag to paint tiles. Rotate changes the brush direction. Fill floor paints the entire cell. Right-click to finish.")
 	elif not brush.is_empty():
 		mode.text = "Place    /    " + Palette.label(brush)
-		_message("Click to place. Shift-click to place several. Right-click to cancel. " + _kind_hint(brush))
+		_message("R or Shift + wheel rotates. Shift-click repeats. Right-click cancels. " + _kind_hint(brush))
 	elif sel >= 0:
 		mode.text = "Move    /    " + Palette.label(what)
-		_message("Drag the object or its base dot to move it. Delete removes it. " + _kind_hint(what))
+		_message("Drag to move. R to rotate. Delete removes it. " + _kind_hint(what))
 	else:
 		mode.text = "Move    /    Select an object"
 		_message("Pick terrain on the left, then click the cell. Scroll to zoom, middle-drag to pan. Right-click an object to delete it.")
 
 
 func _kind_hint(key: String) -> String:
+	if key.begins_with(Palette.Kit.PREFIX):
+		return "R turns the base and collision together. Toggle Solid collision for scenery."
+	if key.begins_with(Palette.Elevation.PREFIX):
+		return "Match levels edge to edge. Arrows point uphill. Mint dots show connected edges."
 	if key.begins_with(Palette.Stations.PREFIX):
 		return "E to interact. " + Palette.Stations.ITEMS[Palette.Stations.kind(key)][4]
 	match canvas.palette.categories.get(key, ""):
-		"Working lights": return "This lights the play area."
+		"Working lights": return "Click the deck to mount a light. Hold Alt to place it on the ground."
 		"Decorative lights": return "Decoration only. Choose Working lights for gameplay lighting."
 		"Structures": return "Solid scenery. For walkable stairs, use Climbable."
 		"Details": return "Players can walk over this."
@@ -409,8 +450,6 @@ func _load_layout(layout: Dictionary) -> void:
 	names.text = layout.name
 	themes.clear()
 	for key in DB.themes():
-		if layout.size != DB.BIG and DB.cells_of(key, "square").is_empty():
-			continue
 		themes.add_item(DB.THEMES[key][0].capitalize())
 		themes.set_item_metadata(themes.item_count - 1, key)
 		if key == layout.theme:
@@ -425,7 +464,10 @@ func _open_file(path: String) -> void:
 		return
 	design = saved
 	file_path = path
-	_load_layout(design.draft)
+	var draft := design.draft.duplicate(true)
+	if draft.size == Vector2i(6,6):
+		draft.size = DB.BIG
+	_load_layout(draft)
 
 
 func _confirm(title_text: String, ok: String, action: Callable) -> ConfirmationDialog:
@@ -473,7 +515,7 @@ func _open_dialog() -> void:
 				_switch(_new_cell.bind(item.size, item)))
 	var col := _column(d, 12)
 	var filter := LineEdit.new()
-	filter.placeholder_text = "Find a cell by name or theme"
+	filter.placeholder_text = "Find by name, theme or levels (front L/R, back L/R)"
 	col.add_child(filter)
 	list.size_flags_vertical = SIZE_EXPAND_FILL
 	col.add_child(list)
@@ -491,6 +533,8 @@ func _open_dialog() -> void:
 		for option in options:
 			var c: Dictionary = option[0]
 			var line := "%s    /    %s    •    %d × %d    •    %s" % [option[2], c.name, c.size.x, c.size.y, DB.THEMES[c.theme][0].capitalize()]
+			if c.has("signature"):
+				line += "    •    " + c.signature
 			if query.is_empty() or line.containsn(query):
 				var i := list.add_item(line)
 				list.set_item_metadata(i, option[1])
@@ -514,6 +558,8 @@ func _snapshot() -> Dictionary:
 		data.name = "Untitled"
 	data.theme = themes.get_item_metadata(themes.selected)
 	data.theme_title = DB.THEMES[data.theme][0]
+	data.levels = DB.Network.measure(data.props)
+	data.signature = DB.Network.signature(data.levels)
 	return data
 
 
@@ -567,6 +613,11 @@ func _publish() -> void:
 	canvas.busy = false
 	blocking.hide()
 	var issues := PackedStringArray()
+	DB.Network.measure(data.props, issues)
+	for surface in canvas.built.get_children():
+		if surface is Canvas.CB.WalkableScript and surface.modular and surface.route_to(null).is_empty():
+			issues.append("Connect each elevated route to a ground ramp or stairs.")
+			break
 	for failure in survey.fails:
 		issues.append(failure[1])
 	var count := Pieces.light_and_cover(data)
@@ -630,8 +681,7 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE: canvas.choose("")
 			KEY_DELETE: canvas.erase()
-			KEY_R:
-				if canvas.tool.begins_with("floor:"):
-					canvas.rotate_floor()
+			KEY_B: canvas.choose("wall")
+			KEY_R: canvas.rotate_terrain(-1 if event.shift_pressed else 1)
 			_: return
 	get_viewport().set_input_as_handled()

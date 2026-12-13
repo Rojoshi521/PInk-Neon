@@ -5,18 +5,21 @@ const DB = preload("res://scripts/map/cell_db.gd")
 const CB = preload("res://scripts/map/cell_builder.gd")
 const City = CB.City
 const Ground = CB.Ground
+const Kit = CB.Kit
+const Elevation = CB.Elevation
 
+const Presets = preload("res://scripts/workshop/terrain_templates.gd")
 const Stations = preload("res://scripts/run/station_db.gd")
-const GROUPS := ["Essentials", Stations.GROUP, "Floors", "Working lights", "Buildings", "Street props",
+const GROUPS := ["Essentials", Stations.GROUP, "Floors", Kit.GROUP] + Elevation.GROUPS + ["Working lights", "Buildings", "Street props",
 	"Vehicles", "Decorative lights", "Structures", "Details", "Climbable", "Walls & fences",
 	"Interiors", "Other terrain"]
 const FAVORITES := ["floor:paving", "floor:lane", "floor:pink", "Streetlamp", "Betty", "HalfWall",
-	"city:noodles", "city:sakura", "city:billboard", "city:arcade", "city:ramen", "city:kiosk",
+	"kit:stall", "kit:case", "kit:divider", "kit:cooler", "rise:ramp2", "rise:plaza2",
 	"city:coupe", "city:dumpster", "city:vending", "detail:grass", "detail:petals", "detail:cone"]
 const LIGHT_ART := {"Streetlamp":"lamp", "Betty":"beacon", "HalfWall":"jersey", "FloorLight":"strip",
 	"LampOff":"lamp", "Dumpster":"dumpster", "Barrel":"drum", "Boxes":"boxes",
 	"ElectricalBox":"cabinet", "Barrier":"jersey"}
-const LABELS := {"Betty":"Beacon", "HalfWall":"Light wall", "LampOff":"Broken lamp",
+const LABELS := {"Halo":"Halo lamp","Flood":"Floodlight","Twin":"Twin lamps","Pylon":"Neon pylon","Arc":"Arc lamp","Spot":"Spotlight","Betty":"Beacon", "HalfWall":"Light wall", "LampOff":"Broken lamp",
 	"city:noodles":"Noodle shop", "city:striped":"Striped curb", "city:sakura":"Cherry tree",
 	"city:lamp":"Lamp prop", "city:beacon":"Beacon prop", "city:strip":"Strip prop"}
 var templates := {}
@@ -24,6 +27,14 @@ var categories := {}
 
 
 func _init() -> void:
+	for kind in Kit.PARTS:
+		var key: String = Kit.PREFIX + kind
+		categories[key] = Kit.GROUP
+		templates[key] = [key,0.0,0.0,1,0]
+	var raised := Elevation.catalog()
+	for key in raised:
+		categories[key] = raised[key]
+		templates[key] = [key, 0.0, 0.0, 1.0, 0]
 	for key in Ground.TILES:
 		categories["floor:" + key] = "Floors"
 	for key in CB.PROP_SCENES:
@@ -32,8 +43,7 @@ func _init() -> void:
 	for key in City.Atlas.REGIONS:
 		var station := Stations.kind("city:" + key)
 		if not station.is_empty():
-			var data: Array = Stations.ITEMS[station]
-			templates["city:" + key] = ["city:" + key, 0.0, 0.0, data[2], data[3], Vector2(.5,.86)]
+			templates["city:" + key] = Stations.prop(station, Vector2.ZERO)
 			categories["city:" + key] = Stations.GROUP
 			continue
 		var sheet: String = City.Atlas.REGIONS[key][0].get_basename()
@@ -69,28 +79,10 @@ func _init() -> void:
 			var span := Vector2(.97, 1.47) if sheet == "cars" else Vector2.ONE * width / 285.0
 			templates["city:" + key] = ["city:" + key, 0.0, 0.0, width, span, Vector2(.5,anchor)]
 			categories["city:" + key] = group
-	# Prefer the tuned sizes from the original layouts. Keep working stairs,
-	# walls and rooms available separately from the decorative atlas versions.
-	for cell in DB.all_cells():
-		if cell.get("handmade", false):
-			continue
-		for pr in cell.props_full:
-			var what: String = pr[0]
-			if what.begins_with("city:"):
-				templates[what] = pr.duplicate()
-			elif what.begins_with("p:") or what.begins_with("t:"):
-				var file := what.substr(2).get_file()
-				if file in CB.FLAT or templates.has(what):
-					continue
-				templates[what] = [what, 0.0, 0.0, pr[3], false]
-				var group := "Other terrain"
-				if CB.CLIMBS.has(file) or CB.BUILDINGS.has(file):
-					group = "Climbable"
-				elif file.begins_with("room_"):
-					group = "Interiors"
-				elif CB._is_line(file) or file.begins_with("fences_"):
-					group = "Walls & fences"
-				categories[what] = group
+	for key in Presets.ITEMS:
+		var preset: Array = Presets.ITEMS[key]
+		categories[key] = preset[0]
+		templates[key] = preset[1].duplicate()
 
 
 func items(group: String, query: String) -> Array:
@@ -107,6 +99,10 @@ func items(group: String, query: String) -> Array:
 
 
 static func label(key: String) -> String:
+	if key.begins_with(Kit.PREFIX):
+		return Kit.PARTS[key.trim_prefix(Kit.PREFIX)][0]
+	if key.begins_with(Elevation.PREFIX):
+		return Elevation.label(key)
 	if key.begins_with(Stations.PREFIX):
 		return Stations.ITEMS[Stations.kind(key)][0]
 	if LABELS.has(key):
@@ -116,24 +112,38 @@ static func label(key: String) -> String:
 
 
 static func caption(key: String) -> String:
+	if key.begins_with(Elevation.PREFIX):
+		return Elevation.caption(key)
 	if key.begins_with(Stations.PREFIX):
 		return Stations.ITEMS[Stations.kind(key)][1]
 	return label(key)
 
 
 static func thumbnail(key: String) -> Node2D:
+	if key.begins_with(Elevation.PREFIX) or key.begins_with(Kit.PREFIX):
+		var holder := Node2D.new()
+		var piece = Kit.new() if key.begins_with(Kit.PREFIX) else Elevation.new()
+		piece.setup(key, 0)
+		var rect: Rect2 = piece.get_rect()
+		piece.position = -rect.get_center()
+		holder.scale = Vector2.ONE * minf(100.0 / rect.size.x, 79.0 / rect.size.y)
+		holder.add_child(piece)
+		return holder
 	if key.begins_with("floor:"):
 		var t := Ground.tile(key.substr(6), Vector2.ZERO)
 		t.scale = Vector2.ONE * .35
 		t.self_modulate = Color(1.65, 1.65, 1.65)
 		return t
 	var art: String = LIGHT_ART.get(key, key.get_slice(":", 1))
+	if City.FIXTURES.has(key):
+		art = City.FIXTURES[key][0]
 	if key.begins_with("t:") or key.begins_with("p:"):
 		art = City.RESKINS.get(key.substr(2).get_file(), [""])[0]
 	var s: Sprite2D
 	if art.is_empty():
 		var folder := "res://art/tiles/" if key.begins_with("t:") else "res://art/props/"
 		s = Sprite2D.new()
+		s.material = City.enamel()
 		s.texture = load(folder + key.substr(2) + ".png")
 	else:
 		s = City.sprite(art, 90, Vector2(.5,.5))

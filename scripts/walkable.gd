@@ -30,8 +30,17 @@ const MOUNT_HEIGHT := 40.0
 const BLOCK_FROM := 0.14
 const GROUND_BLOCK_LAYER := 16
 
+# The landing may overlap its own building at ground level.
+@export_node_path("StaticBody2D") var building_path: NodePath
+var supports: Array[StaticBody2D] = []
+var modular := false
+var base_height := 0.0
+var connections := {} # adjacent surfaces -> midpoint of their shared walkable edge
+
 
 func _ready() -> void:
+	if not building_path.is_empty():
+		supports.append(get_node(building_path))
 	add_to_group("walkable")
 	if stairs_outline.size() == 4:
 		# stairs + landing as one outline (the stairs grown a little so the two overlap and join)
@@ -49,6 +58,60 @@ func _ready() -> void:
 		low_point = (stairs_outline[0] + stairs_outline[1]) / 2.0
 		high_point = (stairs_outline[2] + stairs_outline[3]) / 2.0
 	_make_ground_blockers()
+	if modular:
+		for other in get_tree().get_nodes_in_group("elevation"):
+			if other.get_world_2d() == get_world_2d():
+				_connect_surface(other)
+		add_to_group("elevation")
+
+
+func _exit_tree() -> void:
+	for other in connections:
+		if is_instance_valid(other):
+			other.connections.erase(self)
+	connections.clear()
+
+
+func _connect_surface(other: Node2D) -> void:
+	# In tile coordinates all four sides are axis aligned. Exclude corners
+	# and mismatched heights, including ramps that only meet at one end.
+	var a := Rect2(_floor(global_position), Vector2.ZERO)
+	var b := Rect2(_floor(other.global_position), Vector2.ZERO)
+	for p in outline:
+		a = a.expand(_floor(to_global(p)))
+	for p in other.outline:
+		b = b.expand(_floor(other.to_global(p)))
+	var lo := a.position.max(b.position)
+	var hi := a.end.min(b.end)
+	var span := hi - lo
+	if absf(minf(span.x, span.y)) > .001 or maxf(span.x, span.y) < 1.0:
+		return
+	for p in [_screen(lo), _screen(hi)]:
+		if absf(edge_height(p) - other.edge_height(p)) > 1:
+			return
+	var middle := _screen((lo + hi) * .5)
+	connections[other] = middle
+	other.connections[self] = middle
+
+
+# Breadth-first search to the next piece on the way to a target, or to
+# a ground entrance when approaching or leaving the elevated route.
+func route_to(target: Node) -> Array:
+	var queue := [self]
+	var previous := {self: null}
+	while not queue.is_empty():
+		var here = queue.pop_front()
+		if (target == null and here.base_height == 0) or here == target:
+			var path := [here]
+			while previous[here] != null:
+				here = previous[here]
+				path.push_front(here)
+			return path
+		for adjacent in here.connections:
+			if not previous.has(adjacent):
+				previous[adjacent] = here
+				queue.append(adjacent)
+	return []
 
 
 static func _area(p: PackedVector2Array) -> float:
@@ -61,11 +124,36 @@ static func _area(p: PackedVector2Array) -> float:
 ## Height at a world point, or -1 if the point isn't on this piece.
 func height_at(world_point: Vector2) -> float:
 	var p := to_local(world_point)
+	if modular:
+		# Include both sides of a shared seam despite subpixel rounding.
+		var extent := _floor(outline[0]).abs() + Vector2.ONE * .001
+		var offset := _floor(p).abs()
+		if offset.x > extent.x or offset.y > extent.y or not Geometry2D.is_point_in_polygon(p, clip_to):
+			return -1.0
+		return edge_height(world_point)
 	if not Geometry2D.is_point_in_polygon(p, outline):
 		return -1.0
 	if flat_outline.size() >= 3 and Geometry2D.is_point_in_polygon(p, flat_outline):
 		return height
-	return height * clampf(_climb(p), 0.0, 1.0)
+	return lerpf(base_height, height, clampf(_climb(p), 0.0, 1.0))
+
+
+# Compare at the shared edge, even if this frame's motion has already
+# carried the feet several pixels past it.
+func edge_near(world_point: Vector2) -> Vector2:
+	var p := to_local(world_point)
+	var best := Vector2.INF
+	for i in outline.size():
+		var q := Geometry2D.get_closest_point_to_segment(p, outline[i - 1], outline[i])
+		if p.distance_squared_to(q) < p.distance_squared_to(best):
+			best = q
+	return to_global(best)
+
+
+func edge_height(world_point: Vector2) -> float:
+	if on_landing(world_point):
+		return height
+	return lerpf(base_height, height, clampf(_climb(to_local(world_point)), 0.0, 1.0))
 
 
 ## How far up the climb a local point is: 0 at the bottom, 1 at the top.
@@ -146,6 +234,10 @@ func _up_vector(world_point: Vector2) -> Vector2:
 ## Direction to drift toward the middle of the steps (whichever way you're going), scaled by
 ## how far off-centre you are. Add it to the movement so you never slide off the side.
 func center_pull(world_point: Vector2) -> Vector2:
+	if modular:
+		var across := (outline[3] - outline[0]).normalized()
+		var offset := _floor(to_local(world_point)).dot(_floor(across).normalized())
+		return -across * clampf(offset * .65, -.6, .6)
 	if stairs_outline.size() != 4:
 		return Vector2.ZERO
 	var u := stair_uv(world_point).x
@@ -162,7 +254,7 @@ func up_dir(world_point: Vector2) -> Vector2:
 func drawn_up_dir(world_point: Vector2) -> Vector2:
 	var d := _up_vector(world_point)
 	var along := d.length() / maxf(_up_vector_length(), 1.0)
-	return (d - Vector2(0, height * along)).normalized()
+	return (d - Vector2(0, (height - base_height) * along)).normalized()
 
 
 func _up_vector_length() -> float:
@@ -219,11 +311,24 @@ static func level_height(tree: SceneTree, world_point: Vector2, current: Node = 
 		var h: float = current.height_at(world_point)
 		if h >= 0.0:
 			return [h, current]
+		if current.modular:
+			for adjacent in current.connections:
+				var next_height: float = adjacent.height_at(world_point)
+				if next_height >= 0:
+					return [next_height, adjacent]
 	for w in tree.get_nodes_in_group("walkable"):
-		if w == current:
+		if w == current or (is_instance_valid(current) and current.modular and w.modular):
 			continue
 		var h2: float = w.height_at(world_point)
-		if h2 >= 0.0 and h2 <= w.mount_height():
+		if h2 < 0.0:
+			continue
+		if is_instance_valid(current) and (current.modular or w.modular):
+			var edge: Vector2 = current.edge_near(world_point)
+			var next: Vector2 = w.edge_near(edge)
+			if edge.distance_to(next) <= 1.0 and absf(current.edge_height(edge) - w.edge_height(next)) <= 5.0:
+				return [h2, w]
+			continue
+		if h2 <= w.mount_height():
 			return [h2, w]
 	return [0.0, null]
 
@@ -234,12 +339,18 @@ static func stairs_for(tree: SceneTree, pos: Vector2, piece: Node, input: Vector
 	if input == Vector2.ZERO:
 		return null
 	if piece != null and is_instance_valid(piece):
+		if piece.modular:
+			if piece.base_height < piece.height and absf(input.normalized().dot(piece.up_dir(pos))) > .75:
+				return piece
+			return null
 		if piece.on_stairs(pos):
 			return piece
 		if piece.near_top(pos) and input.normalized().dot(-piece.drawn_up_dir(pos)) > 0.35:
 			return piece
 		return null
 	for w in tree.get_nodes_in_group("walkable"):
+		if w.modular:
+			continue
 		if w.near_bottom(pos) and input.normalized().dot(w.drawn_up_dir(pos)) > 0.35:
 			return w
 	return null
@@ -253,10 +364,14 @@ func block_from() -> float:
 
 ## From the ground you can step onto the stairs anywhere below the wall under them.
 func mount_height() -> float:
+	if modular:
+		return 16.0
 	return maxf(MOUNT_HEIGHT, height * block_from() + 4.0)
 
 ## The parts people on the ground can't walk into (local polygons).
 func ground_block_polygons() -> Array:
+	if modular and base_height > 0:
+		return [] if open_below else _clipped([outline])
 	var result := []
 	if stairs_outline.size() == 4:
 		var s := stairs_outline
@@ -266,7 +381,7 @@ func ground_block_polygons() -> Array:
 		var a := _floor(low_point)
 		var ab := _floor(high_point) - a
 		var n := Vector2(-ab.y, ab.x).normalized() * 100.0
-		var base := a + ab * BLOCK_FROM
+		var base := a + ab * block_from()
 		var far := ab.normalized() * 100.0
 		var half := PackedVector2Array([_screen(base - n), _screen(base + n), _screen(base + n + far), _screen(base - n + far)])
 		var stairs: Array = [outline]
@@ -293,6 +408,8 @@ func _clipped(polys: Array) -> Array:
 ## What enemies' pathfinding should treat as blocked on the ground (world polygons): the whole
 ## stairs (they walk up via entry_point on purpose) and the landing unless it's open below.
 func nav_obstructions() -> Array:
+	if modular and open_below:
+		return []
 	var polys: Array = [outline]
 	if open_below and flat_outline.size() >= 3:
 		polys = [stairs_outline] if stairs_outline.size() == 4 else Geometry2D.clip_polygons(outline, flat_outline)

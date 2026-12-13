@@ -13,7 +13,6 @@ signal picked(id: String)
 const AugDB = preload("res://scripts/run/augment_db.gd")
 const EqDB = preload("res://scripts/run/equipment_db.gd")
 const Card = preload("res://scripts/run/choice_card.gd")
-const KEYS := ["Q", "F", "C", "V"]
 
 var kind := "augment"
 var choices: Array = []          # ids
@@ -48,9 +47,9 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.draw.connect(_draw_back)
 	add_child(_root)
-	var key := "1"
+	var key: String = Run.SLOT_KEYS[4]
 	if kind == "augment":
-		key = KEYS[mini(Run.augments.size(), 3)]
+		key = Run.SLOT_KEYS[mini(Run.augments.size(), 3)]
 	var n := choices.size()
 	var view := _root.get_viewport_rect().size
 	var cw := 408.0
@@ -96,7 +95,7 @@ func _draw_back() -> void:
 	var sub := subtitle
 	if sub == "":
 		if kind == "equipment":
-			sub = "One gadget for the whole run - you use it with the 1 key"
+			sub = "Press %s to use your gadget during the run." % Run.SLOT_KEYS[4]
 		else:
 			var held := []
 			for id in Run.augments:

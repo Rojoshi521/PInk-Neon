@@ -16,6 +16,12 @@ const ANKLE := [137,275, 479,608, 810,942, 1147,1284, 1496,1637]
 
 
 func _initialize() -> void:
+	head_centers = NECK
+	head_cut = 108
+	head_scale = Vector2(1.19,1.32)
+	head_base = 163
+	head_top = 3
+	head_width = 119
 	sheet = load(ART + "henchman.png")
 	idle_x = [224, 675, 1110, 1562, 224, 659, 1108, 1546]
 	aim_x = [224, 676, 1119, 1553, 224, 666, 1103, 1546]
@@ -49,7 +55,7 @@ func _jacket(belt: Vector2, lean: float, t: float, running: bool, reacting: bool
 	if not reacting:
 		nod = forward.x * sin(TAU*2*t - 0.8) * (0.035 if running else 0.018) - lean*0.32
 	_part(Rect2(x-134, RIG+156, 268, 182), waist, belt, lean, size)
-	_part(Rect2(x-134, RIG+3, 268, 162), neck, pivot, lean + nod, size)
+	_head(pivot,lean+nod,view)
 	# Hang the pink ID from the buckle, pivoting independently of the hips.
 	if view < 3:
 		var ring := belt + (Vector2([1, 16, 30][view] * mirror, 17) * 0.87).rotated(lean)

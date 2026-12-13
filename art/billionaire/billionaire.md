@@ -1,0 +1,7 @@
+# Billionaire
+
+The built-in image generation tool adapted the supplied Photo 1.jpg into [billionaire.png](billionaire.png) for the eight-direction character rig.
+
+## Generation prompt
+
+Create a transparent LANDSCAPE 3:2 animation parts atlas of this precise adult male Billionaire character for a chibi video game. Bold clean black outlines, cel shading, swept wavy platinum blond hair with neon pink rim highlights, angular black brows, rectangular eyes, crossed cheek scar, burgundy pinstripe suit and waistcoat over white shirt, red tie, gold buttons and chain. Strictly SEPARATE CUTOUT PARTS, transparent gaps, no shadows labels text or assembled bodies. THREE ROWS. TOP THIRD five isolated complete heads, no neck, in order front, three-quarter front facing right, right profile, three-quarter back facing right, back. MIDDLE THIRD five separate armless pinstripe suit jacket torsos only from collar to waist through gold chain, NO arms, NO heads or legs, same five directions. BOTTOM THIRD five separate objects: ONE single hanging pinstripe jacket arm from shoulder down to fist with gold pinky ring and gold watch; ONE single pinstripe trouser leg and shoe front; ONE single pinstripe leg and shoe facing right profile; ONE flashy chunky cartoon gold-plated Desert Eagle handgun game sprite with black grip in side view facing right; ONE separate flowing long burgundy coattail with crimson patterned scarf with fringe. Strictly generous gaps between all pieces.

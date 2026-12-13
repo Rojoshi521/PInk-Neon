@@ -3,8 +3,7 @@ extends Node2D
 ##
 ##   round 1      one piece, enemies in it
 ##   clear it     a chest drops: open it (E), pick 1 of 3 microchips
-##   then         pick 1 of 3 map pieces (3 different themes); it attaches next to you, where
-##                it fits, and the next round's enemies come from it
+##   then         choose a site and one of its compatible cells for the next wave
 ##   round 10     clear it and the run is won (the boss piece isn't built yet)
 ##
 ## Who turns up each round: scripts/run/difficulty.gd. The map's open edges are walled off with
@@ -32,6 +31,26 @@ const ENEMY_SCENES := {
 	"h1": "res://scenes/characters/guard_h1.tscn",
 	"h2": "res://scenes/characters/guard_h2.tscn",
 	"h3": "res://scenes/characters/guard_h3.tscn",
+	"hacker": "res://scenes/characters/hacker.tscn",
+	"techie": "res://scenes/characters/techie.tscn",
+	"mercenary": "res://scenes/characters/mercenary.tscn",
+	"celebrity": "res://scenes/characters/celebrity.tscn",
+	"billionaire": "res://scenes/characters/billionaire.tscn",
+	"hermit": "res://scenes/characters/hermit.tscn",
+	"ruffian": "res://scenes/characters/ruffian.tscn",
+	"shinobi": "res://scenes/characters/shinobi.tscn",
+	"gearhead": "res://scenes/characters/gearhead.tscn",
+	"contractor": "res://scenes/characters/contractor.tscn",
+	"surge": "res://scenes/characters/surge.tscn",
+	"brute": "res://scenes/characters/brute.tscn",
+	"wretch": "res://scenes/characters/wretch.tscn",
+	"rat": "res://scenes/characters/rat.tscn",
+	"ferret": "res://scenes/characters/ferret.tscn",
+	"cat": "res://scenes/characters/cat.tscn",
+	"pigeon": "res://scenes/characters/pigeon.tscn",
+	"toad": "res://scenes/characters/toad.tscn",
+	"crab": "res://scenes/characters/crab.tscn",
+	"moth": "res://scenes/characters/moth.tscn",
 	"h4": "res://scenes/characters/guard_h4.tscn",
 	"addict": "res://scenes/characters/light_addict.tscn",
 	"overseer": "res://scenes/characters/overseer.tscn",
@@ -59,6 +78,8 @@ var _ui: CanvasLayer
 var _walls: StaticBody2D
 var stations
 var last_piece: Node2D
+var _station_round := 2
+var _station_pool := []
 
 
 func _ready() -> void:
@@ -82,6 +103,7 @@ func _ready() -> void:
 	stations.setup(_player(), _world(), self)
 	var themes := CellDB.themes()
 	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
+	_station_round = rng.randi_range(2,3)
 	_attach(first, Vector2i.ZERO)
 	var player := _player()
 	if player:
@@ -136,7 +158,7 @@ func _attach(piece: Dictionary, at: Vector2i) -> void:
 	_build_walls()
 
 
-# Half walls and jersey barriers can be vaulted over (Space).
+# Half walls and jersey barriers can be vaulted over (Ctrl).
 func _tag_vaultable(n: Node) -> void:
 	for c in n.get_children():
 		var nm := String(c.name)
@@ -160,8 +182,8 @@ func _build_walls() -> void:
 			if layout.has_piece(s) or seen.has(s):
 				continue
 			seen[s] = true
-			var a := Vector2(s.x * 6 - 0.5, s.y * 6 - 0.5)
-			var b := a + Vector2(6, 6)
+			var a := Vector2(s.x * PieceBuilder.SIZE - 0.5, s.y * PieceBuilder.SIZE - 0.5)
+			var b := a + Vector2(CellDB.BIG)
 			var cp := CollisionPolygon2D.new()
 			cp.polygon = PackedVector2Array([CellBuilder.tile_pos(a.x, a.y), CellBuilder.tile_pos(b.x, a.y), CellBuilder.tile_pos(b.x, b.y), CellBuilder.tile_pos(a.x, b.y)])
 			_walls.add_child(cp)
@@ -193,7 +215,7 @@ func _rebake_nav() -> void:
 			break
 	# ...and wait until it answers questions about the newest piece
 	var o2 := MapLayout.tile_origin(newest)
-	var probe := CellBuilder.tile_pos(o2.x + 2.5, o2.y + 2.5)
+	var probe := CellBuilder.tile_pos(o2.x + 3.0, o2.y + 3.0)
 	for i in 300:
 		await get_tree().physics_frame
 		if NavigationServer2D.map_get_closest_point(map, probe).distance_to(probe) < 400.0:
@@ -278,7 +300,7 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 	var best_d := -1.0
 	for attempt in 60:
 		var o := MapLayout.tile_origin(newest)
-		var want := CellBuilder.tile_pos(o.x + rng.randf_range(0.2, 5.3), o.y + rng.randf_range(0.2, 5.3))
+		var want := CellBuilder.tile_pos(o.x + rng.randf_range(0.2, PieceBuilder.SIZE - .7), o.y + rng.randf_range(0.2, PieceBuilder.SIZE - .7))
 		var spot := NavigationServer2D.map_get_closest_point(nav_map, want)
 		if spot.distance_to(want) > 30.0:
 			continue
@@ -297,7 +319,7 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 	# the new piece is too close all over: anywhere on the map far enough away
 	for attempt in 60:
 		var o2 := MapLayout.tile_origin(order[rng.randi() % order.size()])
-		var want2 := CellBuilder.tile_pos(o2.x + rng.randf_range(0.2, 5.3), o2.y + rng.randf_range(0.2, 5.3))
+		var want2 := CellBuilder.tile_pos(o2.x + rng.randf_range(0.2, PieceBuilder.SIZE - .7), o2.y + rng.randf_range(0.2, PieceBuilder.SIZE - .7))
 		var spot2 := NavigationServer2D.map_get_closest_point(nav_map, want2)
 		if spot2.distance_to(want2) > 30.0:
 			continue
@@ -313,6 +335,11 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 
 
 ## Called by every enemy that goes down for good.
+func register_reinforcement(caller: Node, guard: Node) -> void:
+	if alive.has(caller) and not alive.has(guard):
+		alive.append(guard)
+
+
 func on_enemy_down(npc: Node) -> void:
 	stations.on_enemy_down(npc)
 	if not alive.has(npc):
@@ -386,36 +413,41 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 		picker = null
 		await get_tree().process_frame
 	# then the next piece of the map
-	var offer := layout.offer(rng, 3)
-	if offer.is_empty():
+	var sites := layout.site_offers(rng, newest, _station_offer())
+	if sites.is_empty():
 		push_warning("CellDirector: no piece fits the map - the round is fought where you are")
 		_start_round()
 		return
-	for p in offer:
-		p["seed"] = rng.randi()      # the card's picture and the built piece look the same
 	var pp := PiecePicker.new()
-	pp.choices = offer
-	pp.picked.connect(_on_piece_picked.bind(offer))
+	for at in layout.pieces:
+		pp.existing[at] = PieceBuilder.levels(layout.pieces[at])
+	pp.sites = sites
+	var tile := CellBuilder.tile_of(_player().global_position) + Vector2(.5,.5)
+	pp.player_site = Vector2i((tile / PieceBuilder.SIZE).floor())
+	pp.picked.connect(_on_piece_picked.bind(pp))
 	picker = pp
 	add_child(pp)
 
 
-func _on_piece_picked(index: int, offer: Array) -> void:
+func _station_offer() -> String:
+	if Run.round_num < _station_round:
+		return ""
+	if _station_pool.is_empty():
+		_station_pool = PieceBuilder.Stations.ITEMS.keys()
+		PieceBuilder._shuffle(_station_pool, rng)
+	for kind in _station_pool:
+		if Run.round_num < VICTORY_ROUND or kind not in ["generator","tuner","bounty"]:
+			return kind
+	return ""
+
+
+func _on_piece_picked(index: int, pp: Node) -> void:
 	picker = null
-	var piece: Dictionary = offer[index]
-	# it goes where it fits nearest the player
-	var spots := layout.spots_for(piece)
-	var player := _player()
-	var best: Vector2i = spots[0]
-	var best_d := INF
-	for s in spots:
-		var o := MapLayout.tile_origin(s)
-		var c := CellBuilder.tile_pos(o.x + 2.5, o.y + 2.5)
-		var d := c.distance_to(player.global_position) if player else 0.0
-		if d < best_d:
-			best_d = d
-			best = s
-	_attach(piece, best)
+	var piece: Dictionary = pp.choices[index]
+	if piece.has("station"):
+		_station_pool.erase(piece.station)
+		_station_round = Run.round_num + rng.randi_range(2,3)
+	_attach(piece, piece.site)
 	await _rebake_nav()
 	_start_round()
 
@@ -436,11 +468,11 @@ func _draw() -> void:
 					"nw":
 						a = Vector2(o.x - 0.5, o.y - 0.5 + r[0]); b = Vector2(o.x - 0.5, o.y - 0.5 + r[1])
 					"se":
-						a = Vector2(o.x + 5.5, o.y - 0.5 + r[0]); b = Vector2(o.x + 5.5, o.y - 0.5 + r[1])
+						a = Vector2(o.x + PieceBuilder.SIZE - .5, o.y - 0.5 + r[0]); b = Vector2(o.x + PieceBuilder.SIZE - .5, o.y - 0.5 + r[1])
 					"ne":
 						a = Vector2(o.x - 0.5 + r[0], o.y - 0.5); b = Vector2(o.x - 0.5 + r[1], o.y - 0.5)
 					"sw":
-						a = Vector2(o.x - 0.5 + r[0], o.y + 5.5); b = Vector2(o.x - 0.5 + r[1], o.y + 5.5)
+						a = Vector2(o.x - 0.5 + r[0], o.y + PieceBuilder.SIZE - .5); b = Vector2(o.x - 0.5 + r[1], o.y + PieceBuilder.SIZE - .5)
 				var w0 := CellBuilder.tile_pos(a.x, a.y)
 				var w1 := CellBuilder.tile_pos(b.x, b.y)
 				var flick := 0.75 + 0.25 * sin(t * 7.0 + w0.x * 0.01)

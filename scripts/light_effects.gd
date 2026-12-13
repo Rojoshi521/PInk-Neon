@@ -32,7 +32,7 @@ func _physics_process(delta: float) -> void:
 		if not light.is_lit():
 			continue
 		for who in people:
-			if not who.has_method("light_hit") or not light.covers(who.global_position):
+			if not who.has_method("light_hit") or not light.covers(who.global_position, who.height):
 				continue
 			var key := "%d:%d" % [who.get_instance_id(), light.get_instance_id()]
 			var rec = _last.get(key)

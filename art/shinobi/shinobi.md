@@ -1,0 +1,7 @@
+# Shinobi
+
+The built-in image generation tool adapted the supplied Photo 1.jpg into [shinobi.png](shinobi.png) for the eight-direction character rig.
+
+## Generation prompt
+
+A transparent LANDSCAPE 3:2 animation cutout parts atlas of this exact adult female Shinobi character. Thick black ink outline, clean chibi cel shading, dark spiky ponytail with hot pink streaks, pink glowing goggles up on forehead, angular brows rectangular eyes, ear ring and little cheek scar, burgundy scarf over mouth. Dark brown ragged ninja costume, mauve leather armor with buckles. STRICTLY separate cutout parts, generous clear margins, no assembled characters, text or shadows. THREE ROWS. TOP THIRD five isolated COMPLETE heads including scarf mask and ponytail but no neck, in order front facing viewer, front three-quarter facing right as in photo, right profile, rear three-quarter facing right, directly back. MIDDLE THIRD FIVE matching separate armless torsos only from collar with tattered short brown shoulder cape through crossed straps and belt, no arms no legs no head no sword. BOTTOM THIRD FIVE isolated objects upright: ONE arm from shoulder armor to wrapped forearm and gloved fist; ONE trouser leg and buckled chunky boot front view; ONE trouser leg with boot facing right profile; ONE straight slender fantasy silver ninja sword with pink edge glow and wrapped hilt upright handle on top point down; ONE tattered plum cloak tail with neon pink edge. Transparent gaps between all pieces.

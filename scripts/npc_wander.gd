@@ -225,7 +225,7 @@ func _physics_process(delta: float) -> void:
 		if frozen_time > 0.0 and not dead:
 			sprite.pause()
 			return
-		sprite.play()
+		_resume_frames()
 	if player == null or not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player")
 	state_timer += delta
@@ -387,14 +387,22 @@ func _muzzle_offset() -> Vector2:
 	return (art - ART_FEET) * sprite.scale
 
 
+func _new_bullet() -> Bullet:
+	return Bullet.new()
+
+
+func _shot_directions(dir: Vector2) -> Array[Vector2]:
+	return [dir]
+
+
 func _shoot() -> void:
 	# The facing can change earlier in this tick, before _update_animation runs.
 	var pose := anim_action + "_" + facing
 	var frames := sprite.sprite_frames
 	var index := sprite.frame if pose == sprite.animation else 0
-	var art := frames.get_frame_texture(pose, index) if frames.has_animation(pose) else null
+	var art := frames.get_frame_texture(pose, index) if frames and frames.has_animation(pose) else null
 	var muzzle_art: Vector2 = muzzle_px.get(facing, MUZZLE[facing])
-	var muzzle: Vector2 = (muzzle_art - ART_FEET) * sprite.scale
+	var muzzle := (muzzle_art - ART_FEET) * sprite.scale if frames else _muzzle_offset()
 	if art and art.has_meta("effect_origin"):
 		muzzle = art.get_meta("effect_origin") * sprite.scale
 		recoil_offset = Vector2(-signf(muzzle.x) * 3.0, -1.5)
@@ -413,15 +421,6 @@ func _shoot() -> void:
 	var speed_now: float = (player as CharacterBody2D).velocity.length() if player is CharacterBody2D else 0.0
 	var spread := inaccuracy + moving_target_miss * clampf(speed_now / 320.0, 0.0, 1.0) + (20.0 if scramble_timer > 0.0 else 0.0)
 	var dir := to_player.normalized().rotated(deg_to_rad(randf_range(-spread, spread)))
-	var bullet := Bullet.new()
-	bullet.direction = dir
-	bullet.speed = bullet_speed
-	bullet.max_distance = bullet_range
-	bullet.damage = shoot_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
-	bullet.info = {"kind": "bullet", "attacker": self, "bleed": bullet_bleed, "knockback": bullet_knockback}
-	bullet.color = bullet_color
-	bullet.height = start_height
-	bullet.height_rate = (target_height - start_height) / maxf(to_player.length(), 60.0)
 	# No friendly fire: their bullets pass through other henchmen.
 	var skip: Array[RID] = [get_rid()]
 	for h in get_tree().get_nodes_in_group("npc"):
@@ -430,9 +429,19 @@ func _shoot() -> void:
 		skip.append(h.get_rid())
 		skip.append(h.get_node("Hitbox").get_rid())
 		skip.append(h.get_node("FeetHitbox").get_rid())
-	bullet.exclude = skip
-	get_parent().add_child(bullet)
-	bullet.global_position = from
+	for direction in _shot_directions(dir):
+		var bullet := _new_bullet()
+		bullet.direction = direction
+		bullet.speed = bullet_speed
+		bullet.max_distance = bullet_range
+		bullet.damage = shoot_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
+		bullet.info = {"kind": "bullet", "attacker": self, "bleed": bullet_bleed, "knockback": bullet_knockback}
+		bullet.color = bullet_color
+		bullet.height = start_height
+		bullet.height_rate = (target_height - start_height) / maxf(to_player.length(), 60.0)
+		bullet.exclude = skip
+		get_parent().add_child(bullet)
+		bullet.global_position = from
 	var flash := MuzzleFlash.new()
 	flash.size = 0.8
 	flash.color = bullet_color
@@ -484,13 +493,29 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		return true
 	var goal := point
 	var straight := false          # up on stairs there's no pathfinding: walk straight
-	if on_piece != piece:
+	if on_piece != piece and on_piece != null and on_piece.modular:
+		var route: Array = on_piece.route_to(piece if piece != null and piece.modular else null)
+		if route.is_empty():
+			route = on_piece.route_to(null)
+		straight = true
+		if route.size() > 1:
+			var edge: Vector2 = on_piece.connections[route[1]]
+			goal = edge.move_toward(route[1].global_position, 24.0)
+		else:
+			goal = on_piece.entry_point()
+	elif on_piece != piece:
 		if on_piece != null:
 			# get off this piece: back to the top of the stairs, then down them
 			straight = true
 			goal = on_piece.high_global() if on_piece.on_landing(global_position) else on_piece.entry_point()
 		else:
 			# walk to the bottom of the stairs, then (once there) up them
+			if piece.modular:
+				var route: Array = piece.route_to(null)
+				if route.is_empty():
+					velocity = Vector2.ZERO
+					return false
+				piece = route.back()
 			var at_entry := global_position.distance_to(piece.entry_point())
 			if _climbing != piece and at_entry <= 26.0:
 				_climbing = piece
@@ -545,7 +570,10 @@ func _keep_off_ledges(delta: float) -> void:
 
 func _can_step(step: Vector2) -> bool:
 	var ahead := global_position + step + step.normalized() * 6.0
-	var h: float = Walkable.level_height(get_tree(), ahead, on_piece)[0]
+	var next := Walkable.level_height(get_tree(), ahead, on_piece)
+	var h: float = next[0]
+	if on_piece != null and on_piece.modular and next[1] == null:
+		return on_piece.edge_height(on_piece.edge_near(ahead)) <= 8.0
 	return absf(h - height) <= 12.0 + 8.0 * (step.length() + 6.0)
 
 
@@ -623,6 +651,10 @@ func _update_animation(delta: float) -> void:
 	else:
 		sprite.speed_scale = (clampf(velocity.length() / match_speed, 0.5, 2.0) if velocity.length() > 1.0 else 1.0) * Run.enemy_time
 
+	_update_hit_feedback(delta)
+
+
+func _update_hit_feedback(delta: float) -> void:
 	# Getting shot: blink red for an instant and shake.
 	blink_timer = maxf(blink_timer - delta, 0.0)
 	hit_material.set_shader_parameter("flash_amount", hit_blink_strength if blink_timer > 0.0 else 0.0)
@@ -696,6 +728,8 @@ func _teleport(from_light: Node) -> Node:
 	var nav_map0 := get_world_2d().navigation_map
 	for l in get_tree().get_nodes_in_group("light_fixture"):
 		# only lights in the open part of the map (not a locked area)
+		if l.get("mount_lift") != null and l.mount_lift > 0:
+			continue
 		var c: Vector2 = l.zone_center()
 		if NavigationServer2D.map_get_closest_point(nav_map0, c).distance_to(c) > 120.0:
 			continue
@@ -737,6 +771,8 @@ func _say(text: String, colour: String) -> void:
 
 func _speed_mult() -> float:
 	var s := 1.0
+	if buffs.has("encore"):
+		s += .35
 	if buffs.has("speed"):
 		s += _speed_boost
 	if _rush_timer > 0.0:
@@ -873,7 +909,7 @@ func _after_player_hit(damage: float, info: Dictionary, p: Node) -> void:
 
 func _in_light() -> bool:
 	for l in get_tree().get_nodes_in_group("light_fixture"):
-		if l.is_lit() and l.covers(global_position):
+		if l.is_lit() and l.covers(global_position, height):
 			return true
 	return false
 
@@ -886,11 +922,18 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	_knock = push
 
 
+func _resume_frames() -> void:
+	# Procedural rigs resume with the physics clock and have no frame clip.
+	var frames := sprite.sprite_frames
+	if frames and frames.has_animation(sprite.animation) and frames.get_frame_count(sprite.animation) > 0:
+		sprite.play()
+
+
 func _go_down() -> void:
 	dead = true
 	if frozen_time > 0.0:
 		frozen_time = 0.0
-		sprite.play()
+		_resume_frames()
 	walking = false
 	_set_state(State.DOWN)
 	nameplate.status = ""

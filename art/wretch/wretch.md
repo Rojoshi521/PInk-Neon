@@ -1,0 +1,7 @@
+# Wretch
+
+The image generation tool adapted the supplied Photo 1.jpg into [wretch.png](wretch.png).
+
+## Generation prompt
+
+Transparent landscape 3:2 animation cutout atlas of this exact adult female Wretch for a chibi video game. Bold black outline, clean cel shading, hot pink rim lighting. NO assembled people, no words or shadows. Generous transparent gaps between ALL elements. THREE horizontal rows. Top third FIVE COMPLETE isolated hooded heads only, in order front, front three-quarter facing right, right profile, rear three-quarter facing right, directly back. Same angry rectangular black eyes, gaunt pink skin, ragged long plum hair, worn olive hood with tiny amber glowing marks. No neck. Middle third FIVE corresponding armless and headless torso cutouts in same order, from tattered olive shoulder cape with holes over dark plum wrapped shirt to belt with pouch and glowing orange poison vials and short ragged hem. No legs, no arms. Bottom third FIVE separate parts only, all upright. ONE long bare gaunt scarred pink upper arm from shoulder at top to elbow below; ONE separate long skinny bandaged forearm from elbow at top to wrist below without hand; ONE detached enormous pink monstrous clawed hand with five long curved razor fingers pointing DOWN, wrist at top; ONE single ragged plum trouser leg with wrapped open toe boot facing front; ONE single same leg and open toe boot facing right. Keep everything separate.

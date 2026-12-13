@@ -1,0 +1,7 @@
+# Contractor
+
+The image generation tool adapted the supplied Photo 1.jpg into [contractor.png](contractor.png) for Contractor and her robotic dog.
+
+## Generation prompt
+
+Transparent landscape 3:2 animation cutout atlas of this exact adult female Contractor for a chibi video game. Bold black outline, flat cel shaded, pink rim lighting. NO assembled people, no words or shadows. Generous transparent gaps between ALL elements. THREE horizontal rows. Top third FIVE COMPLETE isolated heads only, in order front, front three-quarter facing right, right profile, rear three-quarter facing right, directly back. Windswept dark purple hair with pink streaks and short braid, shaved side, small hoop earring, glowing horizontal yellow bar visor hiding eyes, no neck. Middle third FIVE corresponding armless and headless torso cutouts in same order, from thick scarf collar and short plum poncho with four yellow stripe markings through cross strap and belt with gold buckle, ragged short hem. No legs. Bottom third FIVE separate parts only. ONE arm from sleeve to gloved fist upright; ONE trouser leg with chunky buckled boot front view; ONE trouser leg boot right profile; ONE long sleek sci-fi marksman rifle in dark plum with bright yellow stripe in horizontal side view pointing right; ONE separate matching small robotic Doberman dog in right profile standing on all four legs with pointed ears, angular plum armor, glowing yellow bar visor and neon pink accents. Keep everything separate.

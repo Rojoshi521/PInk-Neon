@@ -49,10 +49,7 @@ func setup(actor: Node2D, world: Node2D, owner_director: Node = null) -> void:
 	hud.draw.connect(_draw_hud)
 	add_child(hud)
 	if director:
-		for cell in CB.CellDB.all_cells():
-			if cell.props.any(func(pr): return pr[0].begins_with(DB.PREFIX)):
-				economy = true
-				break
+		economy = true
 	else:
 		add_to_group("run_director")
 		register(terrain)
@@ -86,9 +83,16 @@ func nearest() -> Node2D:
 		if not is_instance_valid(body) or body.get_meta("spent",false):
 			continue
 		# Measure to the edge of the actual footprint, even on resized props.
-		var delta := CB.tile_of(player.global_position - body.global_position).abs()
-		var span: Vector2 = body.get_meta("station_span")
-		var d := (delta - span * .5).max(Vector2.ZERO).length() * 181.0
+		var foot := body.get_node_or_null("Footprint") as CollisionPolygon2D
+		if not foot:
+			continue
+		var point := CB.tile_of(foot.to_local(player.global_position))
+		var polygon := foot.polygon
+		var d := INF
+		for i in polygon.size():
+			var a := CB.tile_of(polygon[i - 1])
+			var b := CB.tile_of(polygon[i])
+			d = minf(d, point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b)) * 181.0)
 		if d < distance:
 			found = body
 			distance = d

@@ -20,3 +20,8 @@ const ITEMS := {
 
 static func kind(what: String) -> String:
 	return what.trim_prefix(PREFIX) if what.begins_with(PREFIX) else ""
+
+
+static func prop(id: String, at: Vector2) -> Array:
+	var data: Array = ITEMS[id]
+	return [PREFIX + id, at.x, at.y, data[2], data[3], Vector2(.5,.86)]

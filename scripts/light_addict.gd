@@ -15,7 +15,6 @@ const PrismBeam = preload("res://scripts/effects/prism_beam.gd")
 @export var aim_lock_time := 0.7         ## Seconds into the attack when he stops following you with his aim.
 @export var fire_time := 0.95            ## Seconds into the attack when the beam fires (the jolt in the animation).
 @export var attack_cooldown := 1.8       ## Seconds between attacks.
-@export var helmet_height := 180.0       ## How high his helmet is above his feet (where the beam starts).
 
 @export_group("Light Ability")
 @export var ability_cooldown := 14.0     ## Seconds between uses.
@@ -77,7 +76,13 @@ func _chase(delta: float) -> void:
 			_set_state(State.SEARCH)
 
 
-# Wandering without a walk animation: he jogs (the scene sets wander_running).
+func _update_animation(delta: float) -> void:
+	_update_hit_feedback(delta)
+	sprite.pose(self, delta)
+
+
+func beam_origin() -> Vector2:
+	return sprite.to_global(sprite.emitter)
 
 
 func _start_move(kind: String) -> void:
@@ -86,13 +91,8 @@ func _start_move(kind: String) -> void:
 	_fired = false
 	velocity = Vector2.ZERO
 	anim_action = kind
-	var anim := kind + "_" + facing
-	sprite.stop()
-	if sprite.sprite_frames.has_animation(anim):
-		sprite.play(anim)
-		_move_len = sprite.sprite_frames.get_frame_count(anim) / maxf(sprite.sprite_frames.get_animation_speed(anim), 1.0)
-	else:
-		_move_len = 2.0
+	# Preserve the original 24 frames at 11 fps, including recovery.
+	_move_len = 24.0 / 11.0
 	if kind == "attack":
 		_aim = (player.global_position - global_position).normalized()
 	else:
@@ -119,7 +119,9 @@ func _do_move(delta: float) -> void:
 			_pending_buffs.resize(3)
 			_next_buff_t = _move_t
 		while not _pending_buffs.is_empty() and _move_t >= _next_buff_t:
-			light_hit(_pending_buffs.pop_front(), null)
+			var colour: String = _pending_buffs.pop_front()
+			sprite.pulse(LIGHT_COLORS[colour])
+			light_hit(colour, null)
 			_next_buff_t += buff_gap
 			if _move == "":
 				return               # a green buff teleported him and ended the move
@@ -154,12 +156,12 @@ func _fire_beam() -> void:
 			target = target.get_parent()
 		if target != null and target.is_in_group("player"):
 			end_height = 110.0 + float(target.get("height"))
-	var start_height := helmet_height + height
 	var damage := beam_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
 	if target != null and target.has_method("hit"):
 		target.hit(damage, end_floor - Vector2(0, end_height), _aim, {"kind": "beam", "attacker": self, "poison": 4.0})
 	var beam := PrismBeam.new()
-	beam.from = start_floor - Vector2(0, start_height)
+	beam.source = self
+	beam.from = beam_origin()
 	beam.to = end_floor - Vector2(0, end_height)
 	beam.sparks = not hit.is_empty()
 	get_parent().add_child(beam)

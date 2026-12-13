@@ -13,18 +13,17 @@ const DIRECT := {
 	"hardlight_dome": "hardlight_dome", "singularity": "singularity",
 	"life_drain": "tether", "rupture": "bullet", "ricochet_array": "homing_orb",
 	"sentry_turret": "sentry_turret", "rail_cannon": "rail_cannon",
-	"proximity_mine": "arc_mine", "grappling_launcher": "cable",
-	"portable_barricade": "barrier_device", "magnetic_barrier": "barrier_device",
-	"seeker_drone": "homing_orb", "harvest_drone": "follow_drone",
+	"magnetic_barrier": "barrier_device",
+	"seeker_drone": "homing_orb",
 	"guardian_drone": "follow_drone", "interference_drone": "follow_drone",
 	"portable_emitter": "portable_light", "spectrum_drone": "portable_light"
 }
 const ZONES := {
-	"extraction_beacon": "beacon", "kinetic_launchpad": "launchpad", "tether_mine": "tether",
-	"overclock_station": "overclock", "signal_scrambler": "scrambler", "null_lamp": "null_lamp",
-	"shield_generator": "shield_gen", "interceptor_array": "interceptor", "medical_station": "medical"
+	"extraction_beacon": "beacon", "kinetic_launchpad": "launchpad",
+	"signal_scrambler": "scrambler",
+	"interceptor_array": "interceptor", "medical_station": "medical"
 }
-const THROWS := ["cluster_grenade", "stasis_projector", "emp_grenade", "prism_grenade", "nanite_canister"]
+const THROWS := ["stasis_projector", "nanite_canister"]
 var failures := 0
 var world: Node2D
 var p
@@ -127,16 +126,12 @@ func _exercise(entry: Dictionary, gear: bool) -> void:
 		_check(_has_cast("exit"), "Blink missing departure")
 	if id in THROWS or id == "kinetic_slam":
 		await _frames(36)
-		if id in ["kinetic_slam", "emp_grenade", "prism_grenade"]:
+		if id == "kinetic_slam":
 			_check(_has_cast(id), id + " missing impact")
 		if id == "stasis_projector":
 			_check(_effect("zone_device", "stasis"), "Missing stasis field")
 		if id == "nanite_canister":
 			_check(_effect("damage_field"), "Missing nanite swarm")
-		if id == "cluster_grenade":
-			_check(_effect("thrown_device", "fragment"), "Missing fragments")
-		if id == "prism_grenade":
-			_check(get_nodes_in_group("light_fixture").size() == 6, "Prism lights")
 	if id == "extraction_beacon":
 		ab._beacon_return()
 		_check(_has_cast("recall"), "Extraction missing recall")

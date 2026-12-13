@@ -666,6 +666,7 @@ foreach ($bn in $UPSTAIRS) {
   W "[node name=`"Stairs$climbNo`" type=`"Node2D`" parent=`"World`"]"
   W "script = $(Ext 'Script' 'res://scripts/walkable.gd')"
   W "stairs_outline = $(PolyStr $stairs)"
+  W "building_path = NodePath(`"../$title`")"
   W "flat_outline = $(PolyStr $flat)"
   W "low_point = $(V $lo[0] $lo[1])"
   W "high_point = $(V $tm[0] $tm[1])"

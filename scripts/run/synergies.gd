@@ -6,7 +6,7 @@ extends RefCounted
 ## The plain number bonuses are in "mods" (added to Run.stat like chip mods). The special effects
 ## are checked in the code with Run.syn("red", 2) (= red Advanced or better), mostly in player.gd,
 ## player_abilities.gd and npc_wander.gd.
-## The full cards are in art/ui/synergy/<colour>.png (press Tab in game to see them).
+## The full cards are in art/ui/synergy/<colour>.png (hold H in game to see them).
 
 const TIERS := [3, 6, 9, 12]
 const TIER_NAMES := ["MINOR", "ADVANCED", "MAJOR", "ASCENSION"]

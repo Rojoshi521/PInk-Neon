@@ -1,0 +1,7 @@
+# Toad
+
+The image generation tool adapted the supplied Photo 1.jpg into [toad.png](toad.png).
+
+## Generation prompt
+
+Transparent landscape 3:2 game animation parts atlas of this exact chibi cyberpunk toad. Thick black outlines, clean cel shading, dusty plum warty skin with glossy gold boils, tan cream belly, angry golden rectangular eyes. STRICTLY separate cutout parts, generous transparent gaps, no assembled characters, words or shadows. THREE ROWS. TOP THIRD FIVE separate wide COMPLETE toad heads only including eyes, angry black eyebrows, gold cheek boils, closed broad grumpy mouth and small cream lower lip in order front facing viewer, front three-quarter facing right like photo, profile facing right, rear three-quarter facing right, directly back. MIDDLE THIRD FIVE corresponding matching legless headless squat wide fat toad bodies with pale cream belly and dark strapped tech backpack with two vertical neon yellow vials and hot pink glowing markings exactly as reference, same order. Bottom third FIVE separate objects only: ONE folded muscular frog hind leg with three big toes facing right with golden warts; ONE single front leg and splayed toad foot facing right; ONE single front leg and splayed toad foot facing viewer; ONE small shiny golden yellow skin blister orb with purple outline and white highlight; ONE open wide dark toad mouth with thick pink curled tongue in front view. No overlap.

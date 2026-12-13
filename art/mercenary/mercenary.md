@@ -1,0 +1,7 @@
+# Mercenary
+
+The built-in image generation tool adapted the supplied Photo 1.jpg into [mercenary.png](mercenary.png) for the directional character and turret rigs.
+
+## Generation prompt
+
+Create a transparent LANDSCAPE 3:2 game animation atlas of the attached adult female Mercenary, bold black chibi ink outlines, cel shading, dark brown spiky dreadlock ponytail with bright orange tips and gold bands, orange lens goggles up on forehead, rectangular eyes and cheek scar. STRICTLY separate cutout parts on a transparent background, clear space between all, no text shadows or labels. Top third: five isolated heads only, complete hair, in order front, three-quarter front facing right, profile right, three-quarter back facing right, back. Middle third: five isolated SLEEVELESS jacket torsos only, NO arms, from glowing orange headphones collar to belt, same five directions. Bottom third: exactly FIVE isolated objects side by side. ONE hanging arm with tattoo shoulder down to gloved fist with orange wrist light; ONE pant leg with armored knee tool pouch and brown boot front view; ONE pant leg with knee pad and boot right profile; ONE compact fictional chunky sci-fi drum shotgun side-on facing right with round orange glowing drum, dark brown casing; ONE matching cute squat robotic auto turret facing right with four splayed feet, big orange glowing visor, short chunky barrel and orange hazard stripe details, like the woman's goggles, same bold comic style. Parts entirely separate.

@@ -77,12 +77,16 @@ func is_lit() -> bool:
 	return true
 
 
-func covers(point: Vector2) -> bool:
+func covers(point: Vector2, _height := 0.0) -> bool:
 	var d := point - global_position
 	return Vector2(d.x, d.y * 2.0).length() <= radius
 
 
 func zone_center() -> Vector2:
+	return global_position
+
+
+func projected_center() -> Vector2:
 	return global_position
 
 

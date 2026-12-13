@@ -17,6 +17,16 @@ const CLIPS := { # samples, frames per second, loop
 	"down": [12, 26.0, false],
 }
 
+# The idle and aiming panels have the head baked into the jacket. Reuse the
+# articulated head in every clip so its proportions stay constant on turns.
+const NECK_HEIGHT := 319.0 # 102 world pixels at the guard scene scale
+var head_centers: Array
+var head_cut: int
+var head_scale: Vector2
+var head_base: int
+var head_top: int
+var head_width: int
+var trace_jaw := false
 var sheet: Texture2D
 var idle_x: Array
 var aim_x: Array
@@ -117,6 +127,10 @@ func _part(rect: Rect2, joint: Vector2, at: Vector2, angle: float, scale: Vector
 		outline.append(Vector2(rect.position.x, rect.end.y))
 	else:
 		_cap(outline, rect, bottom, false)
+	_polygon(outline,joint,at,angle,scale)
+
+
+func _polygon(outline: PackedVector2Array, joint: Vector2, at: Vector2, angle: float, scale: Vector2) -> void:
 	var first := vertices.size()
 	for corner in outline:
 		vertices.append(FEET + at + ((corner - joint) * scale).rotated(angle))
@@ -151,6 +165,34 @@ func _rim(at: Vector2, radius: float, swatch := Vector2.ZERO) -> void:
 		indices.append_array(PackedInt32Array([first, first+i, first+i+1]))
 
 
+func _head(at: Vector2, angle: float, column: int) -> void:
+	var x: int = head_centers[column]
+	var pivot := Vector2(x,RIG+head_base)
+	var size := head_scale*Vector2(mirror,1)
+	var rect := Rect2(x-head_width,RIG+head_top,2*head_width,head_base-head_top)
+	if not trace_jaw:
+		_part(rect,pivot,at,angle,size)
+		return
+	# Follow the jaw over the raised jacket collar on the two close-cropped heads.
+	var contour: Array = [
+		[[-72,96],[-43,96],[-34,111],[0,127],[34,111],[43,96],[72,96]],
+		[[-72,92],[-42,93],[-25,104],[20,126],[50,121],[72,112]],
+		[[-72,92],[-28,97],[41,123],[72,122]],
+		[[-72,88],[-12,91],[52,115],[72,114]],
+		[[-72,94],[-35,97],[0,92],[35,97],[72,94]]
+	][column]
+	var outline := PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y)])
+	for i in range(contour.size()-1,-1,-1):
+		outline.append(Vector2(x+contour[i][0],RIG+contour[i][1]))
+	_polygon(outline,pivot,at,angle,size)
+
+
+func _upper_body(x: int, row: int, edge: int, split: int, ground: int, at: Vector2, tilt: float) -> void:
+	_part(Rect2(x-207,row+head_cut,414,edge-head_cut),Vector2(x,row+split),at,tilt,Vector2.ONE*art_scale)
+	var neck := Vector2(0,(split-ground)*art_scale+NECK_HEIGHT)
+	_head(at-neck.rotated(tilt),tilt,view)
+
+
 func _stand(aim: bool, t: float, hit: bool) -> void:
 	var x: int = aim_x[direction] if aim else idle_x[direction]
 	var y := (887 if aim else 0) + (444 if direction >= 4 else 0)
@@ -166,7 +208,7 @@ func _stand(aim: bool, t: float, hit: bool) -> void:
 		var recoil := sin(PI * pow(t, 0.62))
 		tilt = -0.095 * forward.x * recoil
 		at += Vector2(-6 * forward.x, 6) * recoil
-	_part(Rect2(x-207, y+3, 414, split-3), belt, at, tilt, Vector2.ONE*art_scale)
+	_upper_body(x,y,split,split,ground,at,tilt)
 	if aim:
 		effect = (fx[direction] - Vector2(x, split)).rotated(tilt) * art_scale + at
 
@@ -210,7 +252,7 @@ func _move(action: String, t: float) -> void:
 func _advance(belt: Vector2, _t: float) -> void:
 	var row := 887 + (444 if direction >= 4 else 0)
 	var x: int = aim_x[direction]
-	_part(Rect2(x-207, row+3, 414, advance_edges[direction]-3), Vector2(x,row+aim_split), belt, 0, Vector2.ONE*art_scale)
+	_upper_body(x,row,advance_edges[direction],aim_split,aim_ground,belt,0)
 	effect = (fx[direction] - Vector2(x,aim_split)) * art_scale + belt
 
 

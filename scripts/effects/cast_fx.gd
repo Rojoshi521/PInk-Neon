@@ -75,7 +75,7 @@ func _draw() -> void:
 						_beam(pos, pos - (axis * 26 + axis.orthogonal() * side * 17) * ISO, ICE, 6)
 				else:
 					_star(pos, peak * (26 if i % 2 else 42), tint.lightened(0.4), k)
-		"chromatic_override", "prism_grenade":
+		"chromatic_override":
 			for i in 6:
 				var axis := Vector2.from_angle(i * TAU / 6)
 				var tip := axis * ISO * r
@@ -137,7 +137,7 @@ func _draw() -> void:
 				_beam(start, end, SCARLET, 17)
 				_star(end, 27 * sin(u * PI), Color.WHITE)
 			_glow(Vector2.ZERO, 90, Color(SCARLET, peak * 0.62))
-		"emp_grenade", "disrupt":
+		"disrupt":
 			for i in 9:
 				var axis := Vector2.from_angle(i * TAU / 9 + k * 0.14) * ISO
 				var bend := axis.orthogonal() * (15 * sin(i + k * 27))

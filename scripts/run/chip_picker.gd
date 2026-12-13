@@ -65,7 +65,7 @@ func _make_cards() -> void:
 	for i in n:
 		var card := Card.new()
 		if _asking_ability:
-			card.setup(i, "augment", AugDB.get_aug(ids[i]), ["Q","F","C","V"][i], Vector2(cw, ch), true)
+			card.setup(i, "augment", AugDB.get_aug(ids[i]), Run.SLOT_KEYS[i], Vector2(cw, ch), true)
 		else:
 			card.setup(i, "chip", Run.chip_details(ids[i], true), "", Vector2(cw, ch))
 		if _reveal:

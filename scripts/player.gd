@@ -6,7 +6,7 @@ extends CharacterBody2D
 
 @export_group("Movement")
 @export var walk_speed: float = 150.0    ## Pixels per second.
-@export var sprint_speed: float = 320.0  ## While holding Shift.
+@export var sprint_speed: float = 320.0  ## While holding Space after a dash.
 @export var crouch_speed: float = 70.0   ## While holding Alt.
 @export var acceleration: float = 2200.0 ## How quickly he gets up to speed.
 @export var friction: float = 2600.0     ## How quickly he stops when you let go.
@@ -200,7 +200,18 @@ var hitbox: Area2D
 var feet_hitbox: Area2D
 var hit_material: ShaderMaterial
 var height := 0.0                   # how far up he is (standing on a ramp, stairs or platform), in screen pixels
-var on_piece: Node = null           # the ramp/stairs/platform he's standing on, if any
+var on_piece: Node = null:
+	set(next):
+		if on_piece == next:
+			return
+		if is_instance_valid(on_piece):
+			for body in on_piece.supports:
+				if is_instance_valid(body):
+					remove_collision_exception_with(body)
+		on_piece = next
+		if on_piece:
+			for body in on_piece.supports:
+				add_collision_exception_with(body)
 var buffs := {}                     # active buffs: name -> seconds left
 var buff_lengths := {}              # name -> how long it lasts in full (for the HUD timers)
 var shield := 0.0                   # your own shield (refills after a while without damage)
@@ -280,12 +291,11 @@ var _history: Array = []            # Deja Vu: where he was, every 0.1 s, for th
 var _hist_tick := 0.0
 var _slamming := false
 # Equipment effects on him
-var in_overclock := 0.0             # Overclock Station: > 0 while standing in it
-var harvest_time := 0.0             # Harvest Drone is out: kills nearby heal him
-var status_immune_time := 0.0       # Auto-Injector: no bleeding / poison
 var life_support_time := 0.0        # Life Support Module: the next killing blow is stopped
 var thrust_time := 0.0              # Thruster Pack: faster, flies over low walls
 var _thrust_skips := []
+var _thrust_clear := Vector2.ZERO
+var _thrust_surface: Node
 var debuffs := {}                 # light debuffs: name (slow, short_range, slow_dash) -> seconds left
 var debuff_lengths := {}
 var debuff_strength := {}           # name -> how strong (after protection)
@@ -344,7 +354,7 @@ func _ready() -> void:
 	aura.name = "BuffAura"
 	aura.player = self
 	add_child(aura)     # last child = drawn over his sprite
-	# the run: chips change his stats; abilities on Q F C V
+	# the run: chips change his stats and augments provide combat abilities
 	base_max_health = max_health
 	_apply_run_stats(true)
 	Run.chips_changed.connect(_apply_run_stats.bind(false))
@@ -352,6 +362,10 @@ func _ready() -> void:
 	abilities.name = "Abilities"
 	abilities.player = self
 	add_child(abilities)
+	var inventory := preload("res://scripts/run/run_inventory.gd").new()
+	inventory.name = "RunInventory"
+	inventory.abilities = abilities
+	add_child(inventory)
 
 
 func _apply_character() -> void:
@@ -402,6 +416,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_instance_valid(on_piece) and on_piece != null:
+		on_piece = null
+		_update_height()
 	_update_hurt(delta)
 	if dead:
 		return
@@ -427,7 +444,7 @@ func _physics_process(delta: float) -> void:
 		update_facing(screen_input)
 		update_animation(delta)
 		return
-	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and on_piece == null:
+	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and on_piece == null and thrust_time <= 0:
 		if _try_vault(input_dir):
 			return
 
@@ -450,8 +467,12 @@ func _physics_process(delta: float) -> void:
 		elif aiming_down:
 			target_speed = walk_speed * (1.0 - 3.0 * Run.power("strafe") if Run.has("strafe") else aim_move_speed)
 		target_speed *= _speed_mods(input_dir)
-		if debuffs.has("slow"):
-			target_speed *= 1.0 - debuff_strength["slow"]
+		var slow: float = debuff_strength["slow"] if debuffs.has("slow") else 0.0
+		if debuffs.has("techie_slow"):
+			slow = maxf(slow, debuff_strength["techie_slow"])
+		if debuffs.has("ferret_slow"):
+			slow = maxf(slow, debuff_strength["ferret_slow"])
+		target_speed *= 1.0 - slow
 		if input_dir != Vector2.ZERO:
 			velocity = velocity.move_toward(input_dir * target_speed, acceleration * delta)
 		else:
@@ -466,9 +487,8 @@ func _physics_process(delta: float) -> void:
 			state = "idle"
 
 	_keep_off_ledges(delta)
-	var before_move := global_position
 	move_and_slide()
-	_unwedge(delta, before_move, input_dir)
+	_unwedge(delta, input_dir)
 	_update_height()
 	update_facing(screen_input)
 	update_shooting(delta)
@@ -483,7 +503,7 @@ var _wedged_at := Vector2.INF
 ## A safety net: jammed between two things (a dash into a gap narrower than him, say) he can't
 ## move whichever way he pushes - he only jitters on the spot. After half a second of that, he's
 ## set down at the nearest spot where his feet fit.
-func _unwedge(delta: float, _before: Vector2, input_dir: Vector2) -> void:
+func _unwedge(delta: float, input_dir: Vector2) -> void:
 	if input_dir == Vector2.ZERO or on_piece != null or get_slide_collision_count() == 0:
 		_wedged_time = 0.0
 		_wedged_at = Vector2.INF
@@ -505,6 +525,10 @@ func _unwedge(delta: float, _before: Vector2, input_dir: Vector2) -> void:
 	q.collision_mask = collision_mask
 	q.exclude = [get_rid()]
 	var space := get_world_2d().direct_space_state
+	# Pushing against a wall is normal. Only relocate feet trapped inside a solid.
+	q.transform = feet.global_transform
+	if space.intersect_shape(q, 1).is_empty():
+		return
 	for r in range(12, 132, 12):
 		for k in 16:
 			var spot := global_position + Vector2.RIGHT.rotated(k * TAU / 16.0) * Vector2(r, r * 0.5)
@@ -571,7 +595,10 @@ func _hop_down(dir: Vector2) -> void:
 
 func _can_step(step: Vector2) -> bool:
 	var ahead := global_position + step + step.normalized() * 6.0
-	var h: float = Walkable.level_height(get_tree(), ahead, on_piece)[0]
+	var next := Walkable.level_height(get_tree(), ahead, on_piece)
+	var h: float = next[0]
+	if on_piece != null and on_piece.modular and next[1] == null:
+		return on_piece.edge_height(on_piece.edge_near(ahead)) <= 8.0
 	# steep stairs climb fast; a ledge or platform side is a much bigger jump than that
 	return absf(h - height) <= 12.0 + 8.0 * (step.length() + 6.0)
 
@@ -582,8 +609,8 @@ func _update_height() -> void:
 	on_piece = r[1]
 	# On a piece: draw him over it (it's under or behind him). On the ground, the walls under
 	# stairs and landings stop him (layer 16); up on a piece they don't.
-	z_index = 1 if on_piece != null else 0
-	collision_mask = 0 if on_piece != null else 1 | Walkable.GROUND_BLOCK_LAYER
+	z_index = 1 if on_piece != null or thrust_time > 0 else 0
+	collision_mask = 1 if on_piece != null else 1 | Walkable.GROUND_BLOCK_LAYER
 	if not is_equal_approx(new_height, height):
 		height = new_height
 		hitbox.position.y = -height
@@ -1102,8 +1129,6 @@ func take_status_damage(amount: float, kind: String) -> void:
 
 
 func _add_status(kind: String, dps: float, seconds: float) -> void:
-	if status_immune_time > 0.0:
-		return                             # Auto-Injector
 	var old: Array = statuses.get(kind, [0.0, 0.0])
 	statuses[kind] = [maxf(old[0], dps), maxf(old[1], seconds)]
 
@@ -1506,7 +1531,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	var was_lit := in_light
 	in_light = false
 	for l in get_tree().get_nodes_in_group("light_fixture"):
-		if l.is_lit() and l.covers(global_position):
+		if l.is_lit() and l.covers(global_position, height):
 			in_light = true
 			break
 	if was_lit and not in_light:
@@ -1560,7 +1585,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 				statuses.erase(k)
 
 
-# ---------------------------------------------------------------- vaulting (Space)
+# ---------------------------------------------------------------- vaulting (Ctrl)
 
 ## Jump over a low wall right in front of him. Returns true if he vaults.
 func _try_vault(input_dir: Vector2) -> bool:
@@ -1612,8 +1637,6 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 	Run.kills += 1
 	if info.get("player", false):
 		passives.elimination()
-	if harvest_time > 0.0 and npc.global_position.distance_to(global_position) < 500.0:
-		heal(max_health * 0.06)            # Harvest Drone
 	# colour synergies
 	if Run.syn("red", 2):
 		_blood_rush = mini(_blood_rush + 1, 5)
@@ -1817,19 +1840,30 @@ func on_damage_dealt(damage: float) -> void:
 # ================================================================ Neural Augment effects on him
 
 func _update_augment_effects(delta: float) -> void:
-	in_overclock = maxf(in_overclock - delta, 0.0)
-	harvest_time = maxf(harvest_time - delta, 0.0)
-	status_immune_time = maxf(status_immune_time - delta, 0.0)
 	life_support_time = maxf(life_support_time - delta, 0.0)
 	if thrust_time > 0.0:
-		thrust_time -= delta
-		_vault_lift = 22.0 + 4.0 * sin(Time.get_ticks_msec() / 80.0) if not _vaulting else _vault_lift
+		thrust_time = maxf(0, thrust_time - delta)
+		if not _vaulting:
+			_vault_lift = 92.0 + 4.0 * sin(Time.get_ticks_msec() / 80.0)
+			# Test the actual feet against solids, including ignored flight obstacles.
+			var q := PhysicsShapeQueryParameters2D.new()
+			q.shape = $FeetCollision.shape
+			q.transform = $FeetCollision.global_transform
+			q.collision_mask = collision_mask
+			q.exclude = [get_rid()]
+			if get_world_2d().direct_space_state.intersect_shape(q, 1).is_empty():
+				_thrust_clear = global_position
+				_thrust_surface = on_piece
 		if thrust_time <= 0.0:
-			_vault_lift = 0.0
 			for b in _thrust_skips:
 				if is_instance_valid(b):
 					remove_collision_exception_with(b)
 			_thrust_skips.clear()
+			if not _vaulting:
+				_vault_lift = 0.0
+				global_position = _thrust_clear
+				on_piece = _thrust_surface if is_instance_valid(_thrust_surface) else null
+				_update_height()
 	refraction_time = maxf(refraction_time - delta, 0.0)
 	mirror_time = maxf(mirror_time - delta, 0.0)
 	surge_shield_time = maxf(surge_shield_time - delta, 0.0)
@@ -1939,7 +1973,7 @@ var _phase_damage := 0.0
 
 
 ## Kinetic Slam: leap to a spot (it can be up on stairs or a landing) and slam down.
-func slam_to(spot: Vector2, damage: float, radius: float, ab: Node, t := 0.5, lift := 140.0) -> void:
+func slam_to(spot: Vector2, damage: float, radius: float, ab: Node, t := 0.5, lift := 140.0, deck: Node = null) -> void:
 	if _vaulting:
 		return
 	# land on open ground, or on a walkable piece (stairs, landing)
@@ -1948,31 +1982,31 @@ func slam_to(spot: Vector2, damage: float, radius: float, ab: Node, t := 0.5, li
 	shape.radius = 30.0
 	var dir := (spot - global_position)
 	var target := global_position
+	var landing := on_piece
 	for k in range(10, -1, -1):
 		var p: Vector2 = global_position + dir * (k / 10.0)
-		var on_piece_there = Walkable.level_height(get_tree(), p, null)[1]
+		var on_piece_there = Walkable.level_height(get_tree(), p, deck)[1]
 		var sq := PhysicsShapeQueryParameters2D.new()
 		sq.shape = shape
 		sq.transform = Transform2D(0.0, Vector2(1.0, 0.5), 0.0, p)
 		sq.collision_mask = 1 if on_piece_there != null else 1 | Walkable.GROUND_BLOCK_LAYER
 		sq.exclude = [get_rid()]
-		if on_piece_there != null or space.intersect_shape(sq, 1).is_empty():
+		if space.intersect_shape(sq, 1).is_empty():
 			target = p
+			landing = on_piece_there
 			break
 	_vaulting = true
 	velocity = Vector2.ZERO
-	var mask := collision_mask
 	collision_mask = 0
 	var tw := create_tween()
 	tw.tween_property(self, "global_position", target, t).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * lift, 0.0, 1.0, t)
+	var rise: float = (landing.height_at(target) if landing != null else 0.0) - height
+	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * lift + rise * k, 0.0, 1.0, t)
 	tw.tween_callback(func():
 		_vaulting = false
 		_vault_lift = 0.0
-		on_piece = null
+		on_piece = landing if is_instance_valid(landing) else null
 		_update_height()
-		if on_piece == null:
-			collision_mask = mask
 		if ab and is_instance_valid(ab):
 			ab.slam_landed(global_position, damage, radius)
 		var cam := get_viewport().get_camera_2d()
@@ -1982,6 +2016,9 @@ func slam_to(spot: Vector2, damage: float, radius: float, ab: Node, t := 0.5, li
 
 ## Thruster Pack: faster, and he flies over low walls and barriers for a while.
 func start_thrust(seconds: float) -> void:
+	if thrust_time <= 0:
+		_thrust_clear = global_position
+		_thrust_surface = on_piece
 	thrust_time = seconds
 	for b in get_tree().get_nodes_in_group("vaultable"):
 		if b is PhysicsBody2D and not _thrust_skips.has(b):

@@ -69,21 +69,17 @@ static func choose(cell: Dictionary, i: int, j: int, rng: RandomNumberGenerator)
 		return "zebra"
 	if special != "":
 		return special
-	if cell.theme == "street" or cell.id == "landmarks/under_the_bridge":
+	if cell.theme == "street":
 		if i % 3 == 1:
-			return "double" if cell.size.y == 6 else "dash"
+			return "double" if cell.size.y >= 6 else "dash"
 		return ["lane","lane","neon","crack","lane"][rng.randi() % 5]
-	if cell.id == "district/last_train":
-		return "platform" if j != 3 else "direction"
-	if cell.id == "district/sakura_crossing":
-		return ["paving","paving","paving","blue","paving","squares"][rng.randi() % 6]
 	if cell.theme == "yard" and i == 1:
 		return "freight" if j == 1 else "hatched"
 	var choices: Array = THEMES[cell.theme]
 	return choices[rng.randi() % choices.size()]
 
 
-static func tile(key: String, at: Vector2) -> Polygon2D:
+static func tile(key: String, at: Vector2, turns := 0) -> Polygon2D:
 	if not _material:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
@@ -92,6 +88,9 @@ static func tile(key: String, at: Vector2) -> Polygon2D:
 	s.polygon = PackedVector2Array(QUAD)
 	s.uv = PackedVector2Array([Vector2(data[1],data[2]), Vector2(data[3],data[4]),
 		Vector2(data[5],data[6]), Vector2(data[7],data[8])])
+	if turns:
+		var uv := s.uv
+		s.uv = uv.slice(4 - turns) + uv.slice(0, 4 - turns)
 	s.position = at
 	s.texture = Art.texture(data[0] + ".jpg")
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

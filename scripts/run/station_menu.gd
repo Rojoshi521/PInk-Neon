@@ -12,7 +12,6 @@ const MINT := Color("5befe5")
 const GOLD := Color("ffce72")
 const PINK := Color("ff60af")
 const DIM := Color("c3bed9")
-const KEYS := ["Q", "F", "C", "V"]
 const PRICE := 15
 const REROLL := 3
 const SELL := 8
@@ -227,7 +226,7 @@ func main() -> void:
 			_page("Choose an augment")
 			for i in Run.active_augments().size():
 				var a := Aug.get_aug(Run.augments[i])
-				_option(KEYS[i] + "    " + a.name, a.desc, _rehab.bind(i),0,Chips.COLORS[a.color], "augment", a)
+				_option(Run.SLOT_KEYS[i] + "    " + a.name, a.desc, _rehab.bind(i),0,Chips.COLORS[a.color], "augment", a)
 		"workbench":
 			var e := Equip.get_eq(Run.equipment)
 			_page("%s   /   Level %d" % [e.name, Run.equipment_level])
@@ -286,7 +285,7 @@ func _buy(id: String, slot := -1) -> void:
 			var a := Aug.get_aug(Run.augments[i])
 			var charges := 1 + Run.capacitor_slots.count(i)
 			var detail := "%s   /   %d → %d charges" % [a.name, charges, charges + 1]
-			_option(KEYS[i], detail, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
+			_option(Run.SLOT_KEYS[i], detail, _buy.bind(id, i), PRICE, Chips.COLORS[a.color], "augment", a)
 		_back()
 		return
 	Run.scrap -= PRICE
@@ -301,7 +300,7 @@ func _fence(id: String) -> void:
 	if chip.color == "corrupted":
 		detail = "You cannot collect this chip again this run."
 	elif id == "capacitor":
-		detail = "Remove the most recent extra charge from %s." % KEYS[Run.capacitor_slots.back()]
+		detail = "Remove the most recent extra charge from %s." % Run.SLOT_KEYS[Run.capacitor_slots.back()]
 	_option("Sell one for %d Scrap" % SELL, detail, _sell.bind(id),0,GOLD, "chip", chip)
 	for other in Run.chip_ids():
 		var data := Run.chip_details(other)
@@ -335,7 +334,7 @@ func _fuse(first: String, second: String) -> void:
 
 func _rehab(index: int) -> void:
 	var id: String = Run.augments[index]
-	_page(KEYS[index] + "    " + Aug.get_aug(id).name)
+	_page(Run.SLOT_KEYS[index] + "    " + Aug.get_aug(id).name)
 	if not Run.upgraded_augments.has(id):
 		_option("Upgrade", "Reduce this augment’s cooldown by 20%.", _upgrade.bind(index), UPGRADE, GOLD, "augment", Aug.get_aug(id))
 	var key := "swap_" + id
@@ -363,7 +362,7 @@ func _swap(index: int, id: String) -> void:
 	Run.scrap -= SWAP
 	Run.augments[index] = id
 	hub.player.abilities.sync_augments()
-	_done(KEYS[index] + "   /   " + Aug.get_aug(id).name)
+	_done(Run.SLOT_KEYS[index] + "   /   " + Aug.get_aug(id).name)
 
 
 func _workbench() -> void:

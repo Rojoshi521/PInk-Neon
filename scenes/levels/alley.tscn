@@ -15266,6 +15266,7 @@ mirrored = true
 
 [node name="Stairs1" type="Node2D" parent="World"]
 script = ExtResource("84")
+building_path = NodePath("../BldgFireEscape1")
 stairs_outline = PackedVector2Array(923, 2174.55, 1025, 2221.3, 1173.75, 2142.25, 1088.75, 2099.75)
 flat_outline = PackedVector2Array(1076, 2089.55, 1241.75, 2021.55, 1377.75, 2085.3, 1212, 2157.55)
 low_point = Vector2(986.58, 2191.77)
@@ -15274,6 +15275,7 @@ height = 208.25
 
 [node name="Stairs2" type="Node2D" parent="World"]
 script = ExtResource("84")
+building_path = NodePath("../BldgBalcony1")
 stairs_outline = PackedVector2Array(-2757.5, 1765.4, -2632.1, 1797.7, -2448.75, 1702.7, -2553.25, 1669.45)
 flat_outline = PackedVector2Array(-2552.3, 1668.5, -2537.1, 1644.75, -1935.75, 1536.45, -1926.25, 1577.3, -2442.1, 1715.05, -2447.8, 1701.75)
 low_point = Vector2(-2679.3, 1773.91)
@@ -15282,6 +15284,7 @@ height = 194.75
 
 [node name="Stairs3" type="Node2D" parent="World"]
 script = ExtResource("84")
+building_path = NodePath("../BldgRooftopDeck1")
 stairs_outline = PackedVector2Array(172.9, 2778.5, 251.3, 2752.9, 119.3, 2698.5, 63.3, 2714.5)
 flat_outline = PackedVector2Array(-8.7, 2626.5, 131.3, 2548.1, 292.9, 2600.1, 123.3, 2698.5, 63.3, 2711.3, -8.7, 2722.5)
 low_point = Vector2(202.44, 2760.96)
@@ -15290,6 +15293,7 @@ height = 161.6
 
 [node name="Stairs4" type="Node2D" parent="World"]
 script = ExtResource("84")
+building_path = NodePath("../BldgGarage1")
 stairs_outline = PackedVector2Array(2219.4, 1679.2, 2327.7, 1690.6, 2435.05, 1629.8, 2353.35, 1620.3)
 flat_outline = PackedVector2Array(1976.2, 1587.05, 2363.8, 1501.55, 2553.8, 1566.15, 2240.3, 1682.05)
 low_point = Vector2(2283.2, 1680.11)

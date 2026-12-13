@@ -1,0 +1,7 @@
+# Ferret
+
+The image generation tool adapted the supplied Photo 1.jpg into [ferret.png](ferret.png).
+
+## Generation prompt
+
+Transparent landscape 3:2 game animation parts atlas of this exact chibi quadruped female cyberpunk ferret. Thick black outlines, cel shading, cream face with plum eye mask, angry rectangular neon pink eyes, little round ears, cream and dark plum fur with vivid neon pink lightning streaks. STRICTLY separate cutout parts, transparent gaps, no assembled characters, words or shadows. THREE ROWS. TOP THIRD FIVE separate COMPLETE ferret heads, including ears and pointed short snout like reference, no neck, in order front facing viewer, front three-quarter facing right, profile facing right like photo, rear three-quarter facing right, directly back. MIDDLE THIRD FIVE corresponding matching armless legless headless tailless furry elongated animal torsos with long neck and cream chest, black harness with square buckles and glowing pink canister strapped on back, round haunches, same order. Bottom third FIVE separate objects only: ONE bent furry hind leg with paw right profile; ONE slim cream front leg with dark paw right profile; ONE furry leg with paw facing viewer; ONE separate big bushy gently curved fluffy tail in dark plum with hot pink streak and cream zigzag, root on left, pointed tip to right; ONE small lower ferret jaw with pink mouth interior and little teeth in right profile. Generous gaps between all parts.

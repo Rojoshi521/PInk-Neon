@@ -11,6 +11,13 @@ const ANKLE := [136,286, 468,618, 803,948, 1141,1277, 1477,1632]
 
 
 func _initialize() -> void:
+	head_centers = NECK
+	head_cut = 72
+	head_scale = Vector2(1.57,1.83)
+	head_base = 125
+	head_top = 5
+	head_width = 72
+	trace_jaw = true
 	sheet = load(ART + "henchman.png")
 	idle_x = [234, 672, 1097, 1549, 234, 666, 1105, 1546]
 	aim_x = [225, 649, 1078, 1523, 224, 669, 1130, 1555]
@@ -47,7 +54,7 @@ func _body(belt: Vector2, lean: float, nod: float, column: int, length: float) -
 	var scale := Vector2(mirror,length)*0.91
 	var pivot := belt + ((neck-waist)*scale).rotated(lean)
 	_part(Rect2(x-116,RIG+114,232,198), waist, belt, lean, scale)
-	_part(Rect2(x-96,RIG+4,192,130), neck, pivot, nod, Vector2(mirror,1)*0.91)
+	_head(pivot+Vector2(0,(30 if column >= 3 else 21)*length).rotated(lean),nod,column)
 
 
 # Each pair is ordered pouch side, plain side. Keep them on their anatomical
@@ -130,6 +137,8 @@ func _move(action: String, t: float) -> void:
 	var belt := Vector2(k[0], k[1])
 	var pitch := deg_to_rad(k[2])
 	var spine := Vector2.UP.rotated(pitch)
+	# Allow for the larger head while inverted, keeping the boot contacts intact.
+	belt.y -= 92.0 * pow(maxf(0,spine.y),2)
 	var tuck := smoothstep(0.18,0.44,t) - smoothstep(0.65,0.88,t)
 	var shoulder := belt + spine*91
 	var body_center := belt + spine*66

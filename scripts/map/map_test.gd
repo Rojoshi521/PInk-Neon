@@ -124,8 +124,8 @@ func _walls(lo: Vector2i, hi: Vector2i) -> StaticBody2D:
 		for y in range(lo.y - 1, hi.y + 2):
 			if layout.has_piece(Vector2i(x, y)):
 				continue
-			var a := Vector2(x * 6 - 0.5, y * 6 - 0.5)
-			var b := a + Vector2(6, 6)
+			var a := Vector2(x * PieceBuilder.SIZE - 0.5, y * PieceBuilder.SIZE - 0.5)
+			var b := a + Vector2(CellDB.BIG)
 			var cp := CollisionPolygon2D.new()
 			cp.polygon = PackedVector2Array([CellBuilder.tile_pos(a.x, a.y), CellBuilder.tile_pos(b.x, a.y), CellBuilder.tile_pos(b.x, b.y), CellBuilder.tile_pos(a.x, b.y)])
 			body.add_child(cp)
@@ -137,7 +137,7 @@ func _process(_delta: float) -> void:
 	if player == null or layout == null:
 		return
 	var t := CellBuilder.tile_of(player.global_position)
-	var g := Vector2i(floori((t.x + 0.5) / 6.0), floori((t.y + 0.5) / 6.0))
+	var g := Vector2i(floori((t.x + 0.5) / float(PieceBuilder.SIZE)), floori((t.y + 0.5) / float(PieceBuilder.SIZE)))
 	var where := "-"
 	if layout.has_piece(g):
 		var p: Dictionary = layout.pieces[g]

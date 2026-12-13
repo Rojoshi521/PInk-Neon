@@ -1,7 +1,7 @@
 extends SceneTree
 ## Tests map pieces (scripts/map/piece_builder.gd) and maps built from them (map_layout.gd):
 ##
-##   generate   every theme makes valid pieces: filled 6 x 6, cells joined inside, light, cover,
+##   generate   every theme makes valid pieces: filled 7 x 7, cells joined inside, light, cover,
 ##              an open side (60 random pieces per theme)
 ##   pieces     built for real (5 per theme): every cell's floor can be reached from the first
 ##              cell, nothing sealed off, and the player walks from the first cell to the furthest
@@ -123,13 +123,13 @@ func _test_pieces() -> void:
 			var node := PieceBuilder.build(p, k)
 			world.add_child(node)
 			var keep := _keep_off_stairs(node)
-			var ring := Grid.ring_body(Vector2i.ZERO, Vector2i(6, 6))
+			var ring := Grid.ring_body(Vector2i.ZERO, CellDB.BIG)
 			world.add_child(ring)
 			for f in 3:
 				await physics_frame
 			var label := ", ".join(p.cells.map(func(c): return "%s@%d,%d" % [String(c.id).get_file(), c.at.x, c.at.y]))
 			var probs := []
-			var g := Grid.new(Vector2i(6, 6), world.get_world_2d().direct_space_state)
+			var g := Grid.new(CellDB.BIG, world.get_world_2d().direct_space_state)
 			await _park_player()
 			g.scan()
 			var spots := []
@@ -261,7 +261,7 @@ func _build_map(layout: MapLayout, order: Array, m: int) -> Array:
 		node.position = CellBuilder.tile_pos(o.x, o.y)
 		holder.add_child(node)
 		lo = Vector2i(mini(lo.x, o.x), mini(lo.y, o.y))
-		hi = Vector2i(maxi(hi.x, o.x + 6), maxi(hi.y, o.y + 6))
+		hi = Vector2i(maxi(hi.x, o.x + PieceBuilder.SIZE), maxi(hi.y, o.y + PieceBuilder.SIZE))
 		var ring := PackedVector2Array()
 		for p in PieceBuilder.outline():
 			ring.append(p + node.position)
@@ -270,11 +270,11 @@ func _build_map(layout: MapLayout, order: Array, m: int) -> Array:
 	var keep := _keep_off_stairs(holder)
 	# nobody walks off the map: a wall round it, and the empty grid spots inside it filled in
 	var walls := Grid.ring_body(lo, hi - lo)
-	for x in range(lo.x / 6, hi.x / 6):
-		for y in range(lo.y / 6, hi.y / 6):
+	for x in range(lo.x / PieceBuilder.SIZE, hi.x / PieceBuilder.SIZE):
+		for y in range(lo.y / PieceBuilder.SIZE, hi.y / PieceBuilder.SIZE):
 			if not layout.pieces.has(Vector2i(x, y)):
 				var cp := CollisionPolygon2D.new()
-				cp.polygon = Grid.rect(Vector2(x * 6 - 0.5, y * 6 - 0.5), Vector2(x * 6 + 5.5, y * 6 + 5.5))
+				cp.polygon = Grid.rect(Vector2(x * PieceBuilder.SIZE - 0.5, y * PieceBuilder.SIZE - 0.5), Vector2(x * PieceBuilder.SIZE + PieceBuilder.SIZE - .5, y * PieceBuilder.SIZE + PieceBuilder.SIZE - .5))
 				walls.add_child(cp)
 	world.add_child(walls)
 	for f in 3:

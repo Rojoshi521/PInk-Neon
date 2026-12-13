@@ -1,0 +1,7 @@
+# Gearhead
+
+The image generation tool adapted the supplied Photo 1.jpg into [gearhead.png](gearhead.png).
+
+## Generation prompt
+
+A transparent landscape 3:2 game sprite cutout animation parts atlas of this exact chibi adult male Gearhead. Match reference precisely, thick black contours, pink rim light, bald lumpy scalp with warts, luminous round yellow mechanical goggles, small pointed gray whiskers. NO assembled characters, no text or shadows. THREE horizontal rows, generous transparent gaps between ALL elements. Top third: five isolated COMPLETE heads only in order front facing viewer, three-quarter front facing right, profile right like the reference, rear three-quarter facing right, back. Middle third: FOUR isolated parts only. first a dirty brown ragged leather apron torso with wrenches in pocket over dark shirt facing front, NO arms head or legs; second the same armless apron torso in profile to right, third back view armless torso; fourth the large plum mechanic backpack with ribbed hose and glowing yellow canister attached exactly as in reference, by itself. Bottom third: FIVE separate upright elements. ONE arm with rolled sleeve shoulder down to leather glove and fist; ONE single short trouser leg with chunky boot front view; ONE single trouser leg with boot right profile; ONE long silver open-ended spanner wrench by itself upright; ONE squat sci-fi gravity beacon with dark purple mechanical tripod base and bright yellow glowing floating energy core between two metallic claws, pink rim light. Clean edges, NO overlap.
