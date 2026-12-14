@@ -161,6 +161,12 @@ func _draw() -> void:
 		var point := project(foe.global_position,foe.height)
 		if not Rect2(Vector2(6,35),SIZE-Vector2(12,41)).has_point(point):
 			continue
+		if foe.is_in_group("corrupted_rival"):
+			var diamond := PackedVector2Array([point+Vector2.UP*10,point+Vector2.RIGHT*10,point+Vector2.DOWN*10,point+Vector2.LEFT*10,point+Vector2.UP*10])
+			draw_colored_polygon(diamond.slice(0,4),INK)
+			draw_polyline(diamond,Color.WHITE,2.)
+			draw_circle(point,5.,Color("#ff2546"))
+			continue
 		var radius := 7.0 if foe.get("boss_id") != null else 4.5
 		draw_circle(point,radius+1.7,INK)
 		draw_circle(point,radius,Color("#ff4c60"))

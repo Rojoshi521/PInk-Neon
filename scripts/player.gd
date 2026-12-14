@@ -114,24 +114,7 @@ const FloatText = preload("res://scripts/effects/float_text.gd")
 const Walkable = preload("res://scripts/walkable.gd")
 
 ## Paints the sprite toward a solid color (the red blink when hit).
-const HIT_SHADER := """
-shader_type canvas_item;
-uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
-uniform float flash_amount = 0.0;
-uniform bool ghostline = false;
-void fragment() {
-	// CanvasItem already applies the texture and modulate to COLOR.
-	vec4 c = COLOR;
-	if (ghostline) {
-		float l = dot(c.rgb, vec3(.299,.587,.114));
-		vec3 silver = vec3(.75,.93,1.) * smoothstep(.12,.85,l);
-		c.rgb = mix(silver, c.rgb * 1.5, smoothstep(.23,.6,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b))));
-		c.rgb += vec3(.12,.42,.5)*step(.94,fract(UV.y*6.-TIME*.5));
-	}
-	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
-	COLOR = c;
-}
-"""
+@onready var mastery_aura := preload("res://scripts/effects/mastery_aura.gd").new()
 
 # Handling shared by animation slot. Run.CHARACTERS supplies each weapon's profile.
 #   automatic:   true = hold the button to keep firing, false = one click per shot
@@ -346,12 +329,11 @@ func _ready() -> void:
 	fshape.scale = Vector2(1, 0.5)
 	feet_hitbox.add_child(fshape)
 	add_child(feet_hitbox)
-	var shader := Shader.new()
-	shader.code = HIT_SHADER
 	hit_material = ShaderMaterial.new()
-	hit_material.shader = shader
+	hit_material.shader = preload("res://scripts/shaders/rider.gdshader")
 	sprite.material = hit_material
-	hit_material.set_shader_parameter("ghostline",Run.character in Run.ghost_riders and Run.character not in Run.ghost_off)
+	add_child(mastery_aura)
+	Run.mastery.changed.connect(_wear)
 	sprite.self_modulate = Color(brightness, brightness, brightness)
 	passives.name = "Passives"
 	add_child(passives)
@@ -383,7 +365,13 @@ func _ready() -> void:
 	add_child(inventory)
 
 
+func _wear(hero: String):
+	if hero!=Run.character: return
+	Run.mastery.style(hit_material,hero,Run.mastery.worn(hero,0))
+	mastery_aura.configure(hero,Run.mastery.worn(hero,2))
+
 func _apply_character() -> void:
+	_wear(Run.character)
 	# The player already exists when the run's character picker opens.
 	# New scenes (including later rounds) also need the selected frames.
 	var character: Dictionary = Run.CHARACTERS[Run.character]
@@ -1064,6 +1052,8 @@ func update_animation(delta: float) -> void:
 	if shake_timer > 0.0:
 		shake = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * (shake_timer / hit_shake_time)
 	sprite.position = Vector2(0.0, bob_y - height - _vault_lift) + recoil_offset + shake
+	mastery_aura.position = sprite.position
+	mastery_aura.modulate.a = sprite.modulate.a
 
 
 func update_trail(delta: float) -> void:
@@ -1081,7 +1071,7 @@ func update_trail(delta: float) -> void:
 	ghost.scale = sprite.scale
 	ghost.texture_filter = sprite.texture_filter
 	ghost.global_position = sprite.global_position
-	ghost.modulate = Color(1.0, 0.45, 0.8, 0.55) # neon pink tint
+	ghost.modulate = Run.mastery.trail(Run.character,Run.mastery.worn(Run.character,1),Time.get_ticks_msec()*.001)
 	get_parent().add_child(ghost)
 	get_parent().move_child(ghost, get_index()) # draw behind the player
 	var tween := ghost.create_tween()
@@ -1469,7 +1459,9 @@ func _say(text: String, colour: String) -> void:
 
 
 func _go_down() -> void:
+	Run.mastery.save()
 	dead = true
+	mastery_aura.hide()
 	velocity = Vector2.ZERO
 	hitbox.get_child(0).set_deferred("disabled", true)
 	feet_hitbox.get_child(0).set_deferred("disabled", true)

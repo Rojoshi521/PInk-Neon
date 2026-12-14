@@ -28,6 +28,7 @@ func _ready() -> void:
 	add_child(roster)
 	move_child(roster,options_panel.get_index())
 	roster.skill_button.pressed.connect(_skills)
+	roster.locker_button.pressed.connect(_locker)
 	options_panel.visible = false
 	options_panel.closed.connect(func(): busy = false)
 	Settings.menu_music_changed.connect(_sync_music)
@@ -53,6 +54,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.keycode if event.keycode else event.physical_keycode
+		if key == KEY_L:
+			_locker()
+			return
 		if key == KEY_P:
 			_skills()
 			return
@@ -93,6 +97,19 @@ func item_at(point: Vector2) -> int:
 			return i
 	return -1
 
+
+func _locker():
+	if busy or not roster.chosen:
+		MenuAudio.play("denied")
+		return
+	busy = true
+	var locker = preload("res://scripts/run/mastery_locker.gd").new()
+	locker.hero = roster.chosen
+	locker.closed.connect(func():
+		busy = false
+		roster.refresh_points()
+		MenuAudio.play("back"))
+	add_child(locker)
 
 func _skills() -> void:
 	if busy or not roster.chosen:

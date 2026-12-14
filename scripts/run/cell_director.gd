@@ -80,6 +80,9 @@ const DEFAULT_EVENT_CHANCE := 30.
 @export_range(0,100,.5) var event_chance := DEFAULT_EVENT_CHANCE
 @export_range(0,100,.5) var secret_chance := 15.
 @export_range(0,100,.5) var district_chance := 5.
+const Rivals = preload("res://scripts/run/corrupted_rivals.gd")
+@export_range(0,100,.5) var rival_chance := Rivals.CHANCE
+var rivals := Rivals.new()
 var districts := preload("res://scripts/run/districts.gd").new()
 var secrets := preload("res://scripts/run/secret_rooms.gd").new()
 var events := preload("res://scripts/run/city_events.gd").new()
@@ -160,6 +163,7 @@ func _physics_process(delta: float) -> void:
 	if phase == Phase.FIGHT and districts.active=="" and not picker and not stations.menu:
 		Run.advance_combat_clock(delta, _player())
 		events.tick(delta)
+		rivals.intro = maxf(0.,rivals.intro-delta)
 	if exploration_enabled and not arena and not stations.menu:
 		search_delay -= delta
 		if search_delay <= 0:
@@ -382,6 +386,10 @@ func _start_round() -> void:
 	if alive.is_empty() and not roster.is_empty():
 		await _rebake_nav()
 		_spawn_wave(roster)
+	if not alive.is_empty():
+		var rival := rivals.roll(Run.round_num,rival_chance)
+		rivals.spawn(self,rival)
+		history.back()["rival"] = rival if is_instance_valid(rivals.active) else ""
 	phase = Phase.FIGHT
 	music.fight()
 	if alive.is_empty():
@@ -496,10 +504,24 @@ func register_reinforcement(caller: Node, guard: Node) -> void:
 		alive.append(guard)
 
 
+func award_mastery(amount: int):
+	if Run.mastery.earn(Run.character,amount):
+		var rank := Run.mastery.rank(Run.character)
+		_player()._say("MASTERY %02d  /  %s" % [rank,Run.mastery.title(Run.character,0,rank).to_upper()],"pink")
+		MenuAudio.play("upgrade")
+
+func _exit_tree():
+	Run.mastery.save()
+
 func on_enemy_down(npc: Node) -> void:
 	stations.on_enemy_down(npc)
 	if not alive.has(npc):
 		return
+	if npc.get("dead")==true:
+		if npc is ArenaBoss or npc.get("boss_id")=="architect": award_mastery(Run.mastery.BOSS)
+		elif npc.is_in_group("corrupted_rival"): award_mastery(Run.mastery.RIVAL)
+		else: award_mastery(Run.mastery.KILL)
+	rivals.defeated(npc)
 	alive.erase(npc)
 	if alive.size() == 3:
 		search_delay = 0.
@@ -517,6 +539,8 @@ func on_enemy_down(npc: Node) -> void:
 
 
 func _round_cleared() -> void:
+	award_mastery(Run.mastery.WAVE)
+	Run.mastery.save()
 	events.finish()
 	stations.end_round()
 	var player := _player()
@@ -578,6 +602,21 @@ func chest_opened() -> void:
 	if arena:
 		picker = preload("res://scripts/run/gold_picker.gd").offer(self,Run.roll_gold(3),"BOSS REWARD  /  CHOOSE ONE")
 		await picker.done
+	if rivals.bounty!="":
+		var chip := rivals.reward_chip()
+		rivals.bounty = ""
+		if chip!="":
+			var reward := ChipPicker.new()
+			reward.choices = [chip]
+			reward.salvage = Rivals.SCRAP
+			picker = reward
+			add_child(reward)
+			var result: Array = await reward.picked
+			if result[0].is_empty(): Run.scrap += Rivals.SCRAP
+			else: Run.add_chips(result[0])
+		else:
+			Run.scrap += Rivals.SCRAP
+			stations.notice("Rival bounty   /   +%d Scrap" % Rivals.SCRAP)
 	var p := ChipPicker.new()
 	p.prepare_chest(stations.chest_bonus,arena == null)
 	p.picked.connect(_on_chips_picked)
@@ -724,8 +763,10 @@ func _draw_banner(c: Control) -> void:
 				c.draw_string(font,at,message,0,-1,20,Color.WHITE)
 		else:
 			top += "   ·   ENEMIES LEFT %d" % alive.size()
+			rivals.draw(c,font,view.x*.5)
 	elif phase == Phase.CHEST:
 		top += "   ·   OPEN THE CHEST (E)"
+		if rivals.bounty!="": top += "   +   RIVAL BOUNTY"
 	var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	c.draw_string_outline(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.85))
 	c.draw_string(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.75, 0.9))

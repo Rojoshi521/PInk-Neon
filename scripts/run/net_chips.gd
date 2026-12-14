@@ -35,15 +35,20 @@ var repeats := []
 
 func _ready() -> void:
 	e = get_parent()
-	character = Run.character
-	chips.assign(Run.chips)
-	gold.assign(Run.gold)
-	capacitor_slots.assign(Run.capacitor_slots)
-	grid_bonus = Run.grid_bonus
-	trio_kills = Run.trio_kills
-	extra_life_used = Run.extra_life_used
-	skills.learned[character] = Run.skills.learned.get(character,[]).duplicate()
-	_skill_mods = skills.modifiers(character,CHARACTERS[character].passives)
+	if e.rival.is_empty():
+		character = Run.character
+		chips.assign(Run.chips)
+		gold.assign(Run.gold)
+		capacitor_slots.assign(Run.capacitor_slots)
+		grid_bonus = Run.grid_bonus
+		trio_kills = Run.trio_kills
+		extra_life_used = Run.extra_life_used
+		skills.learned[character] = Run.skills.learned.get(character,[]).duplicate()
+		_skill_mods = skills.modifiers(character,CHARACTERS[character].passives)
+	else:
+		character = e.hero
+		chips.append(e.rival.chip)
+		for key in e.rival.skills: _skill_mods["skill_"+key] = true
 	_rebuild()
 	reserves.build = self
 	reserves.hostile = true

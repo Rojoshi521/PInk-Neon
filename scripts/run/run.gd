@@ -172,6 +172,7 @@ const PASSIVE_UPGRADES := {
 	"shadow_walker": [1.5, 2.5, "Turn invisible for %ss → %ss when you leave colored light."],
 }
 
+var mastery := preload("res://scripts/run/mastery_profile.gd").new()
 var skills := preload("res://scripts/run/skill_profile.gd").new()
 var _skill_mods := {}
 
@@ -180,6 +181,7 @@ func _ready() -> void:
 	# Simulations and test scripts must never grant points to a real profile.
 	if DisplayServer.get_name() != "headless" and not "--script" in OS.get_cmdline_args():
 		skills.restore("user://rider_skills.cfg",CHARACTERS)
+		mastery.restore("user://rider_mastery.cfg")
 		var cfg := ConfigFile.new()
 		if cfg.load("user://rooms.cfg") == OK:
 			discovered_rooms = cfg.get_value("journal","rooms",[])
@@ -250,6 +252,7 @@ var enemy_time := 1.0              # Time Fracture: enemies (and their shots) mo
 
 
 func new_run(hero := "") -> void:
+	mastery.save()
 	roster_confirmed = CHARACTERS.has(hero)
 	if roster_confirmed:
 		character = hero

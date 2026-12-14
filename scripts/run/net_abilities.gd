@@ -16,6 +16,13 @@ var sample := 0.
 
 func setup(actor):
 	e = actor
+	if not actor.rival.is_empty():
+		for id in actor.rival.casts:
+			var data = preload("res://scripts/run/augment_db.gd").get_aug(id)
+			slots.append({"id":id,"label":data.name,"duration":data.cd,"left":0.,"charges":1,"cap":1,"equip":false})
+		next = 1.5
+		z_index = 5
+		return
 	var source = actor.rider.abilities
 	var ids: Array = source.filled()
 	ids.append(source.EQ)
@@ -121,7 +128,7 @@ func tick(delta: float, sight: bool):
 		if e.global_position.distance_to(e.player.global_position)>reach*area(): continue
 		pending = s
 		point = e.player.global_position
-		windup = .62
+		windup = .62 if e.rival.is_empty() else .95
 		break
 
 func _effect(id: String, seconds: float, at: Vector2, radius := 0.):
@@ -314,7 +321,7 @@ func _draw():
 	if windup>0:
 		var at := to_local(point)
 		draw_dashed_line(Vector2.UP*100,at,CYAN,3.,18.)
-		draw_arc(at,90.,0,TAU*clampf(windup/.62,0.,1.),32,CYAN,6.)
+		draw_arc(at,90.,0,TAU*clampf(windup/(.62 if e.rival.is_empty() else .95),0.,1.),32,CYAN,6.)
 	for id in effects:
 		var f = effects[id]
 		var at := to_local(f.at)

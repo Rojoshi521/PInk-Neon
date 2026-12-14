@@ -11,6 +11,7 @@ const Rooms = preload("res://scripts/run/secret_rooms.gd")
 const SYNERGY_TAB := 8
 const CityEvents = preload("res://scripts/run/city_events.gd")
 const TACTICS := {
+	"rival":["Corrupted Rivals","An elite version of another rider hunts you during a regular wave. Find the white diamond on the minimap. Watch the red ring and the ability warning above their head.","At half health, Overload speeds up attacks by 25%. A rival cannot invade again for the next two rounds."],
 	"h1":["Henchman · Pistol","Fires single pistol shots while closing the distance.","Purple light triggers a rush and a quick burst of fire."],
 	"h2":["Henchman · SMG","Fires five shots per burst. Move across his aim while he fires.","Close the distance or change cover during the pause between bursts."],
 	"h3":["Henchman · Sniper","Tracks you with a laser, then locks his aim. Sidestep when the beam starts blinking.","Grenades can force you out of cover. Keep an escape route open."],
@@ -68,6 +69,7 @@ static func catalog() -> Array:
 		var row: Array = TACTICS[id]
 		var round_no = Difficulty.BOSSES.find_key(id)
 		var tag := "Elite" if id in Difficulty.ENDLESS_ELITES else "Standard"
+		if id=="rival": tag = "Elite"
 		if round_no != null:
 			tag = "Boss · Round %d" % round_no
 		foes.append({"id":id,"name":row[0],"tag":tag,"tint":Color("ffb354") if round_no != null else (Color("ff62af") if tag == "Elite" else Color("69e6df"))})

@@ -2,6 +2,9 @@ extends "res://scripts/npc_wander.gd"
 ## Hostile rider. Read the loadout once, never spend the player's ammo, charges or continue.
 const Shot = preload("res://scripts/run/net_shot.gd")
 const DAMAGE_SCALE := .20
+var rival := {}
+var enraged := false
+var warning := 0.
 var hero: String
 var rider
 var field
@@ -47,37 +50,45 @@ var quick := 0.
 var invuln := 0.
 var muzzle_dir := Vector2.RIGHT
 
-func configure(actor,number: int,room):
+func configure(actor,number: int,room,opponent := ""):
 	rider = actor
 	field = room
-	hero = Run.character
+	hero = Run.character if opponent=="" else opponent
 	index = number
 	display_name = "Echo / "+Run.CHARACTERS[hero].name
-	weapons = actor.weapon_stats.duplicate(true)
+	if rival.is_empty():
+		weapons = actor.weapon_stats.duplicate(true)
+	else:
+		display_name = "Corrupted "+Run.CHARACTERS[hero].name
+		for w in Run.CHARACTERS[hero].weapons:
+			weapons[w] = actor.SLOT_STATS[w].merged(Run.CHARACTERS[hero].weapons[w])
 	gun = weapons.keys()[number%weapons.size()]
 	for w in weapons:
-		mags[w] = rider.mag_size(w)
+		mags[w] = rider.mag_size(w) if rival.is_empty() else (actor.pistol_mag if w=="pistol" else actor.rifle_mag)
 		ammo[w] = mags[w]
-	$Sprite.sprite_frames = actor.sprite.sprite_frames
+	$Sprite.sprite_frames = actor.sprite.sprite_frames if rival.is_empty() else load(Run.CHARACTERS[hero].frames)
 	$Sprite.offset = actor.sprite.offset
 	$Sprite.scale = actor.base_scale
 	$Sprite.modulate = Color(1.,1.,1.,.9)
 
 func _ready():
 	add_child(build)
-	max_health = maxf(20.,max_health*build.mult("max_health")+Run.harvest_health)
+	max_health = maxf(20.,max_health*build.mult("max_health")+(Run.harvest_health if rival.is_empty() else 0.))
 	dash_charges = max_dash_charges()
 	super._ready()
 	hit_material.shader = preload("res://scripts/shaders/net_echo.gdshader")
 	hit_material.set_shader_parameter("phase",index*3.71)
+	if not rival.is_empty():
+		hit_material.set_shader_parameter("corruption",1.)
+		add_to_group("corrupted_rival")
 	add_to_group("digital_echo")
 	sfx = self
 	trio.build = build
 	add_child(trio)
 	trio.reset()
-	kills = Run.trio_kills
+	kills = build.trio_kills
 	if build.skill("nightfall"): shadow = 2.
-	if hero=="highscore":
+	if hero=="highscore" and rival.is_empty():
 		trio.combo = rider.trio.combo
 		trio.boost = rider.trio.boost
 		trio.duration = rider.trio.duration
@@ -102,7 +113,7 @@ func max_shield() -> float:
 	return build.shield_cap()
 
 func max_dash_charges() -> int:
-	return 1+int(build.add("dash_charges"))+int(Run.sky_bonus)
+	return 1+int(build.add("dash_charges"))+int(rival.is_empty() and Run.sky_bonus)
 
 func heal(amount: float):
 	build.heal(amount)
@@ -117,6 +128,9 @@ func dueling() -> bool:
 		if not decoy.dead and global_position.distance_to(decoy.global_position)<=500.: nearby += 1
 	return nearby==1 or (nearby==2 and build.skill("twin_hunt"))
 
+func _dash_interval() -> float:
+	return rider.dash_cooldown_length() if rival.is_empty() else rider.dash_cooldown*build.mult("dash_cd")
+
 func _start_dash():
 	build.dash()
 	if build.skill("rolling_draw"): quick = maxf(quick,2.)
@@ -128,7 +142,7 @@ func _start_dash():
 	dash_cooldown_timer = dash_left+.15
 	if not build.timers.has("phantom"):
 		dash_charges -= 1
-		if dash_charge_timer<=0: dash_charge_timer = rider.dash_cooldown_length()
+		if dash_charge_timer<=0: dash_charge_timer = _dash_interval()
 
 func light_hit(colour: String, light: Node) -> Variant:
 	if dead or emp_timer>0 or frozen_time>0: return null
@@ -147,18 +161,30 @@ func _use_ability(_strength: float) -> void:
 
 func _chase(delta: float):
 	if not is_instance_valid(player) or player.dead or not is_instance_valid(field): return
+	if warning>0:
+		warning -= delta
+		nameplate.name_text = display_name
+		nameplate.name_color = Color("ff5368")
+		_face(player.global_position-global_position)
+		queue_redraw()
+		return
+	if not rival.is_empty() and not enraged and health<=max_health*.5:
+		enraged = true
+		kit.next = 0.
+		_say("OVERLOAD","red")
+		cue("overclock")
 	var to := player.global_position-global_position
 	var dist := to.length()
 	var visible_target := _can_see_player(true)
-	if visible_target: _see_player_at()
-	fire_timer -= delta
+	if visible_target or (not rival.is_empty() and not player.get("invisible")): _see_player_at()
+	fire_timer -= delta*(1.25 if enraged else 1.)
 	build.tick(delta)
 	dash_cooldown_timer -= delta
 	if dash_charges<max_dash_charges():
 		dash_charge_timer -= delta
 		if dash_charge_timer<=0:
 			dash_charges += 1
-			dash_charge_timer = rider.dash_cooldown_length() if dash_charges<max_dash_charges() else 0.
+			dash_charge_timer = _dash_interval() if dash_charges<max_dash_charges() else 0.
 	swap_cd -= delta
 	swap_time -= delta
 	quick -= delta
@@ -221,7 +247,7 @@ func _chase(delta: float):
 		if fire_timer<=0 and reload_left<=0 and dist<=weapon_range() and kit.windup<=0 and trio.ready_to_attack():
 			if hero!="hotwire" or absf(player.height-height)<45: _shoot()
 	nameplate.name_text = kit.caption() if kit.windup>0 else display_name
-	nameplate.name_color = Color("ffce5e") if kit.windup>0 else Color("92eaff")
+	nameplate.name_color = Color("ffce5e") if kit.windup>0 else (Color("92eaff") if rival.is_empty() else Color("ff5368"))
 	nameplate.status = "!" if kit.windup>0 else ""
 	queue_redraw()
 
@@ -491,6 +517,13 @@ func _update_animation(delta: float):
 func _draw():
 	super._draw()
 	if dead or not is_instance_valid(player): return
+	if not rival.is_empty():
+		var radius := 63. if warning<=0 else 63.+warning*22.
+		draw_set_transform(Vector2(0,-height),0,Vector2(1,.5))
+		for i in 4:
+			var a := i*PI*.5+build.clock*(2. if enraged else .65)
+			draw_arc(Vector2.ZERO,radius,a,a+1.1,12,Color("ff375c"),8. if enraged else 4.)
+		draw_set_transform(Vector2.ZERO)
 	if shield>0 or build.reserves.total()>0:
 		draw_rect(Rect2(-41,-height-182,82*minf(1.,(shield+build.reserves.total())/maxf(1.,max_shield())),4),Color.CYAN)
 	for spot in build.trail: draw_circle(to_local(spot.pos),24.,Color(1,.5,.1,.36))

@@ -8,6 +8,7 @@ const Card = preload("res://scripts/run/choice_card.gd")
 const AugDB = preload("res://scripts/run/augment_db.gd")
 
 const GoldPicker = preload("res://scripts/run/gold_picker.gd")
+var salvage := 0
 var gold_id := ""
 var choose_two := false
 var copy_pool := []
@@ -43,6 +44,18 @@ func _ready() -> void:
 	_root.draw.connect(_draw_back)
 	add_child(_root)
 	_make_cards()
+	if salvage>0:
+		var sell := Button.new()
+		sell.text = "[2]   SALVAGE   /   +%d SCRAP" % salvage
+		sell.focus_mode = Control.FOCUS_NONE
+		sell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		MenuAudio.watch(sell)
+		Metro.button(sell,1,18)
+		sell.size = Vector2(376,56)
+		sell.position = _root.get_viewport_rect().size*.5+Vector2(-188,325)
+		sell.pressed.connect(choose.bind(1))
+		_root.add_child(sell)
+		_cards.append(sell)
 	if _reveal:
 		MenuAudio.play("reveal")
 		_continue = Button.new()
@@ -146,6 +159,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func choose(i: int) -> void:
 	if is_queued_for_deletion():
 		return
+	if salvage>0 and i==1:
+		_finish()
+		return
 	if _asking_ability:
 		_finish(i)
 		return
@@ -198,6 +214,9 @@ func _draw_back() -> void:
 	var font := ThemeDB.fallback_font
 	var title := "CHOOSE AN ABILITY FOR THE EXTRA CHARGE" if _asking_ability else "CHOOSE A MICROCHIP"
 	var sub := "Choose two chips   /   First pick" if choose_two else "Click a card or press its number"
+	if salvage>0:
+		title = "CORRUPTED RIVAL   /   BOUNTY"
+		sub = "Install the chip [1] or take the scrap [2]. Your regular chest opens next."
 	if not copy_pool.is_empty() and not _asking_ability:
 		title = "DEEP NET   /   COPY ×3"
 		sub = "Add three copies. Corrupted penalties also apply."

@@ -4,6 +4,7 @@ const Metro = preload("res://scripts/metro_ui.gd")
 # Left to right seat order, in the 1920x1080 menu canvas.
 const SEATS := ["swarm","photographer","protagonist","volt","hotwire","highscore"]
 const EDGES := [42,320,486,687,861,1074,1316]
+var locker_button := Button.new()
 var skill_button := Button.new()
 var chosen := ""
 var hover := ""
@@ -12,6 +13,13 @@ var preview := preload("res://scripts/run/passive_strip.gd").new()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(locker_button)
+	locker_button.position = Vector2(42,956)
+	locker_button.size = Vector2(300,62)
+	locker_button.focus_mode = Control.FOCUS_NONE
+	locker_button.visible = false
+	Metro.button(locker_button,3,18)
+	MenuAudio.watch(locker_button)
 	add_child(skill_button)
 	skill_button.position = Vector2(1024,956)
 	skill_button.size = Vector2(292,62)
@@ -49,6 +57,8 @@ func focus_seat(id: String, confirm := false) -> void:
 
 
 func refresh_points() -> void:
+	locker_button.visible = chosen != ""
+	locker_button.text = "L  MASTERY  /  %02d" % Run.mastery.rank(chosen)
 	skill_button.visible = chosen != ""
 	skill_button.text = "P  SKILLS  /  %d PT" % Run.skills.available(chosen)
 	preview.queue_redraw()

@@ -17,6 +17,9 @@ func _run():
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = level.get_node("CellDirector")
 	d.map_seed = 4545
+	# Compare the base roster without randomized bonus enemies or bounties.
+	d.rival_chance = 0
+	d.event_chance = 0
 	root.add_child(level)
 	current_scene = level
 	var actor = d._player()
@@ -66,7 +69,9 @@ func _run():
 				for frame in 10:
 					await physics_frame
 				check(not boss._lamps().is_empty() and boss._lamps().all(func(lamp): return not lamp.is_lit()), "Blackout lights")
+			var xp_before: int = run.mastery.points.get(run.character,0)
 			boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
+			check(run.mastery.points.get(run.character,0)==xp_before+run.mastery.BOSS+run.mastery.WAVE,"Boss mastery XP")
 		else:
 			check(d.arena == null and d.layout.all_connected(),"City return")
 			var count := 0

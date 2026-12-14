@@ -46,6 +46,8 @@ func _input(event: InputEvent) -> void:
 		abilities.player.hit_material.set_shader_parameter("ghostline",Run.character not in Run.ghost_off)
 		Run._save_journal()
 		MenuAudio.play("upgrade")
+	elif backdrop and (event.keycode==KEY_L or event.physical_keycode==KEY_L):
+		_show_mastery()
 	elif backdrop and skills:
 		_show_skills()
 	elif backdrop and (tab or event.keycode == KEY_ESCAPE):
@@ -80,6 +82,18 @@ func _hide_synergies():
 	synergies = null
 	panel.show()
 
+
+func _show_mastery():
+	if skills_open or not backdrop: return
+	skills_open = true
+	var locker := preload("res://scripts/run/mastery_locker.gd").new()
+	locker.hero = Run.character
+	panel.hide()
+	locker.closed.connect(func():
+		skills_open = false
+		panel.show()
+		MenuAudio.play("back"))
+	backdrop.add_child(locker)
 
 func _show_skills(direct := false) -> void:
 	if skills_open or not backdrop:
@@ -179,7 +193,16 @@ func open() -> void:
 	panel.add_child(passives)
 	passives.show_hero(Run.character,true)
 	_label(panel,"RUN LOADOUT",Vector2(34,22),420,31,WHITE)
-	_label(panel,"ROUND %02d     /     PAUSED" % Run.round_num,Vector2(321,34),210,15,MINT)
+	var locker := Button.new()
+	locker.text = "L  MASTERY  %02d" % Run.mastery.rank(Run.character)
+	locker.position = Vector2(300,22)
+	locker.size = Vector2(211,54)
+	locker.focus_mode = Control.FOCUS_NONE
+	Metro.button(locker,3,15)
+	MenuAudio.watch(locker)
+	locker.pressed.connect(_show_mastery)
+	panel.add_child(locker)
+	_label(panel,"ROUND %02d   /   PAUSED" % Run.round_num,Vector2(651,94),200,15,MINT)
 	var synergy_button := Button.new()
 	synergy_button.text = "H  SYNERGIES"
 	synergy_button.position = Vector2(528,22)

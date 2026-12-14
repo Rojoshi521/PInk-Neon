@@ -197,6 +197,8 @@ func finish(win: bool):
 	await d._rebake_nav()
 	var msg := "Transit missed   /   Time expired"
 	if win:
+		d.award_mastery(Run.mastery.DISTRICT)
+		Run.mastery.save()
 		msg = await reward(id)
 		MenuAudio.play("reward")
 	active = ""

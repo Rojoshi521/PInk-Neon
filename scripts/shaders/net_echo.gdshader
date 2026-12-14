@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 // Each copy advances on its own game clock so pausing freezes the distortion.
+uniform float corruption = 0.0;
 uniform float phase = 0.0;
 uniform float flash_amount = 0.0;
 varying vec4 tint;
@@ -46,6 +47,11 @@ void fragment() {
 	float scan = step(0.73, fract(row / 16.0));
 	float sweep = 1.0 - smoothstep(0.0, 0.045, abs(fract(row / 540.0 + phase * 0.55) - 0.5));
 	ink += cyan * (scan * 0.28 + sweep * 0.43) + pink * tear * 0.32;
+	if (corruption > 0.0) {
+		fringe = mix(vec3(1.0,0.015,0.1),vec3(1.0,0.92,0.93),step(left,right));
+		ink = mix(vec3(0.025,0.012,0.048),vec3(0.92,0.035,0.14),smoothstep(0.24,0.82,light));
+		ink += src.rgb*0.22 + vec3(1.0,0.08,0.12)*(scan*0.18 + tear*0.4 + sweep*0.6);
+	}
 	vec3 rgb = mix(fringe, ink, src.a) * tint.rgb;
 	rgb = mix(rgb, vec3(1.0, 0.08, 0.15), flash_amount);
 	COLOR = vec4(rgb, max(src.a, edge * 0.94) * tint.a);
