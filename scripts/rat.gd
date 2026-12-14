@@ -39,7 +39,7 @@ func _in_range(radius: float) -> bool:
 	if (offset*Vector2(1,1.6)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -49,6 +49,8 @@ func _chase(delta: float) -> void:
 	elapsed += delta
 	match action:
 		"bite":
+			if before < CONTACT and elapsed >= CONTACT:
+				EnemyAudio.play(self,"rat_bite",EnemyAudio.Lane.ATTACK)
 			if before < CONTACT and elapsed >= CONTACT and _in_range(104):
 				if axis.dot(global_position.direction_to(player.global_position)) > .45:
 					player.hit(bite_damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,48+player.height),
@@ -57,6 +59,7 @@ func _chase(delta: float) -> void:
 				_begin("")
 		"shock":
 			if before < WINDUP and elapsed >= WINDUP:
+				EnemyAudio.play(self,"rat_shock")
 				if _in_range(REACH+RADIUS) and ((player.global_position-mark)*Vector2(1,2)).length() <= RADIUS:
 					connected = true
 					player.hit(shock_damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,75+player.height),

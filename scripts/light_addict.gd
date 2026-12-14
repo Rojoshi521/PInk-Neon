@@ -94,6 +94,7 @@ func _start_move(kind: String) -> void:
 	# Preserve the original 24 frames at 11 fps, including recovery.
 	_move_len = 24.0 / 11.0
 	if kind == "attack":
+		EnemyAudio.play(self,"addict_lock")
 		_aim = (player.global_position - global_position).normalized()
 	else:
 		_pending_buffs = []
@@ -110,10 +111,12 @@ func _do_move(delta: float) -> void:
 			_face(_aim)
 		if not _fired and _move_t >= fire_time:
 			_fired = true
+			EnemyAudio.play(self,"addict_beam")
 			_fire_beam()
 	elif _move == "ability":
 		if not _fired and _move_t >= buffs_time:
 			_fired = true
+			EnemyAudio.play(self,"addict_buff")
 			_pending_buffs = COLOURS.duplicate()
 			_pending_buffs.shuffle()
 			_pending_buffs.resize(3)

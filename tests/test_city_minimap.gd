@@ -1,0 +1,95 @@
+extends SceneTree
+const Clock = preload("res://scripts/run/combat_clock.gd")
+const PB = preload("res://scripts/map/piece_builder.gd")
+var failed := 0
+
+func _initialize():
+	call_deferred("_run")
+
+func check(ok: bool, message: String):
+	if not ok:
+		failed += 1
+		push_error(message)
+
+func capture(label: String):
+	await process_frame
+	await process_frame
+	if "--preview" in OS.get_cmdline_user_args():
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://tests/results/map_"+label+".png")
+
+func _run():
+	var run = root.get_node("Run")
+	run.new_run()
+	run.loadout_done = true
+	for i in range(1, Clock.STAGES.size()):
+		var row = Clock.STAGES[i]
+		check(Clock.stage(row[0]-1,1) == i-1 and Clock.stage(row[0],1) == i, "Time tier")
+		check(Clock.stage(0,row[1]) == i, "Round tier")
+	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
+	var d = level.get_node("CellDirector")
+	d.map_seed = 4545
+	# This short capture exits before the normal background preload finishes.
+	if "--preview" in OS.get_cmdline_user_args():
+		for kind in d.ENEMY_SCENES:
+			d._enemy_scene(kind)
+	root.add_child(level)
+	current_scene = level
+	var actor = d._player()
+	actor.invulnerable = 999
+	var map = level.get_node("HUD/Minimap")
+	for frame in 500:
+		if d.phase == d.Phase.FIGHT:
+			break
+		await process_frame
+	if "--preview" in OS.get_cmdline_user_args():
+		for i in 60:
+			await physics_frame
+	d._banner_t = 0
+	await capture("start")
+	check(map.visible and map.blocks.size() == 1, "Initial city")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_M
+	key.pressed = true
+	map._unhandled_input(key)
+	await process_frame
+	await process_frame
+	check(not map.visible, "Hide map")
+	map._unhandled_input(key)
+	var cells := {}
+	for cell in PB.CellDB.all_cells():
+		if cell.has("base_level"):
+			cells[str(cell.base_level)+cell.levels] = cell
+	d._attach(PB.from_cell(cells["00400"]),Vector2i(1,0))
+	d._attach(PB.from_cell(cells["44444"]),Vector2i(2,0))
+	run.combat_seconds = 223
+	await capture("heights")
+	check(map.blocks.size() == 3 and map.visible, "Expanded city")
+	var origin: Vector2 = d.last_piece.global_position
+	check(map.project(origin,216).y < map.project(origin).y, "Height projection")
+	check(not map._surfaces(map.blocks[1]).is_empty(), "Ramp")
+	for foe in d.alive:
+		foe.queue_free()
+	d.alive.clear()
+	run.round_num = 10
+	await d._enter_arena("rampage")
+	d._banner_t = 0
+	await capture("boss")
+	check(map.blocks.size() == 1 and map.blocks[0] == d.arena, "Arena replaces city")
+	for foe in d.alive:
+		foe.queue_free()
+	d.alive.clear()
+	await d._leave_arena()
+	d._round_cleared()
+	d._banner_t = 0
+	var stopped = run.combat_seconds
+	await capture("return")
+	check(map.blocks.size() == 3 and map.arena_id == 0, "City restored")
+	check(stopped == run.combat_seconds and is_instance_valid(d.chest), "Clock stops for chest")
+	print("Map and clock: %d failures" % failed)
+	# Release the run's static scene cache before the renderer shuts down.
+	d._scenes.clear()
+	level.queue_free()
+	for i in 8:
+		await process_frame
+	quit(int(failed > 0))

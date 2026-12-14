@@ -38,7 +38,7 @@ static func make(id: String) -> Dictionary:
 				["Flood",.35,7.2,0,false,2], ["Flood",7.2,.35,0,true,2],
 				["kit:cargo",.6,1.95,1,1], ["kit:cargo",1.95,.6,1,0],
 				["kit:power",.55,.55,1,0], ["Pylon",.65,3.9,0,false], ["Pylon",3.9,.65,0,true],
-				["kit:divider",4.95,7.75,1,0], ["kit:divider",7.75,4.95,1,1],
+				# Keep the lanes behind both cases open to the arena rim.
 				["kit:case",4.8,6.15,1,0], ["kit:case",6.15,4.8,1,1],
 				["FloorLight",6.15,8,0,true], ["FloorLight",8,6.15,0,false]]
 		"prism":

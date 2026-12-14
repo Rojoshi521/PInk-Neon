@@ -35,13 +35,16 @@ static func midpoint(i: int) -> Vector2:
 
 ## Read actual geometry after editing. A slope may end on the border but
 ## cannot run sideways along it, and an edge can only carry one connection.
-static func measure(props: Array, issues := PackedStringArray()) -> String:
+static func measure(props: Array, issues := PackedStringArray(), base := 0) -> String:
 	var levels := ["0","0","0","0"]
 	for pr in props:
 		var key: String = pr[0]
 		if not key.begins_with(Elevation.PREFIX):
 			continue
 		var tier := int(key.right(1))
+		if tier + base > Elevation.MAX_LEVEL:
+			issues.append("This piece would exceed level 6.")
+			continue
 		var group: int = Elevation.PARTS[key.substr(5,key.length()-6)][3]
 		var facing: Vector2 = Elevation.AXES[pr[4]]
 		var half := Elevation.footprint(key,pr[4]) * .5
@@ -62,6 +65,8 @@ static func measure(props: Array, issues := PackedStringArray()) -> String:
 			if levels[i] != "0":
 				issues.append("%s has overlapping elevated exits." % LABELS[i])
 			levels[i] = str(level)
+	for i in 4:
+		levels[i] = str(base + int(levels[i]))
 	return "".join(levels)
 
 
@@ -77,7 +82,39 @@ static func library() -> Array:
 			code = str(value % 5) + code
 			value /= 5
 		cells.append(make_cell(themes[number % themes.size()], code))
+	# A street approach, a continuous district or a district with one
+	# rising exit. The remaining three sides meet at the floor level.
+	for base in range(Elevation.MAX_LEVEL + 1):
+		if base > 0:
+			for theme in themes:
+				cells.append(district(theme,base))
+		for target in range(base+1,Elevation.MAX_LEVEL+1):
+			for edge in 4:
+				for style in 2:
+					var theme: String = themes[(base+target+edge+style*4)%themes.size()]
+					cells.append(district(theme,base,edge,target))
 	return cells
+
+
+static func district(theme: String, base: int, edge := -1, target := 0) -> Dictionary:
+	var cell := make_cell(theme,"0000")
+	cell.base_level = base
+	cell.props.remove_at(0) # Keep the middle open for the crossing.
+	cell.station_slot -= 1
+	if edge >= 0:
+		var rise := target - base
+		var at: Vector2 = midpoint(edge) - AXES[edge] * (rise * .5)
+		var kind := "stairs" if THEMES.keys().find(theme) % 2 == 0 else "ramp"
+		cell.props.append(["rise:"+kind+str(rise),at.x,at.y,1,TURNS[edge]])
+		if edge == 2 and rise >= 4:
+			cell.spot = Vector2(2,4)
+	cell.levels = measure(cell.props,PackedStringArray(),base)
+	cell.signature = signature(cell.levels)
+	cell.id = "%s/district%d_%s" % [theme,base,cell.levels]
+	cell.name = "%s L%d" % [THEMES[theme][1],base]
+	if edge >= 0:
+		cell.name += " → L%d" % target
+	return cell
 
 
 static func make_cell(theme: String, code: String) -> Dictionary:

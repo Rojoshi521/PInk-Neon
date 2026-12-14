@@ -26,8 +26,16 @@ static func _make(parent: Node, effect: String, duration: float):
 
 static func afterimage(actor: Node, color: Color) -> void:
 	var sprite: AnimatedSprite2D = actor.sprite
+	var frames := sprite.sprite_frames
+	if not frames or not frames.has_animation(sprite.animation) or sprite.frame >= frames.get_frame_count(sprite.animation):
+		# Articulated enemies draw their parts directly. Leave an exposure
+		# frame at the hit position even if the enemy dies before the echo.
+		var exposure = _make(actor.get_parent(), "exposure", .35)
+		exposure.global_position = sprite.global_position - Vector2(0, 85)
+		exposure.modulate = color
+		return
 	var ghost := Sprite2D.new()
-	ghost.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+	ghost.texture = frames.get_frame_texture(sprite.animation, sprite.frame)
 	ghost.flip_h = sprite.flip_h
 	ghost.offset = sprite.offset
 	ghost.centered = sprite.centered
@@ -79,7 +87,7 @@ func _physics_process(delta: float) -> void:
 			var offset: Vector2 = foe.global_position - next
 			if absf(offset.dot(direction)) <= 44 and absf(offset.cross(direction)) <= 100:
 				struck[foe] = true
-				foe.hit(Run.passive_value("perfect_step") * Run.mult("dmg"), foe.global_position - Vector2(0, 100 + foe.height),
+				foe.hit((Run.passive_value("perfect_step") + (20 if Run.skill("sharpen") else 0)) * Run.mult("dmg"), foe.global_position - Vector2(0, 100 + foe.height),
 						direction, {"player": true, "kind": "perfect_step", "dash": true})
 	if age >= life:
 		queue_free()
@@ -88,7 +96,15 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	var t := age / life
-	if kind == "flash":
+	if kind == "exposure":
+		var fade := clampf(1.0-t, 0.0, 1.0)
+		draw_set_transform(Vector2(-54,-12)*t, 0)
+		draw_rect(Rect2(-49,-80,98,160),Color(Color.WHITE,.24*fade))
+		for x in [-1,1]:
+			for y in [-1,1]:
+				var corner := Vector2(x*49,y*80)
+				draw_polyline(PackedVector2Array([corner-Vector2(18*x,0),corner,corner-Vector2(0,18*y)]),Color(Color.WHITE,fade),4.)
+	elif kind == "flash":
 		var fade := 1.0 - t
 		for i in 4:
 			draw_circle(Vector2.ZERO, (i + 1) * 27 * fade, Color(AMBER, .17 * fade))

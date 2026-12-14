@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Metro = preload("res://scripts/metro_ui.gd")
 ## "Pick 1 of 3" for Neural Augments or Equipment: the run's first augment and gadget, and a new
 ## augment every few rounds (cell_director.gd). The game pauses; click a card or press 1 / 2 / 3.
 ##
@@ -80,6 +81,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func choose(i: int) -> void:
 	get_tree().paused = false
+	MenuAudio.play(kind)
 	picked.emit(choices[i])
 	queue_free()
 
@@ -88,10 +90,12 @@ func _draw_back() -> void:
 	var view := _root.get_viewport_rect().size
 	_root.draw_rect(Rect2(Vector2.ZERO, view), Color(0.03, 0.0, 0.05, 0.92))
 	var font := ThemeDB.fallback_font
-	var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
-	var y := view.y / 2.0 - 365.0
-	_root.draw_string_outline(font, Vector2(view.x / 2.0 - w / 2.0, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 8, Color(0, 0, 0, 0.9))
-	_root.draw_string(font, Vector2(view.x / 2.0 - w / 2.0, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color(1.0, 0.35, 0.8, 0.85 + 0.15 * sin(_t * 3.0)))
+	var w := Metro.font().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
+	var y := view.y / 2.0 - 389.0
+	Metro.frame(_root,Rect2((view.x-w)*.5-68,y-58,w+136,77),12)
+	Metro.stop(_root,Vector2((view.x-w)*.5-34,y-16),Metro.PINK,13)
+	Metro.stop(_root,Vector2((view.x+w)*.5+34,y-16),Metro.ROUTE[1],13)
+	_root.draw_string(Metro.font(), Vector2(view.x / 2.0 - w / 2.0, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color(1.0, 0.35, 0.8, 0.85 + 0.15 * sin(_t * 3.0)))
 	var sub := subtitle
 	if sub == "":
 		if kind == "equipment":
@@ -102,4 +106,4 @@ func _draw_back() -> void:
 				held.append(AugDB.get_aug(id).get("name", id))
 			sub = "Augments so far: " + (", ".join(held) if not held.is_empty() else "none")
 	var w2 := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	_root.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 32), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.7))
+	_root.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 61), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.7))

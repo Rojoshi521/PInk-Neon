@@ -1,4 +1,5 @@
 extends Control
+const Metro = preload("res://scripts/metro_ui.gd")
 ## Live previews use the same directional frames as the player and dash trails.
 signal picked(id: String)
 
@@ -9,13 +10,21 @@ const POSES := {
 const FACING := ["s", "se", "e", "ne", "n", "nw", "w", "sw"]
 const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
 const CARD := Vector2(556, 790)
-const POSE_Y := 448
+const POSE_Y := 481
 const PINK := Color("#ff579f")
 const SOFT := Color("#c1b7d7")
 
 var ids := Run.CHARACTERS.keys()
 var previews: Array[AnimatedSprite2D] = []
-var selected := 0
+const PAGE := 3
+var selected := 0:
+	set(value):
+		if is_node_ready() and value != selected:
+			MenuAudio.hover()
+		var changed := value / PAGE != selected / PAGE
+		selected = value
+		if changed and not previews.is_empty():
+			_show_pose()
 var pose := 0
 var turn := 1
 var time := 0.0
@@ -37,7 +46,9 @@ func _ready() -> void:
 
 
 func _card(i: int) -> Rect2:
-	var center := size * 0.5 + Vector2((i - (ids.size() - 1) * .5) * (CARD.x + 44), 3)
+	if i / PAGE != selected / PAGE:
+		return Rect2()
+	var center := size * 0.5 + Vector2((i % PAGE - 1) * (CARD.x + 44), 3)
 	return Rect2(center - CARD * .5, CARD)
 
 
@@ -45,7 +56,12 @@ func _show_pose() -> void:
 	var action: String = POSES.keys()[pose]
 	for i in previews.size():
 		var actor := previews[i]
+		actor.visible = i / PAGE == selected / PAGE
+		if not actor.visible:
+			continue
 		var clip := action
+		if action == "aim_rifle" and actor.sprite_frames.has_animation("attack_s"):
+			clip = "attack"
 		if action.begins_with("aim_") and action.trim_prefix("aim_") not in Run.CHARACTERS[ids[i]].weapons:
 			clip = "idle"
 		# The three-quarter right view shows Ronin's lens and Gunslinger's wristband.
@@ -65,18 +81,30 @@ func choose(index: int) -> void:
 		return
 	hide()
 	queue_free()
+	MenuAudio.play("hero_"+ids[index])
 	picked.emit(ids[index])
+
+
+func _tab(i: int) -> Rect2:
+	return Rect2(size * .5 + Vector2((i - 2.5) * 222 - 108, 411), Vector2(216, 43))
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if _pose_button(event.position) else CURSOR_ARROW
 		for i in ids.size():
+			if _tab(i).has_point(event.position):
+				mouse_default_cursor_shape = CURSOR_POINTING_HAND
 			if _card(i).has_point(event.position):
 				mouse_default_cursor_shape = CURSOR_POINTING_HAND
 				selected = i
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			for i in ids.size():
+				if _tab(i).has_point(event.position):
+					selected = i
+					accept_event()
+					return
 			var step := _pose_button(event.position)
 			if step:
 				accept_event()
@@ -98,6 +126,7 @@ func _pose_button(point: Vector2) -> int:
 
 
 func _step_pose(step: int) -> void:
+	MenuAudio.play("page")
 	pose = posmod(pose + step, POSES.size())
 	_show_pose()
 
@@ -137,11 +166,17 @@ func _draw() -> void:
 	_text(center + Vector2(0, -488), "01   /   03      •      LOADOUT", 18, PINK)
 	_text(center + Vector2(0, -428), "CHOOSE YOUR CHARACTER", 48, Color.WHITE)
 	for i in ids.size():
-		_draw_card(_card(i), i)
+		if i / PAGE == selected / PAGE:
+			_draw_card(_card(i), i)
+		var hero: Dictionary = Run.CHARACTERS[ids[i]]
+		var tab := _tab(i)
+		draw_rect(tab, Color(hero.accent, .28 if selected == i else .09))
+		draw_rect(tab, Color(hero.accent, 1.0 if selected == i else .55), false, 2)
+		_text(tab.get_center() + Vector2(0, 7), "%d   %s" % [i + 1, hero.name.to_upper()], 19, hero.accent)
 	_text(center + Vector2(-131, POSE_Y + 9), "‹", 31, PINK)
 	_text(center + Vector2(0, POSE_Y + 9), POSES.values()[pose].to_upper(), 23, Color.WHITE)
 	_text(center + Vector2(131, POSE_Y + 9), "›", 31, PINK)
-	_text(center + Vector2(0, 503), "A / D   Select      •      W / S or scroll   Pose      •      Q / E   Rotate      •      Click or Enter   Confirm", 19, SOFT)
+	_text(center + Vector2(0, 522), "A / D   Select      •      W / S or scroll   Pose      •      Q / E   Rotate      •      Click card or Enter   Confirm", 18, SOFT)
 
 
 func _draw_card(rect: Rect2, i: int) -> void:
@@ -155,7 +190,8 @@ func _draw_card(rect: Rect2, i: int) -> void:
 	var outline := PackedVector2Array([corner + Vector2(25, 0), Vector2(edge.x, corner.y),
 		edge - Vector2(0, 25), edge - Vector2(25, 0), Vector2(corner.x, edge.y), corner + Vector2(0, 25)])
 	outline.append(outline[0])
-	draw_colored_polygon(outline, Color("#120f20"))
+	Metro.frame(self,rect,9)
+	Metro.stop(self,corner+Vector2(99,44),color)
 	for j in range(24, 0, -1):
 		draw_circle(center + Vector2(0, -121), 9.6 * j, Color(color, .016 if active else .009))
 	draw_polyline(outline, trim, 3.0 if active else 1.5, true)
@@ -185,7 +221,7 @@ func _draw_card(rect: Rect2, i: int) -> void:
 		var row := corner + Vector2(57, 555 + j * 90)
 		PassiveIcons.draw(self, id, row, 62, color)
 		var copy: Array = PassiveIcons.LABELS[id]
-		draw_string(font, row + Vector2(54, -12), copy[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+		draw_string(Metro.font(), row + Vector2(54, -12), copy[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 		draw_multiline_string(font, row + Vector2(54, 13), copy[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 2, Color("#d1cada"))
 	for j in 3:
 		var p := corner + Vector2(CARD.x - 70 + j * 11, 49)

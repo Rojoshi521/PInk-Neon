@@ -14,6 +14,7 @@ var arc_height := 170.0         ## how high it loops up on the way
 var fuse := 0.9                 ## seconds on the floor before it goes off
 var radius := 120.0             ## blast size (the ring)
 var damage := 40.0
+var detonation_sound := "h3_blast"
 var thrower: Node = null        ## Source of the hit for player effects.
 var fire_time := 2.5            ## leaves the ground burning this long (0 = no fire)
 
@@ -46,6 +47,7 @@ func floor_position() -> Vector2:
 
 
 func _explode() -> void:
+	EnemyAudio.at(self,to,detonation_sound)
 	remove_from_group("enemy_grenade")
 	_boom_t = 0.0
 	var centre := to

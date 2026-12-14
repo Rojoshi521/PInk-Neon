@@ -19,6 +19,8 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 Settings="*res://scripts/settings.gd"
 Run="*res://scripts/run/run.gd"
+EnemyAudio="*res://scripts/enemy_audio.gd"
+MenuAudio="*res://scripts/menu_audio.gd"
 
 [display]
 

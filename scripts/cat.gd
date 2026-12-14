@@ -35,7 +35,7 @@ func _in_range(radius: float) -> bool:
 	if (offset*Vector2(1,1.6)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -51,6 +51,8 @@ func _chase(delta: float) -> void:
 			if elapsed >= WINDUP+.46:
 				_begin("")
 		else:
+			if before < CONTACT and elapsed >= CONTACT:
+				EnemyAudio.play(self,"cat_claw",EnemyAudio.Lane.ATTACK)
 			if before < CONTACT and elapsed >= CONTACT and _in_range(105):
 				if axis.dot(global_position.direction_to(player.global_position)) > .45:
 					player.hit(claw_damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,58+player.height),

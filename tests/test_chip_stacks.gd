@@ -202,6 +202,14 @@ func _player_effects() -> void:
 	var enemy := Elite.new()
 	p.on_kill(enemy, {})
 	_check(run.harvest_health == 50 and is_equal_approx(p.weapon_damage_mult(), 1.3), "Harvest and Momentum")
+	for i in 10:
+		p.on_kill(enemy,{})
+	_check(run.harvest_health == 180, "Harvest clamps partial gain at five copies")
+	run.new_run()
+	run.add_chip("harvest")
+	for i in 12:
+		p.on_kill(enemy,{})
+	_check(run.harvest_health == 100, "Harvest resets and caps at one copy")
 	enemy.free()
 
 

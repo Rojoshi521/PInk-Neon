@@ -13,8 +13,17 @@ const CYAN := Color("21eeff")
 const GOLD := Color("ffbe36")
 const INK := Color("100919")
 const COLORS := [PINK,CYAN,GOLD]
+const ECHO_OFFSETS := [Vector2(-252,-24),Vector2(252,-24),Vector2(0,-150)]
+const BASS_RADIUS := 465.
+const LASER_COUNT := 4
+const LASER_RADIUS := 362.
+const SPOT_RADIUS := 105.
+
+static func laser_direction(index: int, seconds: float) -> Vector2:
+	return Vector2.RIGHT.rotated(index*PI/LASER_COUNT + maxf(0.,seconds-.8)*.85)
+
 const LENGTH := {"idle":0., "walk":0., "vinyl":1.8, "pulse":1.36, "lasers":5.8,
-	"bass":2.6, "spotlight":7.5, "mirror":8., "blackout":4., "defeat":1.4}
+	"bass":2.6, "spotlight":5., "mirror":3 * 1.36, "blackout":4., "defeat":1.4}
 
 var facing := "s"
 var action := "idle"
@@ -40,7 +49,7 @@ func play_action(move: String, direction: String) -> void:
 	facing = direction
 	elapsed = 0
 	if move == "mirror":
-		for i in 2:
+		for i in ECHO_OFFSETS.size():
 			var echo = get_script().new()
 			add_child(echo)
 			echo.show_behind_parent = true
@@ -59,9 +68,9 @@ func _process(dt: float) -> void:
 	stride += dt*9*gait
 	for i in copies.size():
 		var echo = copies[i]
-		var spread := _window(0,.46,7.55,8)
-		echo.position = Vector2((2*i-1)*252,-24)*spread
-		echo.modulate = Color(CYAN if i == 0 else PINK,spread*(.52+.19*sin(clock*24+i)))
+		var spread := _window(0,.46,LENGTH.mirror-.45,LENGTH.mirror)
+		echo.position = ECHO_OFFSETS[i]*spread
+		echo.modulate = Color([CYAN,PINK,GOLD][i],spread*(.52+.19*sin(clock*24+i)))
 		echo.clock = clock
 		echo.queue_redraw()
 		echo.facing = facing
@@ -161,7 +170,7 @@ func _arm(s: float) -> void:
 
 
 func _oval(at: Vector2, radius: float, color: Color, width := -1.) -> void:
-	draw_set_transform(at,0,Vector2(1,.46))
+	draw_set_transform(at,0,Vector2(1,.48))
 	draw_circle(Vector2.ZERO,radius,color,width < 0,width,true)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
@@ -216,28 +225,28 @@ func _floor_fx() -> void:
 			for i in 3:
 				var t := (elapsed-.58-i*.63)/.76
 				if t > 0 and t < 1:
-					_oval(Vector2.ZERO,t*373,Color(COLORS[i],1-t*t),9+i*4)
-					_oval(Vector2.ZERO,t*373,Color(Color.WHITE,1-t),3)
+					_oval(Vector2.ZERO,t*BASS_RADIUS,Color(COLORS[i],1-t*t),9+i*4)
+					_oval(Vector2.ZERO,t*BASS_RADIUS,Color(Color.WHITE,1-t),3)
 		"lasers":
-			for i in 3:
-				var dir := Vector2.RIGHT.rotated(i*PI/3+maxf(0,elapsed-.8)*.68)
-				var end := _project(dir*349)
+			for i in LASER_COUNT:
+				var end := _project(laser_direction(i,elapsed)*LASER_RADIUS)
+				var color: Color = COLORS[i] if i < COLORS.size() else Color("b277ff")
 				var strength := .18 if elapsed < .8 else 1.+beat*.5
-				_beam(-end,end,COLORS[i],strength)
+				_beam(-end,end,color,strength)
 				for s in [-1,1]:
-					_crystal(end*s,15,COLORS[i])
+					_crystal(end*s,15,color)
 		"spotlight":
 			var focus := _project(forward*285)*Vector2(mirror,1)
 			focus.x += 82*sin(minf(3,elapsed)*PI)
 			if spotlight_target != Vector2.INF:
 				focus = spotlight_target
 			var intensity := _window(3.3,3.5,3.68,4.1)
-			_oval(focus,87,Color(GOLD,.14 if elapsed < 3.5 else .52))
-			_oval(focus,87,GOLD,4)
+			_oval(focus,SPOT_RADIUS,Color(GOLD,.14 if elapsed < 3.5 else .52))
+			_oval(focus,SPOT_RADIUS,GOLD,4)
 			if elapsed < 3.5:
-				_oval(focus,87*(1-elapsed/3.5),Color.WHITE,2)
-			draw_colored_polygon(PackedVector2Array([focus+Vector2(-86,0),focus+Vector2(-25,-540),
-				focus+Vector2(25,-540),focus+Vector2(86,0)]),Color(GOLD,.13+.78*intensity))
+				_oval(focus,SPOT_RADIUS*(1-elapsed/3.5),Color.WHITE,2)
+			draw_colored_polygon(PackedVector2Array([focus+Vector2(-SPOT_RADIUS,0),focus+Vector2(-25,-540),
+				focus+Vector2(25,-540),focus+Vector2(SPOT_RADIUS,0)]),Color(GOLD,.13+.78*intensity))
 		"blackout":
 			for x in range(-5,6):
 				for y in range(-5,6):

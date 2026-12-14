@@ -67,11 +67,10 @@ func _symbiosis() -> void:
 	for i in 30:
 		p._update_run(1.0 / 60.0, false)
 	_check(p.health == 52.0, "Normal regeneration at 60 Hz")
-	var generator = load("res://scripts/effects/zone_device.gd").new()
-	generator.kind = "shield_gen"
-	world.add_child(generator)
-	generator._process(0.4)
-	_check(p.health == 54.0, "Generator refill did not count")
+	# Shield Generator was retired. Exercise the live Shield Surge refill.
+	p.surge_shield_time = 2.0
+	p._update_augment_effects(0.5)
+	_check(p.health == 54.0, "Shield Surge refill did not count")
 
 
 func _stem_cells() -> void:

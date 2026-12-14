@@ -68,7 +68,7 @@ func _ring(z: float, inset: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 		var p: Vector2 = corner * (size_tiles * .5 - Vector2.ONE * inset)
-		pts.append(Vector2((p.x-p.y)*128,(p.x+p.y)*64-z))
+		pts.append(preload("res://scripts/map/cell_grid.gd").project(p.x,p.y) - Vector2(0,z))
 	return pts
 
 

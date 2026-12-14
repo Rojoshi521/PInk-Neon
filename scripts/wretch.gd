@@ -39,7 +39,7 @@ func _in_range(radius: float) -> bool:
 	if (offset*Vector2(1,1.6)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -49,6 +49,8 @@ func _chase(delta: float) -> void:
 	elapsed += delta
 	match action:
 		"swipe":
+			if before < CONTACT and elapsed >= CONTACT:
+				EnemyAudio.play(self,"wretch",EnemyAudio.Lane.ATTACK)
 			if before < CONTACT and elapsed >= CONTACT and _in_range(128):
 				if axis.dot(global_position.direction_to(player.global_position)) > .5:
 					_hit_target(false)
@@ -58,6 +60,7 @@ func _chase(delta: float) -> void:
 			if root_timer > 0:
 				_begin("recover")
 			elif elapsed >= WINDUP:
+				EnemyAudio.play(self,"wretch_dash")
 				_begin("dash")
 		"dash":
 			_dash(delta)
@@ -74,6 +77,7 @@ func _chase(delta: float) -> void:
 			if cooldown <= 0 and root_timer <= 0 and player.is_in_group("player") and _in_range(590):
 				distance_left = global_position.distance_to(last_seen)+70
 				cooldown = dash_cooldown
+				EnemyAudio.play(self,"wretch_warn")
 				_begin("windup")
 			elif _in_range(111):
 				lead *= -1

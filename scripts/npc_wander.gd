@@ -1,6 +1,6 @@
 extends CharacterBody2D
 ## A henchman.
-##  - Wanders around near where they started, walking or running (Wander Running).
+##  - Patrols connected city cells in waves, otherwise wanders locally.
 ##  - If they SEE the player (in front of them, in range, not hidden behind a prop) they shout
 ##    "!", then hunt: run after the player, and once close, pull their pistol and close in
 ##    while aiming.
@@ -142,6 +142,8 @@ enum State { WANDER, ALERT, CHASE, SEARCH, DOWN }
 
 var state := State.WANDER
 var home := Vector2.ZERO
+var patrol: RefCounted
+var patrol_surface: Node
 var target := Vector2.ZERO
 var walking := false
 var pause_timer := 0.0
@@ -182,6 +184,14 @@ var _rush_timer := 0.0
 
 func _ready() -> void:
 	add_to_group("npc")
+	# Only enlarge damage sensors. FeetCollision still fits the same paths.
+	for sensor in [$Hitbox/Shape, $FeetHitbox/Shape]:
+		var shape: Shape2D = sensor.shape.duplicate()
+		if shape is RectangleShape2D:
+			shape.size *= Vector2(1.65, 1.30)
+		elif shape is CircleShape2D:
+			shape.radius *= 1.55
+		sensor.shape = shape
 	home = global_position
 	pause_timer = randf_range(0.3, 1.5)
 	facing = DIRECTIONS.pick_random()
@@ -206,6 +216,7 @@ func _ready() -> void:
 	var aura := preload("res://scripts/effects/buff_aura.gd").new()
 	aura.player = self
 	add_child(aura)
+	_update_height()
 
 
 func _physics_process(delta: float) -> void:
@@ -261,9 +272,13 @@ func _wander(delta: float) -> void:
 		return
 	if walking:
 		var speed := wander_run_speed if wander_running else walk_speed
-		if _move_to(target, speed, delta):
+		if patrol:
+			speed = maxf(speed, minf(walk_speed * 1.55, chase_speed))
+			if patrol.searching:
+				speed = maxf(speed, chase_speed)
+		if _move_to(target, speed, delta, patrol_surface) or (patrol and patrol.blocked(global_position,delta)):
 			_stop()
-		anim_action = "run" if wander_running else "walk"
+		anim_action = "run" if wander_running or (patrol and patrol.searching) else "walk"
 	else:
 		velocity = Vector2.ZERO
 		anim_action = "idle"
@@ -379,7 +394,7 @@ func _muzzle_offset() -> Vector2:
 	if sprite.animation == "hurt_aim_" + facing:
 		pose = sprite.animation
 	var frames := sprite.sprite_frames
-	if frames.has_animation(pose):
+	if frames and frames.has_animation(pose):
 		var tex := frames.get_frame_texture(pose, sprite.frame if sprite.animation == pose else 0)
 		if tex and tex.has_meta("effect_origin"):
 			return tex.get_meta("effect_origin") * sprite.scale
@@ -393,6 +408,14 @@ func _new_bullet() -> Bullet:
 
 func _shot_directions(dir: Vector2) -> Array[Vector2]:
 	return [dir]
+
+
+# Most ranged enemies share this release, even for multi-pellet volleys.
+func _shot_sound() -> String:
+	var actor: String = get_script().resource_path.get_file().get_basename()
+	if actor == "npc_wander":
+		return "h2" if burst_size > 1 else "h1"
+	return actor
 
 
 func _shoot() -> void:
@@ -429,6 +452,7 @@ func _shoot() -> void:
 		skip.append(h.get_rid())
 		skip.append(h.get_node("Hitbox").get_rid())
 		skip.append(h.get_node("FeetHitbox").get_rid())
+	EnemyAudio.play(self,_shot_sound(),EnemyAudio.Lane.ATTACK,.04)
 	for direction in _shot_directions(dir):
 		var bullet := _new_bullet()
 		bullet.direction = direction
@@ -457,12 +481,20 @@ func _shoot() -> void:
 
 # ---------------------------------------------------------------- senses
 
-## True if the player is in view. 'tracking' = already hunting them: no need to be facing them,
-## and they can follow a little further than they first notice.
+## A hologram can attract attacks without having a physics body to exclude.
+func _target_exclusions() -> Array[RID]:
+	var skip: Array[RID] = [get_rid()]
+	if is_instance_valid(player) and player is CollisionObject2D:
+		skip.append(player.get_rid())
+	return skip
+
+
 func _sees_invisible() -> bool:
 	return false
 
 
+## True if the player is in view. 'tracking' = already hunting them: no need to be facing them,
+## and they can follow a little further than they first notice.
 func _can_see_player(tracking: bool) -> bool:
 	if player == null or dead or player.get("dead") == true or (player.get("invisible") == true and not _sees_invisible()):
 		return false
@@ -498,13 +530,24 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 	var goal := point
 	var straight := false          # up on stairs there's no pathfinding: walk straight
 	if on_piece != piece and on_piece != null and on_piece.modular:
-		var route: Array = on_piece.route_to(piece if piece != null and piece.modular else null)
+		var route: Array = on_piece.route_to(piece) if piece != null and piece.modular else []
 		if route.is_empty():
-			route = on_piece.route_to(null)
+			route = on_piece.route_to_ground()
 		straight = true
 		if route.size() > 1:
 			var edge: Vector2 = on_piece.connections[route[1]]
 			goal = edge.move_toward(route[1].global_position, 24.0)
+			if on_piece.district and patrol:
+				# The navigation mesh excludes ramps. Approach the centre of
+				# the low edge from the flat side before stepping onto it.
+				var approach: Vector2 = edge.move_toward(on_piece.global_position,78.)
+				if route[1].get_parent() == on_piece.get_parent():
+					approach = route[1].entry_point()
+				if global_position.distance_to(edge) > 85. and global_position.distance_to(approach) > 25.:
+					goal = approach
+					straight = false
+			elif on_piece.district and global_position.distance_to(edge) > 120.:
+				straight = false
 		else:
 			goal = on_piece.entry_point()
 	elif on_piece != piece:
@@ -515,7 +558,7 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		else:
 			# walk to the bottom of the stairs, then (once there) up them
 			if piece.modular:
-				var route: Array = piece.route_to(null)
+				var route: Array = piece.route_to_ground()
 				if route.is_empty():
 					velocity = Vector2.ZERO
 					return false
@@ -531,11 +574,11 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 			else:
 				goal = piece.entry_point()
 	elif on_piece != null:
-		straight = true
+		straight = not on_piece.district
 		if not on_piece.on_landing(global_position) and on_piece.on_landing(point):
 			goal = on_piece.high_global()       # up the stairs first, then across the landing
 	var dir := goal - global_position
-	if not straight:
+	if not straight and not (state == State.WANDER and patrol and patrol.stepping_clear):
 		agent.target_position = goal
 		var next := agent.get_next_path_position()
 		dir = next - global_position
@@ -550,6 +593,8 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 	if global_position.distance_to(before) < speed * delta * 0.25:
 		stuck_timer += delta
 		if state == State.WANDER and stuck_timer > 0.4:
+			if patrol:
+				patrol.detour = true
 			velocity = Vector2.ZERO
 			return true   # give up on this spot
 	else:
@@ -576,6 +621,8 @@ func _can_step(step: Vector2) -> bool:
 	var ahead := global_position + step + step.normalized() * 6.0
 	var next := Walkable.level_height(get_tree(), ahead, on_piece)
 	var h: float = next[0]
+	if on_piece == null and next[1] != null and (next[1].district or next[1].district_lift > 0):
+		return false
 	if on_piece != null and on_piece.modular and next[1] == null:
 		return on_piece.edge_height(on_piece.edge_near(ahead)) <= 8.0
 	return absf(h - height) <= 12.0 + 8.0 * (step.length() + 6.0)
@@ -590,7 +637,7 @@ func _update_height() -> void:
 	# under the stairs/platform doesn't stop them either
 	if on_piece != null:
 		_climbing = null
-	collision_mask = 0 if on_piece != null else (1 if _climbing != null else 1 | Walkable.GROUND_BLOCK_LAYER)
+	collision_mask = (1 if on_piece.district else 0) if on_piece != null else (1 if _climbing != null else 1 | Walkable.GROUND_BLOCK_LAYER)
 	if not is_equal_approx(r[0], height):
 		height = r[0]
 		$Hitbox.position.y = -height
@@ -605,6 +652,13 @@ func _see_player_at() -> void:
 
 
 func _pick_new_spot() -> void:
+	if patrol:
+		var destination: Array = patrol.next_stop(self)
+		target = destination[0]
+		patrol_surface = destination[1]
+		walking = true
+		stuck_timer = 0.0
+		return
 	var angle := randf() * TAU
 	var dist := randf_range(wander_radius * 0.3, wander_radius)
 	# Squash the circle vertically so it matches the isometric floor.
@@ -615,7 +669,10 @@ func _pick_new_spot() -> void:
 
 func _stop() -> void:
 	walking = false
+	patrol_surface = null
 	pause_timer = randf_range(pause_time_min, pause_time_max)
+	if patrol:
+		pause_timer *= 0.08 if patrol.searching else 0.35
 
 
 func _face(dir: Vector2) -> void:
@@ -721,6 +778,9 @@ func _use_ability(m: float) -> void:
 		return
 	_see_player_at()
 	_set_state(State.CHASE)
+	var rush := _shot_sound()+"_rush"
+	if EnemyAudio.BANK.clips.has(rush):
+		EnemyAudio.play(self,rush)
 	_rush_timer = ability_rush_time
 	_burst_left = int(round(ability_shots * m))
 	_burst_timer = 0.25
@@ -750,6 +810,7 @@ func _teleport(from_light: Node) -> Node:
 		if to.covers(s):
 			spot = s
 			break
+	EnemyAudio.play(self,"teleport")
 	_flash(global_position)
 	global_position = spot
 	on_piece = null
@@ -774,7 +835,7 @@ func _say(text: String, colour: String) -> void:
 
 
 func _speed_mult() -> float:
-	var s := 1.0
+	var s := 1.25 if has_meta("rush_hour") else 1.0
 	if buffs.has("encore"):
 		s += .35
 	if buffs.has("speed"):
@@ -823,6 +884,20 @@ class TeleportFlash extends Node2D:
 
 # ---------------------------------------------------------------- health
 
+func _absorb_damage(damage: float, point: Vector2) -> float:
+	# A blue light's shield soaks damage first.
+	if shield > 0.0:
+		var soaked := minf(shield, damage)
+		shield -= soaked
+		damage = maxf(damage - soaked, 0.0)
+		var blue := DamageNumber.new()
+		blue.amount = int(round(soaked))
+		blue.color = Color(0.4, 0.75, 1.0)
+		get_parent().add_child(blue)
+		blue.global_position = point + Vector2(0, -10)
+	return damage
+
+
 ## Called by bullets (and blasts, abilities...) that hit this character.
 ## info identifies player hits, critical hits, abilities and damage type.
 func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void:
@@ -841,21 +916,12 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 				info = info.duplicate()
 			damage = real_player.passives.resolve_hit(self, damage, info)
 		damage *= _player_damage_mult()
-	# A blue light's shield soaks damage first.
-	if shield > 0.0:
-		var soaked := minf(shield, damage)
-		shield -= soaked
-		damage = maxf(damage - soaked, 0.0)
-		var blue := DamageNumber.new()
-		blue.amount = int(round(soaked))
-		blue.color = Color(0.4, 0.75, 1.0)
-		get_parent().add_child(blue)
-		blue.global_position = point + Vector2(0, -10)
-		if damage <= 0.0:
-			if player and state != State.CHASE:
-				_see_player_at()
-				_set_state(State.CHASE)
-			return
+	damage = _absorb_damage(damage, point)
+	if damage <= 0.0:
+		if player and state != State.CHASE:
+			_see_player_at()
+			_set_state(State.CHASE)
+		return
 	if deathmark_timer > 0.0:
 		damage *= 1.35
 	if info.get("rupture", false):
@@ -863,6 +929,8 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 		weak_timer = maxf(weak_timer, 6.0)
 	if armor > 0.0 and armor_break_timer <= 0.0:
 		damage *= 1.0 - armor
+	if from_player and real_player and real_player.get("gold_fx") and not Run.gold.is_empty():
+		real_player.gold_fx.dealt(self,damage,health)
 	health = maxf(health - damage, 0.0)
 	nameplate.health = health
 	blink_timer = hit_blink_time
@@ -989,7 +1057,7 @@ func _draw() -> void:
 
 ## True if he has a walking-while-aiming animation to play (otherwise he runs in, then stands and fires).
 func _can_aim_walk() -> bool:
-	return aim_walk_anim != "" and sprite.sprite_frames.has_animation(aim_walk_anim + "_" + facing)
+	return aim_walk_anim != "" and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(aim_walk_anim + "_" + facing)
 
 
 # ---------------------------------------------------------------- the run (roguelike)

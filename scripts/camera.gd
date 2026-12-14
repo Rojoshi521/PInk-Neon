@@ -15,6 +15,19 @@ const HOLD_DELAY := 0.3 # Seconds a key must be held before continuous zooming s
 var target_zoom := 1.0
 var hold_time := 0.0
 var _shake := 0.0
+var secondary_focus: Node2D
+var _follow_origin := Vector2.ZERO
+
+func frame_boss(boss: Node2D):
+	_follow_origin = position
+	secondary_focus = boss
+	boss.tree_exiting.connect(_release_focus, CONNECT_ONE_SHOT)
+
+func _release_focus():
+	secondary_focus = null
+	position = _follow_origin
+	zoom = Vector2.ONE*target_zoom
+	reset_smoothing()
 
 
 func _ready() -> void:
@@ -41,7 +54,16 @@ func _process(delta: float) -> void:
 		hold_time = 0.0
 
 	target_zoom = clampf(target_zoom, min_zoom, max_zoom)
-	var z := lerpf(zoom.x, target_zoom, 1.0 - exp(-smoothness * delta))
+	var framing := target_zoom
+	if is_instance_valid(secondary_focus):
+		# Keep both the crown and the warning beneath the rider away from the HUD.
+		var between: Vector2 = secondary_focus.global_position-get_parent().global_position
+		var size := get_viewport_rect().size
+		var fit := minf(size.x*.80/(absf(between.x)+560.),size.y*.68/(absf(between.y)+400.))
+		framing = minf(target_zoom,maxf(min_zoom,fit))
+		var aim := between*.5+Vector2.UP*146.
+		position = position.lerp(aim,1.-exp(-7.*delta))
+	var z := lerpf(zoom.x, framing, 1.0 - exp(-smoothness * delta))
 	zoom = Vector2(z, z)
 
 	# Screen shake: jiggle the view, fading out quickly.

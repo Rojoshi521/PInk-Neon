@@ -35,22 +35,49 @@ func _run():
 				d.picker.choose(0)
 			elif d.phase == d.Phase.FIGHT:
 				break
+		check(d.music.fighting and d.music.theme == run.Difficulty.BOSSES.get(n,""),"Music for round %d" % n)
 		check(d.phase == d.Phase.FIGHT and not d.alive.is_empty() and run.round_num == n,"Fight %d" % n)
+		if n % 10 == 0 or n in [11,21]:
+			var here: Vector2 = actor.global_position
+			actor.rewind(3.)
+			check(actor.global_position.distance_to(here)<100, "Deja Vu escaped the new area")
+			check(not is_instance_valid(actor.abilities._beacon), "Beacon survived arena transition")
+			check(actor._thrust_clear.distance_to(here)<100, "Thruster fallback outside new area")
 		if d.alive.is_empty():
 			break
 		if n%10 == 0:
 			var boss = d.alive[0]
 			check(d.arena != null and boss.boss_id == run.Difficulty.BOSSES[n],"Boss round")
 			check(actor.position.distance_to(boss.position)<1050,"Arena entry")
+			if n == 10:
+				# Seed 12128 stalled behind the divider near the front rim.
+				var map: RID = actor.get_world_2d().navigation_map
+				for side in [-1,1]:
+					var rim: Vector2 = d.arena.global_position + Vector2(side*396.73,868.41) * d.CellBuilder.TILE_W / 128.
+					var lane: Vector2 = d.arena.global_position + Vector2(side*345.69,763.86) * d.CellBuilder.TILE_W / 128.
+					var path := NavigationServer2D.map_get_path(map,rim,lane,true)
+					check(not path.is_empty() and path[0].distance_to(rim)<80 and path[-1].distance_to(lane)<80,"Rampage rim path")
 			for frame in 300:
 				await physics_frame
 			check(boss.sequence > 0,"Boss never attacked "+str(n))
 			exercise_attacks(boss,actor)
+			if boss.boss_id == "prism":
+				# Fixtures fade out over 120 ms after Blackout starts.
+				for frame in 10:
+					await physics_frame
+				check(not boss._lamps().is_empty() and boss._lamps().all(func(lamp): return not lamp.is_lit()), "Blackout lights")
 			boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
 		else:
 			check(d.arena == null and d.layout.all_connected(),"City return")
 			var count := 0
 			for foe in d.alive.duplicate():
+				if n <= 2:
+					d._focus_search(d.alive)
+					check(foe.patrol.searching == (d.alive.size() <= 3), "Search threshold")
+					actor.state = "crouch"
+					d._focus_search(d.alive)
+					check(not foe.patrol.searching, "Crouching leaked location")
+					actor.state = "idle"
 				count += int(foe.is_elite)
 				d.on_enemy_down(foe)
 				foe.queue_free()
@@ -58,14 +85,33 @@ func _run():
 			previous = count
 		print("Cleared ",n," city ",d.layout.pieces.size()," elites ",previous)
 		if n == 30:
+			check(run.skills.available(run.character) == 3,"Final boss point")
+			check(run.gold_unlocked,"Final legendary unlock")
+			check(d.music.finished,"Victory music fade")
 			check(d.phase == d.Phase.WON and d.history.size()==30,"Victory")
 			break
+		check(run.skills.available(run.character) == n / 10,"Boss points after %d" % n)
+		check(not d.music.fighting and d.music.theme.is_empty(),"Chest music")
 		check(d.phase == d.Phase.CHEST,"Chest")
+		check(((actor.position-d.chest.global_position)*Vector2(1,2)).length() <= d.chest.open_radius, "Chest distance")
+		check(absf(actor.height-d.chest.lift) < 50, "Chest elevation")
+		if n % 10 in [9,0]:
+			var anchor := Node2D.new()
+			level.add_child(anchor)
+			actor.abilities._beacon = anchor
 		var clock: float = run.combat_seconds
 		await physics_frame
 		check(run.combat_seconds == clock,"Timer advanced at reward")
-		d.phase = d.Phase.PICKING
-		d._on_chips_picked([],0)
+		if n in [10,20]:
+			check(d.chest.golden,"Golden boss chest")
+			d.chest_opened()
+			check(d.picker.choices.size()==3,"Three legendary choices")
+			d.picker.choose(0)
+			check(run.gold.size()==n/10 and d.picker.get_script()==d.ChipPicker,"Boss grants both reward types")
+			d.picker._finish()
+		else:
+			d.phase = d.Phase.PICKING
+			d._on_chips_picked([],0)
 	var hp: float = run.enemy_health_mult()
 	var dmg: float = run.enemy_damage_mult()
 	check(run.combat_seconds > 0,"Combat clock never started")
@@ -85,7 +131,7 @@ func exercise_attacks(boss,actor):
 	var samples := {
 		"rampage":{"slam":[.8,145,0],"punch":[1.3,200,0]},
 		"prism":{"vinyl":[.975,415,84],"pulse":[.79,210,-70],"mirror":[.79,210,-70],
-			"bass":[.96,187,0],"lasers":[.9,100,0],"spotlight":[3.6,0,0],"blackout":[1.,0,0]},
+			"bass":[1.28,428,0],"lasers":[.81,200,-200],"spotlight":[3.6,0,0],"blackout":[1.,0,0]},
 		"rgb01":{"bite":[.4,90,0],"sweep":[.5,95,0],"mortar":[1.4,306,0],
 			"nest":[1.1,245,81],"dive":[.5,80,0],"breath":[3.,180,0],"meltdown":[1.775,-180,0]}
 	}
@@ -102,6 +148,22 @@ func exercise_attacks(boss,actor):
 		before = boss.health
 		boss.hit(100,boss.position,Vector2.RIGHT,{"player":true})
 		check(front > 0 and front < before-boss.health,"Directional shield")
+	if boss.boss_id == "prism":
+		check(boss.ROTATIONS.prism.slice(0,3) == ["mirror","bass","spotlight"],"Prism opening")
+		boss._cast("mirror")
+		check(boss.HEALTH.prism == 2400., "Prism base health")
+		check(is_equal_approx(boss.cooldown,.45),"Prism cooldown")
+		boss.rig.elapsed = 1.38
+		boss._attack_tick(Vector2.LEFT * 300)
+		check(boss.rig.facing == "w" and boss.aim.is_equal_approx(Vector2.LEFT),"Mirror turns before next pulse")
+		boss.rig.elapsed = 1.81
+		boss._attack_tick(Vector2.RIGHT * 300)
+		check(boss.rig.facing == "w" and boss.aim.is_equal_approx(Vector2.LEFT),"Mirror locks aim during pulse")
+		boss.facing = "e"
+		boss.health = boss.max_health * .3
+		boss._cast("spotlight")
+		check(is_equal_approx(boss.cooldown,.25),"Prism low health cooldown")
+		boss.health = boss.max_health
 	if boss.boss_id == "rgb01":
 		boss.health = boss.max_health*.6
 		for fixture in boss._lamps():
@@ -115,11 +177,26 @@ func exercise_attacks(boss,actor):
 	for move in samples[boss.boss_id]:
 		var sample = samples[boss.boss_id][move]
 		actor.health = actor.max_health
+		actor.velocity = Vector2.ZERO
 		boss._cast(move)
 		if move == "spotlight":
 			boss._attack_tick(Vector2.ZERO)
 		boss.rig.elapsed = sample[0]
 		boss._attack_tick(Vector2(sample[1],sample[2])*boss.rig.scale.x)
 		check(actor.health < actor.max_health,move+" failed to damage")
+		if move == "bass":
+			check(actor.velocity.length() > 250, "Bass knockback")
+		if move == "spotlight":
+			check(actor.debuffs.get("spotlight_slow",0) == 1.5 and actor.debuff_strength.spotlight_slow == .3, "Spotlight slow")
+		if move == "blackout":
+			var ab = actor.abilities
+			check(ab.blackout_time == 2. and ab.hacked_time == 0, "Blackout disruption")
+			check(boss._lamps().all(func(lamp): return lamp._off_time >= 4.), "Blackout duration")
+			var charges: int = ab.charges[0]
+			ab.use(0)
+			check(ab.charges[0] == charges, "Blackout spent an augment")
+		if move == "vinyl":
+			var expected: float = 16.8 * root.get_node("Run").enemy_damage_mult() * actor._incoming_mult("bullet")
+			check(is_equal_approx(actor.max_health - actor.health, expected), "Prism damage and timer scaling")
 	actor.health = actor.max_health
 	actor.invulnerable = 99999

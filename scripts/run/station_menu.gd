@@ -1,4 +1,5 @@
 extends ColorRect
+const Metro = preload("res://scripts/metro_ui.gd")
 ## The menu pauses the world, including the bounty clock. Nothing is charged
 ## until the final selection. Rerolling is its own transaction.
 const DB = preload("res://scripts/run/station_db.gd")
@@ -18,6 +19,7 @@ const SELL := 8
 const SWAP := 10
 const UPGRADE := 15
 const SPIN := 6
+const LEVEL_THREE := 25
 var hub: Node
 var body: Node2D
 var kind: String
@@ -42,6 +44,7 @@ func setup(controller: Node, machine: Node2D) -> void:
 	panel.custom_minimum_size = Vector2(1140,610)
 	panel.add_theme_stylebox_override("panel", _box(Color("191629"), Color("8d497a"),32))
 	center.add_child(panel)
+	Metro.panel(panel,22)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 38)
 	panel.add_child(row)
@@ -58,8 +61,8 @@ func setup(controller: Node, machine: Node2D) -> void:
 		s.scale = Vector2.ONE * 224.0 / s.get_rect().size.y
 	s.position = Vector2(180,118)
 	art.add_child(s)
-	_label(left, DB.ITEMS[kind][0], Color.WHITE,30)
-	_label(left, DB.ITEMS[kind][4], DIM,20)
+	_label(left, DB.info(kind)[0], Color.WHITE,30)
+	_label(left, DB.info(kind)[4], DIM,20)
 	balance = _label(left, "", GOLD,23)
 	var gap := Control.new()
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
@@ -69,6 +72,8 @@ func setup(controller: Node, machine: Node2D) -> void:
 	leave.custom_minimum_size.y = 48
 	leave.add_theme_font_size_override("font_size",19)
 	leave.add_theme_stylebox_override("normal", _box(Color("302945"), Color("57496c")))
+	Metro.button(leave,3,24)
+	MenuAudio.watch(leave)
 	leave.pressed.connect(hub.close)
 	left.add_child(leave)
 	var right := VBoxContainer.new()
@@ -98,7 +103,7 @@ func _input(event: InputEvent) -> void:
 func _box(background: Color, edge: Color, margin := 14) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = background
-	s.set_corner_radius_all(10)
+	s.set_corner_radius_all(1)
 	s.set_border_width_all(2)
 	s.border_color = edge
 	s.set_content_margin_all(margin)
@@ -108,6 +113,8 @@ func _box(background: Color, edge: Color, margin := 14) -> StyleBoxFlat:
 func _label(parent: Node, text: String, tint: Color, px: int) -> Label:
 	var l := Label.new()
 	l.text = text
+	if px > 20 or tint == PINK or (px == 20 and parent.get_parent() is Button):
+		l.add_theme_font_override("font",Metro.font())
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", tint)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -133,16 +140,23 @@ func _option(title: String, detail: String, action: Callable, price := 0, tint :
 	b.custom_minimum_size.y = 92
 	var locked := price > Run.scrap
 	b.disabled = locked
-	b.add_theme_stylebox_override("normal", _box(Color("292540"), Color(tint,.38)))
-	b.add_theme_stylebox_override("pressed", _box(Color("493050"), tint))
-	b.add_theme_stylebox_override("hover", _box(Color("393254"), tint))
+	if locked:
+		b.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				MenuAudio.play("denied"))
+	else:
+		MenuAudio.watch(b)
+	b.add_theme_stylebox_override("normal", _box(Metro.GLASS, Color(tint,.38)))
+	b.add_theme_stylebox_override("pressed", _box(Metro.PINK, Metro.PINK))
+	b.add_theme_stylebox_override("hover", _box(Metro.PINK, Metro.PINK))
 	b.add_theme_stylebox_override("disabled", _box(Color("211f32"), Color("39344d")))
+	Metro.marker(b,options.get_child_count(),20)
 	options.add_child(b)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(col)
 	col.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	col.offset_left = 17
+	col.offset_left = 45
 	col.offset_right = -17
 	col.offset_top = 10
 	col.offset_bottom = -10
@@ -151,18 +165,30 @@ func _option(title: String, detail: String, action: Callable, price := 0, tint :
 		art.setup(item_kind, item, 68)
 		b.add_child(art)
 		art.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT, PRESET_MODE_KEEP_SIZE)
-		art.position.x = 12
+		art.position.x = 42
 		art.modulate.a = .55 if locked else 1.0
-		col.offset_left = 94
+		col.offset_left = 122
 	var cost := "   /   %d Scrap" % price if price else ""
-	_label(col, title + cost, tint if not locked else DIM, 20)
-	_label(col, detail if not locked else "Need %d more Scrap.  " % (price - Run.scrap) + detail, DIM, 17)
+	var name_label := _label(col, title + cost, tint if not locked else DIM, 20)
+	var desc := _label(col, detail if not locked else "Need %d more Scrap.  " % (price - Run.scrap) + detail, DIM, 17)
+	if not locked:
+		b.mouse_entered.connect(func():
+			name_label.add_theme_color_override("font_color",Metro.INK)
+			desc.add_theme_color_override("font_color",Metro.INK))
+		b.mouse_exited.connect(func():
+			name_label.add_theme_color_override("font_color",tint)
+			desc.add_theme_color_override("font_color",DIM))
 	col.minimum_size_changed.connect(func(): b.custom_minimum_size.y = maxf(85,col.get_combined_minimum_size().y + 24))
 	b.pressed.connect(action)
 
 
 func _back() -> void:
-	_option("Back", "Return to the previous options.", main, 0, DIM)
+	_option("Back", "Return to the previous options.", _return_to_main, 0, DIM)
+
+
+func _return_to_main() -> void:
+	MenuAudio.play("back")
+	main()
 
 
 func _done(message: String, spend := true) -> void:
@@ -170,7 +196,7 @@ func _done(message: String, spend := true) -> void:
 		body.set_meta("spent", true)
 		body.get_node("Sprite").self_modulate = Color(.65,.63,.76)
 	hub.notice(message)
-	hub.close()
+	hub.close(false)
 
 
 func main() -> void:
@@ -179,6 +205,8 @@ func main() -> void:
 		feedback.text = "This is the final round. No next round to modify."
 		return
 	match kind:
+		"exchange":
+			_gold_stock()
 		"microchips":
 			_stock()
 		"generator":
@@ -209,18 +237,31 @@ func main() -> void:
 			_option("Unlock vault" if vault else "Call the elite",
 				"Defeat the guards and spend 8 seconds in the ring. Leaving pauses progress." if vault else "Defeat one Overseer. The normal chest waits until you win.",
 				_fight,0,PINK)
+			if vault:
+				_option("Corporate Vault   /   Legendary","Defeat three elites and hold the ring for 60s without healing. Leaving forfeits the chip.",_corporate,0,GOLD)
 		"bounty":
 			if hub.next_bounty != "":
 				feedback.text = "You already accepted a bounty for next round."
 				return
 			_option("Steady footwork", "Clear the next round without dashing.", _contract.bind("steady"))
 			_option("Beat the clock", "Clear the next round in under 40 seconds.", _contract.bind("fast"),0,PINK)
+			if not body.has_meta("contract"):
+				var keys := Run.Gold.CONTRACTS.keys()
+				if not hub.director or Run.round_num+1 in Run.Difficulty.BOSSES:
+					keys.erase("elite")
+				body.set_meta("contract",keys.pick_random() if randf()<.30 else "")
+			var key: String = body.get_meta("contract")
+			if key != "" and (not hub.director or Run.round_num+1 < hub.director.VICTORY_ROUND) and not (key=="elite" and Run.round_num+1 in Run.Difficulty.BOSSES):
+				var data: Array = Run.Gold.CONTRACTS[key]
+				_option("Legendary   /   "+data[0],data[1],_contract.bind(key),0,GOLD)
 		"fence":
 			_page("Choose a chip to sell or fuse")
+			if Run.chips.size() >= 3 or Run.gold.size() >= 2:
+				_option("Legendary fusion","Trade five same-color chips, three corrupted chips or two legendaries.",_fusion_menu,0,GOLD)
 			for id in Run.chip_ids():
 				var data := Run.chip_details(id)
-				_option(_chip_label(data), _description(data), _fence.bind(id),0,Chips.COLORS[data.color], "chip", data)
-			if Run.chips.is_empty():
+				_option(_chip_label(data), _description(data), _fence.bind(id),0,Chips.ink(data.color), "chip", data)
+			if Run.chips.is_empty() and Run.gold.size()<2:
 				feedback.text = "Come back with a chip to sell or trade."
 		"rehab":
 			_page("Choose an augment")
@@ -233,11 +274,11 @@ func main() -> void:
 			if Run.equipment_level == 1:
 				_option("Level 2", "Reduce equipment cooldown by 20% for this run.", _workbench, UPGRADE, MINT, "equipment", e)
 			elif Run.equipment_level == 2:
-				_option("Level 3", "Bank a second charge and gain a bonus on use. " + hub.player.abilities.equipment_bonus(), _workbench, 25, MINT, "equipment", e)
+				_option("Level 3", "Bank a second charge and gain a bonus on use. " + hub.player.abilities.equipment_bonus(), _workbench, LEVEL_THREE, MINT, "equipment", e)
 			else:
 				feedback.text = "Maximum level. " + hub.player.abilities.equipment_bonus()
 		"slots":
-			_option("Spin", "Equal odds of a normal chip, a corrupted chip, healing or an equipment upgrade. One spin per machine.", _spin,SPIN,GOLD)
+			_option("Spin", "3% legendary jackpot. Otherwise win a chip, healing or an equipment upgrade. One spin.", _spin,SPIN,GOLD)
 	if not hub.director and kind in ["generator","tuner","bounty"]:
 		feedback.text = "Playtest applies this to the current cell immediately."
 
@@ -261,7 +302,7 @@ func _stock() -> void:
 	body.set_meta("stock", ids)
 	for id in ids:
 		var data := Run.chip_details(id, true)
-		_option(_chip_label(data), _description(data), _buy.bind(id),PRICE,Chips.COLORS[data.color], "chip", data)
+		_option(_chip_label(data), _description(data), _buy.bind(id),PRICE,Chips.ink(data.color), "chip", data)
 	if ids.is_empty():
 		feedback.text = "All chips collected."
 	else:
@@ -271,6 +312,7 @@ func _stock() -> void:
 func _reroll() -> void:
 	if Run.scrap < REROLL:
 		return
+	MenuAudio.play("reroll")
 	Run.scrap -= REROLL
 	body.remove_meta("stock")
 	_stock()
@@ -280,6 +322,7 @@ func _buy(id: String, slot := -1) -> void:
 	if Run.scrap < PRICE or not Run.can_take(id):
 		return
 	if id == "capacitor" and slot < 0 and Run.active_augments().size() > 1:
+		MenuAudio.play("slot")
 		_page("Choose the extra charge")
 		for i in Run.active_augments().size():
 			var a := Aug.get_aug(Run.augments[i])
@@ -290,10 +333,12 @@ func _buy(id: String, slot := -1) -> void:
 		return
 	Run.scrap -= PRICE
 	Run.add_chip(id, maxi(0, slot))
+	MenuAudio.chips([id])
 	_done("Installed   /   " + _chip_label(Run.chip_details(id)))
 
 
 func _fence(id: String) -> void:
+	MenuAudio.play("page")
 	var chip := Run.chip_details(id)
 	_page(_chip_label(chip))
 	var detail := "Remove one copy and its color bonus contribution."
@@ -306,13 +351,14 @@ func _fence(id: String) -> void:
 		var data := Run.chip_details(other)
 		if data.color == chip.color and (other != id or Run.copies(id) >= 2):
 			var title: String = "Fuse two copies" if other == id else "Fuse with " + data.name
-			_option(title, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.COLORS[data.color], "chip", data)
+			_option(title, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.ink(data.color), "chip", data)
 	_back()
 
 
 func _sell(id: String) -> void:
 	if not Run.exchange_chips([id]):
 		return
+	MenuAudio.play("sell")
 	Run.scrap += SELL
 	_done("Sold   /   +%d Scrap" % SELL, false)
 
@@ -325,14 +371,18 @@ func _fuse(first: String, second: String) -> void:
 		return
 	var candidates := Chips.CHIPS.filter(func(c): return c.color == color_name and c.id not in [first, second] and Run.can_take(c.id))
 	if candidates.is_empty():
+		MenuAudio.play("denied")
 		feedback.text = "No other chip of this color is available."
 		return
 	var id: String = candidates.pick_random().id
 	if Run.exchange_chips([first,second], id):
+		MenuAudio.play("fuse")
+		MenuAudio.chips([id],.25)
 		_done("Fused   /   " + _chip_label(Run.chip_details(id)), false)
 
 
 func _rehab(index: int) -> void:
+	MenuAudio.play("page")
 	var id: String = Run.augments[index]
 	_page(Run.SLOT_KEYS[index] + "    " + Aug.get_aug(id).name)
 	if not Run.upgraded_augments.has(id):
@@ -350,6 +400,7 @@ func _rehab(index: int) -> void:
 func _upgrade(index: int) -> void:
 	if Run.scrap < UPGRADE:
 		return
+	MenuAudio.play("upgrade")
 	Run.scrap -= UPGRADE
 	Run.upgraded_augments[Run.augments[index]] = true
 	hub.player.abilities.cd_left[index] *= .8
@@ -359,6 +410,7 @@ func _upgrade(index: int) -> void:
 func _swap(index: int, id: String) -> void:
 	if Run.scrap < SWAP:
 		return
+	MenuAudio.play("swap")
 	Run.scrap -= SWAP
 	Run.augments[index] = id
 	hub.player.abilities.sync_augments()
@@ -366,9 +418,10 @@ func _swap(index: int, id: String) -> void:
 
 
 func _workbench() -> void:
-	var cost := UPGRADE if Run.equipment_level == 1 else 25
+	var cost := UPGRADE if Run.equipment_level == 1 else LEVEL_THREE
 	if Run.scrap < cost or Run.equipment_level >= 3:
 		return
+	MenuAudio.play("upgrade")
 	Run.scrap -= cost
 	_level_up()
 	main()
@@ -377,33 +430,47 @@ func _workbench() -> void:
 
 
 func _level_up() -> void:
+	raise_level(hub.player)
+
+
+static func raise_level(actor) -> void:
+	if Run.equipment_level>=3:
+		return
 	Run.equipment_level += 1
 	if Run.equipment_level == 2:
-		hub.player.abilities.cd_left[4] *= .8
+		actor.abilities.cd_left[4] *= .8
 	else:
-		hub.player.abilities.charges[4] += 1
+		actor.abilities.charges[4] += 1
 
 
 func _spin() -> void:
 	if Run.scrap < SPIN:
 		return
+	MenuAudio.play("spin")
 	Run.scrap -= SPIN
+	if randf()<.03:
+		_gold_prize(Run.roll_gold(1),"JACKPOT")
+		return
 	var result := randi_range(0,3)
 	if result < 2:
 		var pool := Chips.CHIPS.filter(func(c): return (c.color == "corrupted") == (result == 1) and Run.can_take(c.id))
 		if not pool.is_empty():
 			var chip: Dictionary = pool.pick_random()
 			Run.exchange_chips([], chip.id)
+			MenuAudio.chips([chip.id],.36)
 			_done("Spin   /   " + _chip_label(Run.chip_details(chip.id)) + "   /   " + chip.color.capitalize())
 			return
 	elif result == 2 and hub.player.health < hub.player.max_health:
 		hub.player.heal(hub.player.max_health * .35)
+		MenuAudio.after("heal",.36)
 		_done("Spin   /   Health restored")
 		return
 	elif result == 3 and Run.equipment_level < 3:
 		_level_up()
+		MenuAudio.after("upgrade",.36)
 		_done("Spin   /   Equipment level %d" % Run.equipment_level)
 		return
+	MenuAudio.after("sell",.36)
 	Run.scrap += 12
 	_done("Prize already full   /   +12 Scrap")
 
@@ -415,7 +482,9 @@ func _power(choice: String) -> void:
 		if rewards.is_empty():
 			feedback.text = "All chips collected."
 			return
+		MenuAudio.play("bonus")
 		if Run.has("high_roller"):
+			MenuAudio.chips(rewards,.3)
 			Run.add_chips(rewards)
 			var names := rewards.map(func(id): return Run.chip_details(id).name)
 			_done("High Roller   /   " + " + ".join(names))
@@ -423,8 +492,9 @@ func _power(choice: String) -> void:
 		_page("Playtest chest   /   +1 choice")
 		for id in rewards:
 			var data := Run.chip_details(id, true)
-			_option(_chip_label(data), _description(data), _sample_chip.bind(id), 0, Chips.COLORS[data.color], "chip", data)
+			_option(_chip_label(data), _description(data), _sample_chip.bind(id), 0, Chips.ink(data.color), "chip", data)
 		return
+	MenuAudio.play(choice)
 	hub.next_power = choice
 	if not hub.director:
 		hub.start_round(hub.terrain)
@@ -433,10 +503,12 @@ func _power(choice: String) -> void:
 
 func _sample_chip(id: String) -> void:
 	Run.exchange_chips([], id)
+	MenuAudio.chips([id])
 	_done("Playtest chest   /   " + _chip_label(Run.chip_details(id)))
 
 
 func _tune(color_name: String) -> void:
+	MenuAudio.play("tune",1.0 + Chips.COLORS.keys().find(color_name)*.055)
 	hub.next_color = color_name
 	if not hub.director:
 		hub.start_round(hub.terrain)
@@ -447,15 +519,105 @@ func _contract(choice: String) -> void:
 	hub.next_bounty = choice
 	if not hub.director:
 		if not hub.start_encounter("practice", body):
+			MenuAudio.play("denied")
 			hub.next_bounty = ""
 			feedback.text = "No clear spawn point. Try moving to open ground."
 			return
 		hub.start_round(hub.terrain)
+	MenuAudio.play("contract")
 	_done("Bounty accepted")
 
 
 func _fight() -> void:
 	if hub.start_encounter(kind, body):
+		MenuAudio.play(kind)
 		_done("Vault breached" if kind == "vault" else "Elite summoned")
 	else:
+		MenuAudio.play("denied")
 		feedback.text = "No clear spawn point. Try moving to open ground."
+
+
+func _gold_prize(ids: Array, title: String, trade := []):
+	_done(title,kind != "fence")
+	preload("res://scripts/run/gold_picker.gd").offer(hub,ids,title,trade)
+
+
+func _gold_stock():
+	_page("Gold Exchange   /   Buy one")
+	var stock: Array = body.get_meta("gold_stock",[]).filter(func(id): return id not in Run.gold)
+	for id in Run.roll_gold(15):
+		if stock.size() == 3:
+			break
+		if id not in stock:
+			stock.append(id)
+	body.set_meta("gold_stock",stock)
+	for id in stock:
+		var data: Array = Run.Gold.ITEMS[id]
+		_option(data[0],data[2],_gold_buy.bind(id),Run.Gold.PRICE,GOLD)
+	_option("Reroll","Replace all three offers.",_gold_refresh,Run.Gold.REROLL)
+
+
+func _gold_refresh():
+	if Run.scrap >= Run.Gold.REROLL:
+		Run.scrap -= Run.Gold.REROLL
+		var old: Array = body.get_meta("gold_stock")
+		body.set_meta("gold_stock",Run.roll_gold(15).filter(func(id): return id not in old).slice(0,3))
+		MenuAudio.play("reroll")
+		_gold_stock()
+
+
+func _gold_buy(id: String):
+	if Run.scrap >= Run.Gold.PRICE and id in body.get_meta("gold_stock") and id not in Run.gold:
+		Run.scrap -= Run.Gold.PRICE
+		_gold_prize([id],"GOLD EXCHANGE")
+
+
+func _corporate():
+	if hub.start_encounter("corporate",body):
+		MenuAudio.play("vault")
+		_done("Corporate Vault   /   Stay in the ring!")
+	else:
+		feedback.text = "No clear spawn points. Try moving to open ground."
+
+
+func _fusion_menu():
+	_page("Legendary fusion")
+	for hue in Chips.COLORS:
+		var n := 3 if hue == "corrupted" else 5
+		var count := Run.chips.filter(func(id): return Chips.get_chip(id).color == hue).size()
+		if count >= n and not Run.roll_gold(1,hue).is_empty():
+			var desc := "Choose one of three unusual legendaries." if n == 3 else "Receive one random legendary of this color."
+			_option("Trade %d %s chips" % [n,hue],desc,_fuel.bind(hue,[]),0,GOLD)
+	for i in Run.gold.size():
+		for j in range(i+1,Run.gold.size()):
+			var pair := [Run.gold[i],Run.gold[j]]
+			var names: String = Run.Gold.ITEMS[pair[0]][0]+" + "+Run.Gold.ITEMS[pair[1]][0]
+			_option("Trade "+names,"Give up both for one of five new legendaries.",_gold_prize.bind(Run.roll_gold(5),"LEGENDARY FUSION",pair),0,GOLD)
+	if options.get_child_count()==0:
+		feedback.text = "No eligible trades. You may already own all gold chips in that color."
+	_back()
+
+
+func _fuel(hue: String, selected: Array):
+	var n := 3 if hue == "corrupted" else 5
+	_page("Select %s chips   /   %d of %d" % [hue,selected.size(),n])
+	var names := ", ".join(selected.map(func(id): return Chips.get_chip(id).name))
+	if selected.size()==n:
+		_option("Confirm fusion","Consume "+names,_gold_fuse.bind(hue,selected),0,GOLD)
+	else:
+		feedback.text = names
+		for id in Run.chip_ids():
+			var data := Chips.get_chip(id)
+			var left := Run.copies(id)-selected.count(id)
+			if data.color == hue and left>0:
+				_option("%s x%d" % [data.name,left],data.desc,_fuel.bind(hue,selected+[id]))
+	_option("Cancel","Keep these chips.",_fusion_menu)
+
+
+func _gold_fuse(hue: String, selected: Array):
+	if selected.size() != (3 if hue=="corrupted" else 5) or selected.any(func(id): return Chips.get_chip(id).color != hue):
+		return
+	var ids := Run.roll_gold(3 if hue=="corrupted" else 1,hue)
+	if not ids.is_empty() and Run.exchange_chips(selected):
+		MenuAudio.play("fuse")
+		_gold_prize(ids,"LEGENDARY FUSION")

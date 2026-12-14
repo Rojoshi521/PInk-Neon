@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/debug_hud.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/player_hud.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/run/cell_director.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/run/city_minimap.gd" id="10"]
 
 [node name="CellRun" type="Node2D"]
 y_sort_enabled = true
@@ -50,3 +51,6 @@ script = ExtResource("6")
 
 [node name="PlayerHealth" type="Node2D" parent="HUD"]
 script = ExtResource("7")
+
+[node name="Minimap" type="Node2D" parent="HUD"]
+script = ExtResource("10")

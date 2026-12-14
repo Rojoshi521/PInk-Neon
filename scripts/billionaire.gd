@@ -78,6 +78,7 @@ func _chase(delta: float) -> void:
 			_move_t = 0
 			velocity = Vector2.ZERO
 			_face(player.global_position-global_position)
+			EnemyAudio.play(self,"billionaire_call")
 			_say("SECURITY!", "orange")
 			return
 	super._chase(delta)

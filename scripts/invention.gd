@@ -68,6 +68,7 @@ func _chase(delta: float):
 			else:
 				velocity = Vector2.ZERO
 				if fire_timer <= 0 and _can_see_player(true):
+					EnemyAudio.play(self,"crawler")
 					var dmg := 8.*Run.enemy_damage_mult()*(1.+_damage_boost if buffs.has("gun") else 1.)
 					player.hit(dmg,player.global_position-Vector2.DOWN*(height+30),offset.normalized(),{"kind":"melee","attacker":self})
 					kick = 1.
@@ -75,6 +76,7 @@ func _chase(delta: float):
 		2:
 			if fire_timer <= 0:
 				fire_timer = .25
+				var previous_guard := guard
 				guard = null
 				for ally in get_tree().get_nodes_in_group("npc"):
 					if ally == self or ally.dead or absf(ally.height-height)>40. or ally.global_position.distance_to(global_position)>330.:
@@ -82,12 +84,15 @@ func _chase(delta: float):
 					ally.buffs["bulwark"] = .35
 					if not guard or ally.is_elite:
 						guard = ally
+				if guard and guard != previous_guard:
+					EnemyAudio.play(self,"bulwark",EnemyAudio.Lane.SPECIAL,.8)
 
 
 func _reactor():
 	var t := age-.5
 	var count := mini(3,int(t/2.))
 	if count > pulse:
+		EnemyAudio.play(self,"reactor_wave")
 		pulse = count
 		wave_hit = false
 		kick = 1.
@@ -99,6 +104,7 @@ func _reactor():
 		if player.dash_timer <= 0 and player._vault_lift < 15:
 			player.hit(15.*Run.enemy_damage_mult(),player.global_position-Vector2.DOWN*height,Vector2.ZERO,{"kind":"explosive","attacker":self})
 	if t >= 7.5:
+		EnemyAudio.play(self,"reactor_blast")
 		Explosion.blast(get_parent(),global_position-Vector2.DOWN*height,250.,0.,PINK,{},true)
 		if d <= 250.:
 			player.hit(35.*Run.enemy_damage_mult(),player.global_position-Vector2.DOWN*height,Vector2.ZERO,{"kind":"explosive","attacker":self})

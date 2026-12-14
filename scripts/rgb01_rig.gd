@@ -223,7 +223,8 @@ func _floor_fx() -> void:
 	if action == "nest":
 		for i in 5:
 			var size := 31*_window(.7+i*.07,1.12+i*.07,1.8,2)
-			if size <= 0:
+			# Skip subpixel crystals at the endpoints of the growth animation.
+			if size < .1:
 				continue
 			var at := _project(Vector2.RIGHT.rotated(TAU*i/5+.32))*258
 			_ring(at,size*1.75,Color(SPECTRUM[i],.3))

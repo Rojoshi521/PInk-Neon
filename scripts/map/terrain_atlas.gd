@@ -126,6 +126,7 @@ const REGIONS := {
 	"tow": ["cars.png", Rect2(1029, 528, 473, 440)],
 	"grass": ["sakura.png", Rect2(1060, 720, 149, 112)],
 	"petals": ["sakura.png", Rect2(1152, 829, 224, 60)],
+	"station_exchange": ["special/microchips.jpg", Rect2(165, 0, 965, 853)],
 	"station_microchips": ["special/microchips.jpg", Rect2(165, 0, 965, 853)],
 	"station_generator": ["special/generator.jpg", Rect2(92, 10, 1090, 823)],
 	"station_tuner": ["special/tuner.jpg", Rect2(134, 25, 1030, 819)],

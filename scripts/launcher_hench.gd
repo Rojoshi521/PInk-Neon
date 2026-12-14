@@ -101,6 +101,7 @@ func _start_aim(t: float) -> void:
 
 
 func _start_roll(to_player: Vector2) -> void:
+	EnemyAudio.play(self,"h4_roll")
 	_move = "roll"
 	_move_t = 0.0
 	_fired = false
@@ -156,7 +157,9 @@ func _fire() -> void:
 	var to_target := target - global_position
 	if to_target.length() > shoot_distance * 1.2:
 		target = global_position + to_target.normalized() * shoot_distance * 1.2
+	EnemyAudio.play(self,"h4",EnemyAudio.Lane.ATTACK)
 	var g := Grenade.new()
+	g.detonation_sound = "h4_blast"
 	g.from = global_position + Vector2(muzzle.x, 0)
 	g.from_height = -muzzle.y + height
 	g.to = target

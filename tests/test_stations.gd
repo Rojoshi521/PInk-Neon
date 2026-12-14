@@ -111,6 +111,8 @@ func _run() -> void:
 	check(c.player.abilities.slots[0] == run.augments[0] and run.augments[0] != "spectral_pulse","Swap")
 	hub.open(_machine("slots"))
 	_select(0)
+	if paused and not hub.menu:
+		hub.get_child(-1).choose(0)
 	check(_machine("slots").get_meta("spent",false) and not paused, "Slots")
 	hub.open(_machine("tuner"))
 	_select(1)
@@ -156,12 +158,39 @@ func _run() -> void:
 	_select(0)
 	check(run.upgraded_augments.has("spectral_pulse") and run.scrap == 85, "Augment upgrade")
 	_stack_trades()
+	await _corporate(c.player)
 	workshop._toggle_play()
 	workshop.free()
 	await _frames()
 	await _live(layout)
 	print("Special terrain finished with %d failures" % failures)
 	quit(0 if failures == 0 else 1)
+
+
+func _corporate(actor):
+	var vault := _machine("vault")
+	actor.global_position = vault.global_position+Vector2(0,100)
+	for win in [false,true]:
+		vault.set_meta("spent",false)
+		hub.open(vault)
+		_select(1)
+		check(hub.encounter=="corporate" and hub.guards.size()==3,"Corporate elites")
+		if paused:
+			hub.close()
+			return
+		check(actor._healing_rate()==0.,"Corporate healing disabled")
+		if win:
+			_defeat(hub.guards)
+			check(hub.encounter=="corporate" and not paused,"Corporate timer required")
+			hub.held = 59.99
+		else:
+			actor.global_position += Vector2(520,0)
+		await _frames(4)
+		check(paused==win and hub.encounter=="" and actor._healing_rate()>0.,"Corporate resolution")
+		if paused:
+			hub.get_child(-1).choose(0)
+		actor.global_position = vault.global_position+Vector2(0,100)
+	check(run.gold.size()==1,"One vault legendary")
 
 
 func _stack_trades() -> void:
@@ -179,8 +208,8 @@ func _stack_trades() -> void:
 	check(run.scrap == 85 and run.copies("barrier") == 5, "Buying fifth copy")
 	var fence := _machine("fence")
 	hub.open(fence)
-	check(hub.menu.options.get_child_count() == 1, "One fence entry per stack")
-	_select(0)
+	check(hub.menu.options.get_child_count() == 2, "Legendary fusion plus one entry per stack")
+	_select(1)
 	_select(1)
 	check(run.copies("barrier") == 3 and run.count("blue") == 4, "Fuse two copies into a different chip")
 	hub.open(fence)

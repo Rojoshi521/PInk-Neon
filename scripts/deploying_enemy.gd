@@ -56,6 +56,7 @@ func _chase(delta: float) -> void:
 		_move_t += delta
 		if previous < .56 and _move_t >= .56:
 			if is_instance_valid(player) and _find_spot():
+				EnemyAudio.play(self,_shot_sound()+"_deploy")
 				unit = unit_scene.instantiate()
 				unit.position = get_parent().to_local(placement)
 				unit.on_piece = on_piece

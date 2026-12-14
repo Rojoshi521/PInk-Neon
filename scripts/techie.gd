@@ -58,6 +58,7 @@ func _chase(delta: float) -> void:
 func _release() -> void:
 	var mult := 1.0 + _damage_boost if buffs.has("gun") else 1.0
 	if _move == "aim":
+		EnemyAudio.play(self,"techie_pulse")
 		var wave := PulseLine.new()
 		wave.source = self
 		wave.damage = line_damage * mult
@@ -65,6 +66,7 @@ func _release() -> void:
 		get_parent().add_child(wave)
 		return
 	sprite.pose(self,0)
+	EnemyAudio.play(self,"techie")
 	for wing in [-1,1]:
 		var drone := Drone.new()
 		drone.thrower = self

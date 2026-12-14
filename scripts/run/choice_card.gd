@@ -1,4 +1,5 @@
 extends Control
+const Metro = preload("res://scripts/metro_ui.gd")
 ## One presentation for run offers, chest rewards and Capacitor targets.
 signal selected(index: int)
 
@@ -31,6 +32,7 @@ func setup(number: int, category: String, item: Dictionary, key: String, dimensi
 	progress = -.14 * index
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	mouse_entered.connect(MenuAudio.hover)
 	mouse_entered.connect(func(): hover = true)
 	mouse_exited.connect(func(): hover = false)
 	panel.size = size
@@ -88,11 +90,9 @@ func _paint() -> void:
 	var mid := size.x * .5
 	var edge := size.y
 	var split := portrait.position.y + portrait.size.y + 19.0
-	var accent := color.lerp(Color.WHITE, .19)
-	# Black glass above, matte violet below. The trim lights up on hover.
-	panel.draw_colored_polygon(_shape(box.grow(6.0), 26.0), Color("090711"))
-	panel.draw_colored_polygon(shell, Color("181427").lerp(color, .025 + .05 * lift))
-	panel.draw_colored_polygon(_shape(Rect2(2, 2, size.x - 4, split - 2), 22), Color("0b0914"))
+	var accent := DB.ink(data.color).lerp(Color.WHITE, .19)
+	Metro.frame(panel,box,10)
+	panel.draw_colored_polygon(_shape(Rect2(2, 2, size.x - 4, split - 2), 22), Color.BLACK if data.color == "corrupted" else Color("0b0914"))
 	for i in range(22, 0, -1):
 		panel.draw_circle(Vector2(mid, (split + 34) * .5), i * (split - 37) / 44, Color(color, .011 + .006 * lift))
 	panel.draw_polyline(shell, Color(accent, .57 + .43 * lift), 2.0 + lift, true)
@@ -101,8 +101,9 @@ func _paint() -> void:
 		var p := Vector2(size.x - 53 + 11 * i, edge - 8)
 		panel.draw_line(p, p + Vector2(6, -8), Color(accent, .45 + .25 * lift), 4.0, true)
 	var number_box := Rect2(20, 16, 38, 32)
+	Metro.stop(panel,Vector2(78,32),Metro.ROUTE[index%6],10)
 	panel.draw_rect(number_box, Color(color, .14))
-	panel.draw_rect(number_box, Color(color, .65), false, 1.5)
+	panel.draw_rect(number_box, Color(accent, .65), false, 1.5)
 	if rewards_of_color > 0:
 		panel.draw_polyline(PackedVector2Array([Vector2(30,32), Vector2(37,39), Vector2(49,25)]), accent, 3, true)
 	else:
@@ -124,7 +125,9 @@ func _paint() -> void:
 		panel.draw_rect(badge, Color("#160e1d"))
 		panel.draw_rect(badge, Color(accent, .8), false, 1.5)
 		_text(font, tag, split + 5, 16, accent)
-	_text(font, data.name, split + 47, 29, Color.WHITE)
+	if hover:
+		panel.draw_rect(Rect2(9,split+19,size.x-18,41),Metro.PINK)
+	_text(Metro.font(),data.name,split+48,27,Metro.INK if hover else Metro.WHITE)
 	if compact:
 		var current := 1 + Run.capacitor_slots.count(index)
 		_text(font, "%s   /   %d → %d CHARGES" % [key_label, current, current + 1], edge - 30, 18, accent)

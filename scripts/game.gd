@@ -23,4 +23,5 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		MenuAudio.play("back")
 		get_tree().change_scene_to_file(MENU_SCENE)

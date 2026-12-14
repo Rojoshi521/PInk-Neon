@@ -32,6 +32,10 @@ func _muzzle_offset() -> Vector2:
 	return sprite.hand*Vector2(sprite.mirror,1)
 
 
+func _shot_sound() -> String:
+	return "surge_rocket" if charge >= WINDUP else "surge"
+
+
 func _new_bullet() -> Bullet:
 	var shot := Bolt.new()
 	if charge >= WINDUP:
@@ -96,6 +100,7 @@ func _chase(delta: float) -> void:
 		velocity = Vector2.ZERO
 		_face(player.global_position-global_position)
 		anim_action = aim_anim
+		EnemyAudio.play(self,"surge_charge")
 		charge = delta
 		return
 	super._chase(delta)

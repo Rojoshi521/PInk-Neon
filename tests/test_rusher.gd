@@ -41,8 +41,14 @@ func _run():
 		m.facing = heading
 		m._update_animation(.1)
 		await process_frame
+	var summon := CharacterBody2D.new()
+	summon.add_to_group("npc")
+	world.add_child(summon)
 	m._chase(.01)
 	check(m.action=="slide","Close attack")
+	check(summon in m.pass_through,"Summon is ignored during slide")
+	summon.free()
+	check(m.get_collision_exceptions().size()==1 and m.pass_through.size()==1,"Freed summon exception cleaned up")
 	m._advance(.2)
 	check(get_nodes_in_group("enemy_bullet").size()==8,"Eight pellets")
 	for shot in get_nodes_in_group("enemy_bullet"):

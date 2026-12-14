@@ -49,6 +49,7 @@ func lost_drone():
 		velocity = Vector2.ZERO
 		fire_timer = .7
 		if not dead:
+			EnemyAudio.play(self,"seer_blind")
 			_say("BLINDED","pink")
 	if columns <= 0.:
 		marks.resize(mini(marks.size(),0 if blind() else 2))
@@ -108,6 +109,7 @@ func _shoot():
 	eye.flash = .3
 	var from: Vector2 = eye.global_position-Vector2.DOWN*eye.lift
 	var dmg := shoot_damage*(1.+_damage_boost if buffs.has("gun") else 1.)*Run.enemy_damage_mult()
+	EnemyAudio.at(self,from,"seer_orb" if eye.orange else "seer_bolt",EnemyAudio.Lane.ATTACK)
 	if eye.orange:
 		var orb := Orb.new()
 		get_parent().add_child(orb)
@@ -134,6 +136,7 @@ func _shoot():
 
 
 func _begin(spell: String):
+	EnemyAudio.play(self,"seer_"+spell)
 	if blind() or dead or action != "":
 		return
 	action = spell
@@ -174,6 +177,7 @@ func _advance(dt: float):
 	if action == "reveal":
 		_reveal()
 	else:
+		EnemyAudio.play(self,"seer_hit")
 		columns = .42
 		if is_instance_valid(player) and not player.dead and absf(player.height-mark_height)<40.:
 			for spot in marks:
@@ -187,6 +191,7 @@ func _advance(dt: float):
 func _use_ability(m: float):
 	rapid = 1.+m
 	buffs["seer_haste"] = 8.
+	EnemyAudio.play(self,"seer_rapid")
 	_say("RAPID FIRE","purple")
 
 

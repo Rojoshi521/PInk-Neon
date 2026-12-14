@@ -25,6 +25,7 @@ var ricochet := 0.0                   ## Chance to bounce off to another enemy w
 var width := 1.0                      ## how thick the streak is drawn (Rupture: 3)
 
 var storm := false
+var seeking: Node
 var _traveled := 0.0
 var _tail := 0.0                      ## Tracer length grows from 0 so it starts at the muzzle.
 
@@ -42,9 +43,16 @@ func _ready() -> void:
 		add_to_group("enemy_bullet")
 	else:
 		hit_layers |= 1 << 10  # Destructible enemy drones
+		if get_tree().has_group("digital_echo"): add_to_group("net_player_shot")
 
 
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(seeking) and not seeking.dead:
+		var offset: Vector2 = seeking.global_position - global_position - Vector2(0,height)
+		if offset.length() > 1:
+			direction = offset.normalized()
+			height_rate = (100 + seeking.height - height) / maxf(offset.length(), speed * delta)
+			rotation = direction.angle()
 	var enemy: bool = not info.get("player", false)
 	if enemy:
 		delta *= Run.enemy_time            # Time Fracture slows enemy shots
@@ -52,6 +60,12 @@ func _physics_process(delta: float) -> void:
 			if f.contains(global_position + Vector2(0.0, height)):
 				delta *= 0.25          # Stasis Projector
 				break
+	elif is_in_group("net_player_shot"):
+		var scale_factor := 1.
+		for echo in get_tree().get_nodes_in_group("digital_echo"):
+			if not echo.dead:
+				scale_factor = minf(scale_factor,echo.kit.bullet_speed_at(global_position+Vector2.DOWN*height))
+		delta *= scale_factor
 	# The last collision check must stop at the player's range limit.
 	var distance := speed * delta
 	if not enemy:
@@ -71,6 +85,8 @@ func _physics_process(delta: float) -> void:
 				return
 	var query := PhysicsRayQueryParameters2D.create(ground, ground + step, hit_layers, exclude)
 	query.collide_with_areas = true
+	# A point-blank player shot can start inside an enlarged target.
+	query.hit_from_inside = not enemy
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_distance := ground.distance_to(hit.position)
@@ -92,9 +108,15 @@ func _physics_process(delta: float) -> void:
 		sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
 		sparks.color = color
 		get_parent().add_child(sparks)
+		if is_npc:
+			seeking = null
+			if info.get("pixel", false) and not info.has("bounced"):
+				info.bounced = true
+				_ricochet(target, at, .8 if Run.skill("bank_shot") else .5)
 		if is_npc and ricochet > 0.0 and randf() < ricochet:
 			_ricochet(target, at)
-		if is_npc and pierce > 0:
+		if pierce > 0 and (is_npc or (enemy and target is PhysicsBody2D and target.is_in_group("player"))):
+			seeking = null
 			_traveled += hit_distance
 			height = h_hit
 			if _traveled >= max_distance:
@@ -137,6 +159,18 @@ func _bounce_wall(_normal: Vector2, _distance: float, _height: float) -> bool:
 
 
 func _draw() -> void:
+	if info.get("pixel", false):
+		for i in 4:
+			draw_rect(Rect2(-i*15-10,-10,20,20),Color(color,1.0-i*.25))
+		draw_rect(Rect2(-6,-6,12,12),Color.WHITE)
+		return
+	if info.get("stinger", false):
+		draw_line(Vector2(-45,0),Vector2.ZERO,Color(color,.55),6)
+		for side in [-1,1]:
+			draw_circle(Vector2(-5,side*9),6,Color.CYAN)
+		draw_circle(Vector2.ZERO,10,Color("#131638"))
+		draw_rect(Rect2(-5,-8,6,16),Color.GOLD)
+		return
 	# Pointing along +x (the node is rotated to the travel direction).
 	if _tail > 0 and (info.get("rupture", false) or storm):
 		var r := 5.0 if storm else 12.0
@@ -157,11 +191,13 @@ func _draw() -> void:
 
 
 # Ricochet: a new bullet flies off from here toward the nearest other enemy.
-func _ricochet(from_npc: Node, at: Vector2) -> void:
+func _ricochet(from_npc: Node, at: Vector2, factor := .6) -> void:
 	var best: Node = null
 	var best_d := 650.0
 	for n in get_tree().get_nodes_in_group("npc"):
 		if n == from_npc or n.get("dead") == true:
+			continue
+		if info.get("pixel", false) and (n.get("_hijacked") == true or n.get("_hidden") == true):
 			continue
 		var d: float = n.global_position.distance_to(from_npc.global_position)
 		if d < best_d:
@@ -174,7 +210,7 @@ func _ricochet(from_npc: Node, at: Vector2) -> void:
 	b.direction = (best.global_position - ground).normalized()
 	b.speed = speed
 	b.max_distance = best_d + 80.0
-	b.damage = damage * 0.6
+	b.damage = damage * factor
 	b.color = color
 	b.info = info.duplicate()
 	b.height = 100.0

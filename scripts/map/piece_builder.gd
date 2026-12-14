@@ -9,12 +9,16 @@ const SIZE := CellDB.Network.SIZE
 
 
 static func generate(theme: String, rng: RandomNumberGenerator) -> Dictionary:
-	var pool := CellDB.cells_of(theme)
+	var pool := CellDB.cells_of(theme).filter(func(c): return c.get("base_level",0) == 0)
 	return {} if pool.is_empty() else from_cell(pool[rng.randi() % pool.size()])
 
 
 static func from_cell(cell: Dictionary) -> Dictionary:
-	return {"theme":cell.theme, "layout":"Network " + cell.get("signature","0000"),
+	var floor_level: int = cell.get("base_level",0)
+	var layout: String = "Network " + cell.get("signature","0000")
+	if cell.has("base_level"):
+		layout = "District floor L%d" % floor_level if floor_level else "Street access"
+	return {"theme":cell.theme, "layout":layout, "base_level":floor_level,
 		"cells":[{"id":cell.id, "at":Vector2i.ZERO}]}
 
 
@@ -215,6 +219,7 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 	rim.name = "Rim"
 	rim.z_index = -8
 	rim.corners = outline()
+	rim.position.y = -piece.get("base_level",0) * CellBuilder.Elevation.STEP
 	root.add_child(rim)
 	var k := 0
 	for c in piece.cells:

@@ -3,7 +3,6 @@ extends SceneTree
 const Layout = preload("res://scripts/map/map_layout.gd")
 const Pieces = preload("res://scripts/map/piece_builder.gd")
 const DB = preload("res://scripts/map/cell_db.gd")
-const Picker = preload("res://scripts/run/piece_picker.gd")
 var failed := 0
 
 
@@ -39,7 +38,7 @@ func _run():
 				check(card.site == at and layout.can_attach(card,at),"Bad branch")
 		near = branches.keys()[i % branches.size()]
 		layout.place(branches[near][0],near)
-	var picker := Picker.new()
+	var picker = load("res://scripts/run/piece_picker.gd").new()
 	for at in layout.pieces:
 		picker.existing[at] = Pieces.levels(layout.pieces[at])
 	picker.sites = layout.site_offers(rng,near,"microchips")

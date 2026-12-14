@@ -1,5 +1,6 @@
 extends Node2D
 ## The workshop, previews and gameplay use the same projected corners.
+const Grid = preload("res://scripts/map/cell_grid.gd")
 const STEP := 54.0
 const PREFIX := "rise:"
 const GROUPS := ["Platforms", "Walkable roofs", "Ramps & stairs", "Level links"]
@@ -33,7 +34,8 @@ const PARTS := {
 	"join": ["Wide", 1, 2, 3, "slope"],
 }
 const AXES := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
-const LIGHTS := [Color("53eee9"), Color("ff599f"), Color("ffb347"), Color("ae91ff")]
+const LIGHTS := [Color("53eee9"), Color("ff599f"), Color("ffb347"), Color("ae91ff"), Color("a6ec65"), Color("64bcff")]
+const MAX_LEVEL := 6
 const INK := Color("090f21")
 const Ground = preload("res://scripts/map/city_ground.gd")
 const FINISH := {"glass":"roof", "shop":"vents", "shutter":"metal", "slab":"paving",
@@ -53,7 +55,7 @@ var top := PackedVector2Array()
 
 static func catalog() -> Dictionary:
 	var entries := {}
-	for tier in range(1, 5):
+	for tier in range(1, MAX_LEVEL + 1):
 		for kind in PARTS:
 			var group: int = PARTS[kind][3]
 			if group == 3 and tier == 1:
@@ -95,7 +97,7 @@ static func deck_at(props: Array, tile: Vector2, projected := false) -> int:
 		var tier := int(key.right(1))
 		if tier <= best:
 			continue
-		var here := tile + Vector2.ONE * (tier * STEP / 128.0) if projected else tile
+		var here := tile + Vector2.ONE * (tier * STEP / Grid.W) if projected else tile
 		var dist := (here - Vector2(pr[1],pr[2])).abs()
 		var half := footprint(key,pr[4]) * .5
 		if dist.x <= half.x and dist.y <= half.y:
@@ -131,7 +133,7 @@ func setup(key: String, turns: int) -> void:
 func project(u: float, v: float, raised := true) -> Vector2:
 	var tile := along * (u - .5) * length_tiles + across * (v - .5) * width_tiles
 	var lift := lerpf(start_level, level, u) * STEP if raised else 0.0
-	return Vector2(128 * (tile.x - tile.y), 64 * (tile.x + tile.y) - lift)
+	return Grid.project(tile.x, tile.y) - Vector2(0, lift)
 
 
 func get_rect() -> Rect2:
@@ -159,7 +161,7 @@ func _wall(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
 		return
 	var shade := Color("435474") if a.y < b.y else Color("263552")
 	_face(Geometry2D.convex_hull(PackedVector2Array([a,b,c,d])).slice(0,-1), shade, 3)
-	var bays := roundi(absf(a.x - b.x) / 64)
+	var bays := roundi(absf(a.x - b.x) / Grid.H)
 	for i in bays:
 		var left := (i + .07) / bays
 		var right := (i + .93) / bays

@@ -34,6 +34,7 @@ func _physics_process(delta: float) -> void:
 	var previous := elapsed
 	elapsed += delta
 	if previous < FUSE and elapsed >= FUSE:
+		EnemyAudio.play(self,"gravity_blast")
 		if _in_range(BLAST):
 			player.hit(32*Run.enemy_damage_mult(),player.global_position-Vector2(0,85+height),
 				player.global_position-global_position,{"kind":"explosive","attacker":source,"knockback":230.0})

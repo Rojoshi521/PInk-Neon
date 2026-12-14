@@ -104,7 +104,7 @@ static func label(key: String) -> String:
 	if key.begins_with(Elevation.PREFIX):
 		return Elevation.label(key)
 	if key.begins_with(Stations.PREFIX):
-		return Stations.ITEMS[Stations.kind(key)][0]
+		return Stations.info(Stations.kind(key))[0]
 	if LABELS.has(key):
 		return LABELS[key]
 	var file := key.get_slice(":", 1).get_file() if key.contains(":") else key
@@ -115,7 +115,7 @@ static func caption(key: String) -> String:
 	if key.begins_with(Elevation.PREFIX):
 		return Elevation.caption(key)
 	if key.begins_with(Stations.PREFIX):
-		return Stations.ITEMS[Stations.kind(key)][1]
+		return Stations.info(Stations.kind(key))[1]
 	return label(key)
 
 

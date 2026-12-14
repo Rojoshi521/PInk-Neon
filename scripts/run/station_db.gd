@@ -18,10 +18,17 @@ const ITEMS := {
 }
 
 
+# Rare run-only variant, outside the workshop's standard station pool.
+const EXCHANGE := ["Gold Exchange","Gold Exchange",256,Vector2(1.07,.64),"Buy one legendary chip. Stock persists until you pay to reroll."]
+
+static func info(id: String) -> Array:
+	return EXCHANGE if id == "exchange" else ITEMS[id]
+
+
 static func kind(what: String) -> String:
 	return what.trim_prefix(PREFIX) if what.begins_with(PREFIX) else ""
 
 
 static func prop(id: String, at: Vector2) -> Array:
-	var data: Array = ITEMS[id]
+	var data: Array = info(id)
 	return [PREFIX + id, at.x, at.y, data[2], data[3], Vector2(.5,.86)]

@@ -113,10 +113,29 @@ func _redraw() -> void:
 		_ghost.position = _pos(Vector2(_tile(_hover)) if tool.begins_with("floor:") else _point(_hover)) - Vector2.DOWN * tier * CB.Elevation.STEP
 
 
-func rebuild() -> void:
+func set_base_level(level: int) -> void:
+	if player or cell.size != DB.BIG or level == cell.get("base_level",0):
+		return
+	for pr in cell.props:
+		if pr[0].begins_with(CB.Elevation.PREFIX) and level + int(pr[0].right(1)) > CB.Elevation.MAX_LEVEL:
+			hint.emit("Lower the terrain first. The highest surface must be L6 or below.")
+			changed.emit()
+			return
+	_remember()
+	cell.base_level = level
+	rebuild()
+	hint.emit("Editing relative to L%d. Playtest to see the raised floor." % level)
+
+
+func rebuild(raised := false) -> void:
 	if built:
 		built.free()
-	built = CB.build(cell)
+	# Edit in floor-local coordinates so pointer placement, grid and undo
+	# use the same plane. Playtest builds the real district at world height.
+	var preview := cell.duplicate()
+	if not raised:
+		preview.erase("base_level")
+	built = CB.build(preview)
 	world.add_child(built)
 	world.rescan()
 	_redraw()
@@ -222,14 +241,14 @@ func _pick_level(key: String, t: Vector2) -> int:
 
 
 func _handle(pr: Array) -> Vector2:
-	return _pos(_anchor(pr)) - Vector2.DOWN * CB.light_level(cell,pr) * CB.Elevation.STEP
+	return _pos(_anchor(pr)) - Vector2.DOWN * CB.light_level({"props":cell.props},pr) * CB.Elevation.STEP
 
 
 func _point(t: Vector2) -> Vector2:
 	var key: String = cell.props[selected][0] if selected >= 0 else tool
 	var tier := _pick_level(key,t)
 	if tier > 0:
-		var base := t + Vector2.ONE * (tier * CB.Elevation.STEP / 128.0)
+		var base := t + Vector2.ONE * (tier * CB.Elevation.STEP / CB.TILE_W)
 		var snapped := base.snapped(Vector2.ONE * snap) if snap > 0 else base
 		return snapped if CB.Elevation.deck_at(cell.props,snapped) == tier else base
 	if modular(key):
@@ -424,7 +443,7 @@ func _move_to(point: Vector2) -> void:
 		var half := Vector2(pr[3]-pr[1],pr[4]-pr[2])*.5
 		point = point.clamp(half-Vector2(.5,.5),Vector2(cell.size)-Vector2(.5,.5)-half)
 	var tier := _pick_level(pr[0],_hover + _drag_offset)
-	var old := CB.light_level(cell,pr)
+	var old := CB.light_level({"props":cell.props},pr)
 	if _anchor(pr).is_equal_approx(point) and old == tier:
 		return
 	if not _stroke:
@@ -490,6 +509,9 @@ func can_rotate() -> bool:
 
 
 func _fits(key: String, turns: int) -> bool:
+	if key.begins_with(CB.Elevation.PREFIX) and cell.get("base_level",0) + int(key.right(1)) > CB.Elevation.MAX_LEVEL:
+		hint.emit("This piece would rise above L6. Choose a shorter piece or lower the base floor.")
+		return false
 	var span := footprint(key, turns)
 	if span.x > cell.size.x or span.y > cell.size.y:
 		hint.emit("This piece needs more space. Rotate it or choose a larger cell.")
@@ -599,6 +621,8 @@ func edit(action: String, direction := 1) -> void:
 
 func play() -> void:
 	choose("")
+	if cell.get("base_level",0) > 0:
+		rebuild(true)
 	view.get_parent().mouse_filter = MOUSE_FILTER_STOP
 	var run := get_node("/root/Run")
 	run.new_run()
@@ -615,6 +639,7 @@ func play() -> void:
 		rim = preload("res://scripts/map/city_rim.gd").new()
 		rim.z_index = -8
 		rim.corners = CB.outline(cell.size)
+		rim.position.y = -cell.get("base_level",0)*CB.Elevation.STEP
 		view.add_child(rim)
 	boundary = Grid.ring_body(Vector2i.ZERO, cell.size)
 	world.add_child(boundary)
@@ -623,6 +648,7 @@ func play() -> void:
 	player.get_node("Camera2D").enabled = false
 	player.position = _pos(cell.spot)
 	world.add_child(player)
+	player._update_height()
 	built.set_meta("workshop_size", cell.size)
 	stations = load("res://scripts/run/station_hub.gd").new()
 	add_child(stations)
@@ -701,14 +727,15 @@ func _draw_overlay() -> void:
 		if _preview_shapes.is_empty():
 			overlay.draw_polyline(tr * diamond, CYAN, 2, true)
 	if grid and cell.size == DB.BIG:
-		var code := DB.Network.measure(cell.props)
+		var base: int = cell.get("base_level",0)
+		var code := DB.Network.measure(cell.props,PackedStringArray(),base)
 		for i in 4:
 			var level := int(code[i])
 			if level == 0:
 				continue
 			var edge := DB.Network.midpoint(i)
 			var dir: Vector2 = DB.Network.AXES[i]
-			var p := tr * (_pos(edge) - Vector2.DOWN * CB.Elevation.STEP * level)
+			var p := tr * (_pos(edge) - Vector2.DOWN * CB.Elevation.STEP * (level-base))
 			var label := p + _pos(dir).normalized() * 31
 			var ink: Color = CB.Elevation.LIGHTS[level-1]
 			overlay.draw_line(p,label,ink,2,true)

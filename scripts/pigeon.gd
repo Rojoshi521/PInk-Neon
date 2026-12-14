@@ -77,6 +77,7 @@ func _chase(delta: float) -> void:
 		altitude = maxf(height,player.height)+165
 		drops = 0
 		elapsed = 0
+		EnemyAudio.play(self,"pigeon_flight")
 		action = "flight"
 		cooldown = flight_cooldown
 		velocity = Vector2.ZERO
@@ -113,6 +114,7 @@ func _fly() -> void:
 
 
 func _drop(at: Vector2) -> void:
+	EnemyAudio.play(self,"pigeon_drop")
 	var bomb := Bomb.new()
 	bomb.thrower = self
 	bomb.from = at

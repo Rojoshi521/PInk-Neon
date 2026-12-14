@@ -108,6 +108,7 @@ func _advance(delta: float):
 	var before := elapsed
 	elapsed += delta
 	if before < .56 and elapsed >= .56:
+		EnemyAudio.play(self,"inventor_"+action)
 		if action == "serum":
 			var pool := Serum.new()
 			pool.formula = formula

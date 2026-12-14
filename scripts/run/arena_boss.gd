@@ -2,16 +2,30 @@ extends "res://scripts/npc_wander.gd"
 ## Uses the ordinary NPC hit, status, navigation and elimination paths.
 ## The rig and damage windows share one clock, including Freeze Frame.
 const Arenas = preload("res://scripts/map/boss_cells.gd")
+const Prism = preload("res://scripts/prism_rig.gd")
 const ROTATIONS := {
 	"rampage":["slam","shield","punch","overdrive","slam","punch"],
-	"prism":["vinyl","pulse","bass","lasers","spotlight","mirror"],
+	"prism":["mirror","bass","spotlight","lasers","vinyl","pulse"],
 	"rgb01":["bite","mortar","breath","sweep","dive","nest","siphon"]
 }
 const RANGES := {"slam":194,"punch":280,"shield":510,"overdrive":900,"bite":131,
 	"sweep":153,"breath":295,"mortar":260,"pulse":327,"vinyl":310,"lasers":257,
 	"bass":260,"nest":250,"siphon":660,"dive":660,"mirror":350,"spotlight":750}
-const HEALTH := {"rampage":1800., "prism":2100., "rgb01":2500.}
+const HEALTH := {"rampage":1800., "prism":2400., "rgb01":2500.}
+const PRISM_DAMAGE_MULT := 1.4
 const ISO := Vector2(1.,.48)
+# Follow the rig clock so interruptions cancel any remaining beats.
+# Cue, first beat, interval, count.
+const BEATS := {
+	"slam":["rampage_crush",.72,0,1], "punch":["rampage_hit",1.18,0,1],
+	"bite":["rgb01_snap",.32,0,1], "dive":["rgb01_dive_pass",.36,1.2,3],
+	"mortar":["rgb01_impact",1.05,.29,3], "nest":["rgb01_crystal",1.,.07,5],
+	"meltdown":["rgb01_roar",.55,.70,4], "breath":["rgb01_roar",2.,.67,3],
+	"bass":["prism_kick",.58,.63,3], "spotlight":["prism_flash",3.5,0,1],
+	"lasers":["prism_ray",.8,.6,9], "mirror":["prism_volley",.39,1.36,3],
+	"pulse":["prism_volley",.39,0,1]
+}
+var sound_index := 0
 var boss_id: String
 var rig
 var cooldown := 1.4
@@ -23,6 +37,7 @@ var source: Node2D
 var start_hp := 0.
 var arena: Node2D
 var bonus_scrap := 35
+var mirror_volley := 0
 
 
 func _buff_drop_chance() -> float:
@@ -32,6 +47,8 @@ func _buff_drop_chance() -> float:
 func setup(id: String, room: Node2D) -> void:
 	arena = room
 	boss_id = id
+	if id == "prism":
+		cooldown = 1.2
 	display_name = Arenas.SPECS[id][0]
 	max_health = HEALTH[id]*Run.enemy_health_mult()
 	respawn_time = 0
@@ -96,10 +113,22 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 
 func _cast(move: String) -> void:
 	struck.clear()
+	mirror_volley = 0
 	start_hp = health
 	aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
 	rig.play_action(move,facing)
-	cooldown = .45 if health < max_health*.35 else .82
+	sound_index = 0
+	EnemyAudio.play(self,boss_id+"_"+move,EnemyAudio.Lane.BOSS)
+	if move == "blackout":
+		for lamp in _lamps():
+			lamp.switch_off(Prism.LENGTH.blackout)
+		var hero = get_tree().get_first_node_in_group("player")
+		if hero and hero.abilities:
+			hero.abilities.disrupt_augments(2.)
+	if boss_id == "prism":
+		cooldown = .25 if health < max_health*.35 else .45
+	else:
+		cooldown = .45 if health < max_health*.35 else .82
 
 
 func _chase(delta: float) -> void:
@@ -129,9 +158,6 @@ func _chase(delta: float) -> void:
 		return
 	if move in ["blackout","meltdown"]:
 		ultimate = true
-		if move == "blackout":
-			for lamp in _lamps():
-				lamp.switch_off(4.)
 	else:
 		sequence += 1
 	if move == "siphon":
@@ -150,17 +176,42 @@ func _lamps() -> Array:
 	return get_tree().get_nodes_in_group("light_fixture").filter(func(n): return arena.is_ancestor_of(n))
 
 
+func _protected_target() -> bool:
+	# Holograms attract attacks but cannot receive a player's debuffs.
+	return player.is_in_group("decoy") or (player.is_in_group("player") and player.invulnerable > 0)
+
+
+func _above_wave(lift: float) -> bool:
+	return player.is_in_group("player") and player._vault_lift >= lift
+
+
 func _strike(key: Variant, damage: float, kind := "melee", push := 0.) -> void:
-	if struck.has(key) or player.invulnerable > 0 or absf(player.height-height) > 48:
+	if struck.has(key) or _protected_target() or absf(player.height-height) > 48:
 		return
 	struck[key] = true
 	var dir := player.global_position-global_position
+	if boss_id == "prism":
+		damage *= PRISM_DAMAGE_MULT
+	var info := {"kind":kind,"attacker":self,"knockback":push}
+	if rig.action == "spotlight":
+		info.spotlight_slow = .30
 	player.hit(damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,player.height+83),
-		dir.normalized(),{"kind":kind,"attacker":self,"knockback":push})
+		dir.normalized(),info)
 
 
 func _attack_tick(offset: Vector2) -> void:
 	var t: float = rig.elapsed
+	if BEATS.has(rig.action):
+		var beat: Array = BEATS[rig.action]
+		if sound_index < beat[3] and t >= beat[1]+sound_index*beat[2]:
+			sound_index += 1
+			EnemyAudio.play(self,beat[0],EnemyAudio.Lane.BOSS,.04)
+	# Lock the direction at the start of each crystal windup, before the pulse fires.
+	if rig.action == "mirror" and int(t / 1.36) > mirror_volley:
+		mirror_volley = int(t / 1.36)
+		_face(offset)
+		aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
+		rig.facing = facing
 	var p: Vector2 = offset/rig.scale.x
 	var along := p.dot(aim)
 	var across := absf(p.cross(aim))
@@ -180,7 +231,7 @@ func _attack_tick(offset: Vector2) -> void:
 			if t > .32 and t < .51 and along > 0 and p.length() < 215:
 				_strike(0,14,"melee",140)
 		"sweep":
-			if t > .35 and t < .87 and p.length() < 226 and player._vault_lift < 22:
+			if t > .35 and t < .87 and p.length() < 226 and not _above_wave(22):
 				_strike(0,11,"melee",320)
 		"dive":
 			var beat := fmod(t,1.2)
@@ -202,6 +253,7 @@ func _attack_tick(offset: Vector2) -> void:
 			elif t > 2.35 and not struck.has(0):
 				struck[0] = true
 				source.switch_off(7)
+				EnemyAudio.play(self,"rgb01_drain",EnemyAudio.Lane.BOSS)
 				health = minf(max_health,health+max_health*.055)
 				nameplate.health = health
 		_:
@@ -219,7 +271,7 @@ func _hazards(p: Vector2,t: float) -> void:
 			var angle := lerpf(-PI/3,PI/3,phase)*handed if normal else TAU*phase
 			if phase <= 0 or phase >= 1 or distance > 410 or absf(aim.rotated(angle).angle_to(p)) > .33:
 				return
-			if not struck.has(0) and player.invulnerable <= 0 and absf(player.height-height) < 48:
+			if not struck.has(0) and not _protected_target() and absf(player.height-height) < 48:
 				_strike(0,9,"beam")
 				for hue in ["red","orange","green","blue","purple"]:
 					player.light_hit(hue,null)
@@ -234,17 +286,17 @@ func _hazards(p: Vector2,t: float) -> void:
 		"bass":
 			for i in 3:
 				var phase := (t-.58-i*.63)/.76
-				if phase > 0 and phase < 1 and absf(distance-phase*373) < 36 and player._vault_lift < 20:
-					_strike(i,16 if i==2 else 10,"explosive")
+				if phase > 0 and phase < 1 and absf(distance-phase*Prism.BASS_RADIUS) < 36 and not _above_wave(20):
+					_strike(i,16 if i==2 else 10,"explosive",360 if i==2 else 260)
 		"lasers":
-			if t > .8 and distance < 362:
-				for i in 3:
-					if absf(p.cross(Vector2.RIGHT.rotated(i*PI/3+(t-.8)*.68))) < 27:
+			if t > .8 and distance < Prism.LASER_RADIUS:
+				for i in Prism.LASER_COUNT:
+					if absf(p.cross(Prism.laser_direction(i,t))) < 27:
 						_strike(int(t*3),4,"beam")
 		"spotlight":
 			if t < 3:
 				rig.spotlight_target = p*ISO
-			elif t > 3.5 and (p-rig.spotlight_target/ISO).length() < 105:
+			elif t > 3.5 and (p-rig.spotlight_target/ISO).length() < Prism.SPOT_RADIUS:
 				_strike(int(t*2),20 if t < 3.9 else 5,"beam")
 		"blackout":
 			var at := p*ISO

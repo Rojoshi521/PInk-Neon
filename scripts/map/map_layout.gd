@@ -177,6 +177,21 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 				if used.has(cell.theme) or cell.size != CellDB.BIG:
 					continue
 				var score := absi(cell.get("signature","0000").count("1") - target) + offset * 2
+				if cell.has("base_level"):
+					var base: int = cell.base_level
+					var flat: bool = cell.levels == str(base).repeat(4)
+					# At a raised exit offer a level district and an uphill
+					# route before another bridge. Streets get a direct ascent.
+					if base > 0:
+						score = offset*2 + (-3 if (k == 0 and flat) or (k == 1 and not flat) else 1)
+						if k == 1 and base == 4 and "6" in cell.levels:
+							score -= 1
+						if k == 1 and not flat:
+							for j in JOINS:
+								if pieces.has(spot-j[0]) and int(cell.levels[CellDB.Network.SIDES.find(j[1])]) > base:
+									score -= 2
+					elif k == 2:
+						score = offset*2 - 1
 				if score >= best:
 					continue
 				var candidate := PieceBuilder.from_cell(cell)

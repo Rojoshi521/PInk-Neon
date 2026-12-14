@@ -34,6 +34,9 @@ const GROUND_BLOCK_LAYER := 16
 @export_node_path("StaticBody2D") var building_path: NodePath
 var supports: Array[StaticBody2D] = []
 var modular := false
+var district := false
+var district_lift := 0.0
+var raised_parts: Array = []
 var base_height := 0.0
 var connections := {} # adjacent surfaces -> midpoint of their shared walkable edge
 
@@ -73,6 +76,15 @@ func _exit_tree() -> void:
 
 
 func _connect_surface(other: Node2D) -> void:
+	if (district or other.district) and get_parent() == other.get_parent():
+		var floor_piece = self if district else other
+		var part = other if district else self
+		floor_piece.raised_parts.append(part)
+		if part.base_height == floor_piece.height:
+			var entry: Vector2 = part.to_global(part.low_point)
+			connections[other] = entry
+			other.connections[self] = entry
+		return
 	# In tile coordinates all four sides are axis aligned. Exclude corners
 	# and mismatched heights, including ramps that only meet at one end.
 	var a := Rect2(_floor(global_position), Vector2.ZERO)
@@ -96,12 +108,16 @@ func _connect_surface(other: Node2D) -> void:
 
 # Breadth-first search to the next piece on the way to a target, or to
 # a ground entrance when approaching or leaving the elevated route.
-func route_to(target: Node) -> Array:
+func route_to_ground() -> Array:
+	return route_to(null,true)
+
+
+func route_to(target: Node, street_only := false) -> Array:
 	var queue := [self]
 	var previous := {self: null}
 	while not queue.is_empty():
 		var here = queue.pop_front()
-		if (target == null and here.base_height == 0) or here == target:
+		if (target == null and (here.base_height == 0 or (here.district and not street_only))) or here == target:
 			var path := [here]
 			while previous[here] != null:
 				here = previous[here]
@@ -130,6 +146,10 @@ func height_at(world_point: Vector2) -> float:
 		var offset := _floor(p).abs()
 		if offset.x > extent.x or offset.y > extent.y or not Geometry2D.is_point_in_polygon(p, clip_to):
 			return -1.0
+		if district:
+			for part in raised_parts:
+				if not part.open_below and part.height_at(world_point) >= 0:
+					return -1.
 		return edge_height(world_point)
 	if not Geometry2D.is_point_in_polygon(p, outline):
 		return -1.0
@@ -296,11 +316,12 @@ func high_global() -> Vector2:
 
 # Screen position -> position on the floor grid (undoes the 2:1 isometric squash).
 static func _floor(v: Vector2) -> Vector2:
-	return Vector2(v.x / 128.0 + v.y / 64.0, v.y / 64.0 - v.x / 128.0)
+	const Grid = preload("res://scripts/map/cell_grid.gd")
+	return Vector2(v.x / Grid.W + v.y / Grid.H, v.y / Grid.H - v.x / Grid.W)
 
 
 static func _screen(f: Vector2) -> Vector2:
-	return Vector2(64.0 * (f.x - f.y), 32.0 * (f.x + f.y))
+	return preload("res://scripts/map/cell_grid.gd").project(f.x, f.y) * .5
 
 
 ## Height at a world point for someone currently on 'current' (a piece, or null = the ground).
@@ -315,6 +336,10 @@ static func level_height(tree: SceneTree, world_point: Vector2, current: Node = 
 			for adjacent in current.connections:
 				var next_height: float = adjacent.height_at(world_point)
 				if next_height >= 0:
+					if current.district and adjacent.get_parent() == current.get_parent() and next_height > current.height + 24:
+						continue
+					if adjacent.district and adjacent.get_parent() == current.get_parent() and current.edge_height(current.edge_near(world_point)) > adjacent.height + 24:
+						continue
 					return [next_height, adjacent]
 	for w in tree.get_nodes_in_group("walkable"):
 		if w == current or (is_instance_valid(current) and current.modular and w.modular):
@@ -328,9 +353,58 @@ static func level_height(tree: SceneTree, world_point: Vector2, current: Node = 
 			if edge.distance_to(next) <= 1.0 and absf(current.edge_height(edge) - w.edge_height(next)) <= 5.0:
 				return [h2, w]
 			continue
-		if h2 <= w.mount_height():
+		if w.district or h2 <= w.mount_height():
 			return [h2, w]
 	return [0.0, null]
+
+
+## Accept both the direction along the ground and the apparent slope on screen.
+func ramp_intent(pos: Vector2, input: Vector2) -> float:
+	var ground := input.dot(up_dir(pos))
+	var drawn := input.dot(drawn_up_dir(pos))
+	return ground if absf(ground) > absf(drawn) else drawn
+
+
+## Score an approach in floor tiles, including a margin beyond each corner.
+## Only connected decks may lead onto an elevated end.
+func _approach(pos: Vector2, input: Vector2, deck_height: float) -> float:
+	if height == base_height or not (deck_height == base_height or deck_height == height):
+		return 0.
+	var climb := deck_height == base_height
+	var intent := ramp_intent(pos,input) * (1. if climb else -1.)
+	if intent < .4:
+		return 0.
+	var axis := _floor(high_point - low_point).normalized()
+	# Isometric diagonals overlap on screen. Reject movement parallel to
+	# the entrance in floor coordinates, even if it looks uphill.
+	var heading := _floor(input).normalized()
+	if heading.dot(axis) * (1. if climb else -1.) < .18:
+		return 0.
+	var delta := _floor(to_local(pos) - (low_point if climb else high_point)) * .5
+	var distance := delta.dot(axis) * (-1. if climb else 1.)
+	var offset := delta.dot(axis.orthogonal())
+	var half_width := _floor(outline[3] - outline[0]).length() * .25
+	if distance < -.06 or distance > .55 or absf(offset) > half_width + .22:
+		return 0.
+	# Don't pull a passing player back toward a corner they are leaving.
+	if absf(offset) > half_width * .65 and offset * heading.dot(axis.orthogonal()) > .14:
+		return 0.
+	return intent + .6 - distance * .5 - absf(offset) * .45
+
+
+func guided_input(pos: Vector2, input: Vector2) -> Vector2:
+	if modular:
+		var intent := ramp_intent(pos, input.normalized())
+		var travel := up_dir(pos) * signf(intent)
+		var across := (outline[3] - outline[0]).normalized()
+		var lateral := _floor(to_local(pos)).dot(_floor(across).normalized()) * .5
+		# Steer inside the corner before advancing past the lip. Ease off
+		# near the center so the player can reverse without zigzagging.
+		var correction := clampf(lateral * 2.1, -1.25, 1.25)
+		var speed := input.length()
+		return (travel - across * correction).normalized() * speed
+	var along := input.dot(drawn_up_dir(pos))
+	return (up_dir(pos) * along + center_pull(pos) * absf(along)).limit_length()
 
 
 ## The stairs to steer by for someone pushing 'input' (screen direction) at 'pos', or null:
@@ -338,11 +412,19 @@ static func level_height(tree: SceneTree, world_point: Vector2, current: Node = 
 static func stairs_for(tree: SceneTree, pos: Vector2, piece: Node, input: Vector2) -> Node:
 	if input == Vector2.ZERO:
 		return null
+	var direction := input.normalized()
+	var best: Node = null
+	var score := 0.
 	if piece != null and is_instance_valid(piece):
 		if piece.modular:
-			if piece.base_height < piece.height and absf(input.normalized().dot(piece.up_dir(pos))) > .75:
-				return piece
-			return null
+			if piece.base_height < piece.height:
+				return piece if absf(piece.ramp_intent(pos,direction)) >= .24 else null
+			for ramp in piece.connections:
+				var candidate: float = ramp._approach(pos,direction,piece.height)
+				if candidate > score:
+					score = candidate
+					best = ramp
+			return best
 		if piece.on_stairs(pos):
 			return piece
 		if piece.near_top(pos) and input.normalized().dot(-piece.drawn_up_dir(pos)) > 0.35:
@@ -350,10 +432,15 @@ static func stairs_for(tree: SceneTree, pos: Vector2, piece: Node, input: Vector
 		return null
 	for w in tree.get_nodes_in_group("walkable"):
 		if w.modular:
+			if w.base_height == 0 and pos.distance_squared_to(w.global_position) < 640000.:
+				var candidate: float = w._approach(pos,direction,0.)
+				if candidate > score:
+					score = candidate
+					best = w
 			continue
 		if w.near_bottom(pos) and input.normalized().dot(w.drawn_up_dir(pos)) > 0.35:
 			return w
-	return null
+	return best
 
 
 ## How far up the stairs (0..1) the wall under them starts: past the first steps, and at
@@ -365,12 +452,14 @@ func block_from() -> float:
 ## From the ground you can step onto the stairs anywhere below the wall under them.
 func mount_height() -> float:
 	if modular:
-		return 16.0
+		return district_lift + 24.0
 	return maxf(MOUNT_HEIGHT, height * block_from() + 4.0)
 
 ## The parts people on the ground can't walk into (local polygons).
 func ground_block_polygons() -> Array:
-	if modular and base_height > 0:
+	if district:
+		return []
+	if modular and base_height > district_lift:
 		return [] if open_below else _clipped([outline])
 	var result := []
 	if stairs_outline.size() == 4:
@@ -408,7 +497,7 @@ func _clipped(polys: Array) -> Array:
 ## What enemies' pathfinding should treat as blocked on the ground (world polygons): the whole
 ## stairs (they walk up via entry_point on purpose) and the landing unless it's open below.
 func nav_obstructions() -> Array:
-	if modular and open_below:
+	if district or (modular and open_below):
 		return []
 	var polys: Array = [outline]
 	if open_below and flat_outline.size() >= 3:

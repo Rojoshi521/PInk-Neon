@@ -1,0 +1,287 @@
+extends RefCounted
+## Read-only base values. Never change the active character or install a chip to preview it.
+const Director = preload("res://scripts/run/cell_director.gd")
+const Abilities = preload("res://scripts/player_abilities.gd")
+const Chips = preload("res://scripts/run/chip_db.gd")
+const Augments = preload("res://scripts/run/augment_db.gd")
+const Equipment = preload("res://scripts/run/equipment_db.gd")
+const Difficulty = preload("res://scripts/run/difficulty.gd")
+const Categories := ["Characters", "Enemies", "Lights", "Chips", "Augments", "Equipment", "City Events", "Special Terrain", "Synergies", "Rooms", "Districts"]
+const Rooms = preload("res://scripts/run/secret_rooms.gd")
+const SYNERGY_TAB := 8
+const CityEvents = preload("res://scripts/run/city_events.gd")
+const TACTICS := {
+	"h1":["Henchman · Pistol","Fires single pistol shots while closing the distance.","Purple light triggers a rush and a quick burst of fire."],
+	"h2":["Henchman · SMG","Fires five shots per burst. Move across his aim while he fires.","Close the distance or change cover during the pause between bursts."],
+	"h3":["Henchman · Sniper","Tracks you with a laser, then locks his aim. Sidestep when the beam starts blinking.","Grenades can force you out of cover. Keep an escape route open."],
+	"h4":["Henchman · Launcher","Lobs explosives at your last position. Leave the red circle before it detonates.","After a combat roll he fires immediately, skipping his usual aiming pause."],
+	"hacker":["Hacker","Fires rapid bursts from a light machine gun.","Her grenade disables augments and equipment for 4 seconds. Move out of the blast radius."],
+	"techie":["Techie","Sends drones after you.","Her line attack damages and slows you. Move sideways across the warning strip."],
+	"mercenary":["Mercenary","Fires a spread of pellets. At close range several can hit at once.","Deploys a turret with its own health. Destroy it to remove the second firing angle."],
+	"celebrity":["Celebrity","Projects sound blasts from her microphone.","Speeds up nearby enemies. Separate her from a crowd before it closes in."],
+	"billionaire":["Billionaire","Fires a heavy gold pistol and drops extra scrap on defeat.","Calls in a henchman. Keep the new arrival in view while attacking him."],
+	"hermit":["Hermit","Throws poison grenades that make it dangerous to stand still.","Enrages and charges into melee range. Dodge across his path."],
+	"ruffian":["Ruffian","Glowing tattoos signal an energy shot from his hand.","Drinks a neon potion before releasing a large beam. Move off his line of fire."],
+	"shinobi":["Shinobi","Throws shuriken at range.","Leaps toward you for a sword strike. Save a dash for the landing."],
+	"gearhead":["Gearhead","Throws spinning wrenches.","Deploys a gravity turret that pulls you in before exploding. Move away early."],
+	"contractor":["Contractor","Fires a long rifle from range.","Her robotic dog chases you and explodes. Shoot it before it reaches you."],
+	"surge":["Surge","Fires neon bursts from her cybernetic arm.","Launches the arm as a rocket. Move across its flight path."],
+	"brute":["Brute","Closes in and punches at short range.","Frenzy grants 35% temporary health and faster attacks for 5 seconds."],
+	"wretch":["Wretch","Slashes with her claws.","Dashes toward you and inflicts poison on contact."],
+	"rat":["Rat","Bites at close range.","Its electric tail can shock you from farther away. Back off during the windup."],
+	"ferret":["Ferret","Swipes with her paws.","A successful bite slows your movement. Keep a dash available."],
+	"cat":["Cat","Strikes with a cybernetic claw.","Spits a hairball in a straight line. Step sideways to dodge it."],
+	"pigeon":["Pigeon","Turns around to launch droppings.","Flies over the arena and drops bombs. Move out of the flight path."],
+	"toad":["Toad","Strikes from a distance with a long tongue punch.","Its boils burst in an area around it. Back away before they pop."],
+	"crab":["Crab","Snaps its claws in melee range.","A mounted laser deals sustained damage. Break the beam with cover."],
+	"moth":["Moth","Has no basic attack. Watch for the dive warning.","Dive-bombs your position for heavy damage and dies on impact."],
+	"overseer":["Overseer","Fires deliberate, hard-hitting revolver shots.","Teleports on sight and again at half health. Expect a shot as soon as he reappears."],
+	"addict":["Light Addict","Locks on with a helmet beam. Sidestep after his aim locks.","His helmet grants three random light buffs at once."],
+	"mirror":["Mirror","Fires shards and creates copies of himself.","His reflective stance can return shots. Hold fire until the reflection ends."],
+	"lamplighter":["Lamplighter","Fires a spread from twin blunderbusses.","Projects colored light from both shoulders for 6 seconds and can launch light sources into the arena."],
+	"chemist":["The Chemist","Spits chemical globs and mixes two compounds for a 7-second boost.","Releases eight globs in a ring. Attack during the 2 seconds of exhaustion that follow."],
+	"rusher":["Rusher","Moves with an orange speed boost and fires a shotgun.","Slides and chains dashes. Move out of his path and attack when he crashes into cover."],
+	"blind_seer":["Blind Seer","Attacks through two orbiting drones. Each has 40 HP and rebuilds after 8 seconds.","Changes nearby lights and takes their buffs. Destroy both drones to blind her."],
+	"clipper":["Clipper","Cycles through six light colors with his minigun.","Watch for locked bursts and sweeping fire. Move through the gaps and attack while he cools down."],
+	"inventor":["The Inventor","Has no basic attack. Deploys machines and uses experimental serum.","Factory recharges in 5 seconds, serum in 7 and reactor in 9. Keep moving between deployments."],
+	"rampage":["Rampage","Slams the ground and charges a powerful punch when his gauntlet glows red.","Blue activates a frontal shield. Orange boosts movement speed. Flank the shield and dodge across the punch."],
+	"prism":["DJ Prism","Three clones fire pulses. Jump over Bass to avoid knockback. Spotlight slows by 30% for 1.5s. Dodge four rotating lasers.","Blackout cuts arena lights for 4s and disables augments for 2s. Equipment still works."],
+	"rgb01":["RGB-01","Bites, dives and sweeps the floor. Rainbow breath applies multiple harmful light effects.","Avoid the mortar impacts and crystal nests. Watch for Meltdown as its health runs low."],
+}
+
+static func catalog() -> Array:
+	var player = preload("res://scripts/player.gd").new()
+	var npc = preload("res://scripts/npc_wander.gd").new()
+	var source = preload("res://scripts/light_effects.gd").new()
+	# Outside the tree, Player._ready never parents the passive controller.
+	player.add_child(player.passives)
+	var hero_stats := [["HP + Shield",""],["Sprint","%d px/s" % player.sprint_speed],["Weapons",""]]
+	var heroes := []
+	for id in Run.CHARACTERS:
+		var h: Dictionary = Run.CHARACTERS[id]
+		var stats := hero_stats.duplicate(true)
+		stats[0][1] = "%d + %d" % [player.max_health, player.starting_shield(id)]
+		stats[2][1] = str(h.weapons.size())
+		heroes.append({"id":id,"name":h.name,"tint":h.accent,"tag":"Playable","stats":stats})
+	var foes := []
+	for id in TACTICS:
+		var row: Array = TACTICS[id]
+		var round_no = Difficulty.BOSSES.find_key(id)
+		var tag := "Elite" if id in Difficulty.ENDLESS_ELITES else "Standard"
+		if round_no != null:
+			tag = "Boss · Round %d" % round_no
+		foes.append({"id":id,"name":row[0],"tag":tag,"tint":Color("ffb354") if round_no != null else (Color("ff62af") if tag == "Elite" else Color("69e6df"))})
+	var lights := []
+	var light_stats := [["Repeat","%d s" % source.repeat_time],["Exposure","+%d / s" % player.exposure_rate],["Threshold","100"]]
+	for hue in Chips.COLORS:
+		if hue != "corrupted":
+			lights.append({"id":hue,"name":hue.capitalize()+" light","color":hue,"tag":"Light source",
+				"stats":light_stats,"effects":light_rows(hue,player,npc)})
+	player.free()
+	npc.free()
+	source.free()
+	var chips := Chips.CHIPS.duplicate()
+	for id in Run.Gold.ITEMS:
+		var item: Array = Run.Gold.ITEMS[id]
+		chips.append({"id":id,"name":item[0].to_upper(),"tag":"Legendary gold","color":"gold","tint":Run.Gold.COLOR,"desc":item[2]})
+	return [heroes,foes,lights,chips,Augments.AUGMENTS,Equipment.EQUIPMENT,event_entries(city_chance()),terrain_entries(),synergy_entries(),journal_entries(),district_entries()]
+
+
+static func legendary_rows(data: Dictionary) -> Array:
+	var rows := [["Effect",data.desc]]
+	if data.id == Run.Gold.UNLOCK:
+		rows.append(["Unlock","Defeat RGB-01 in round 30 to add Corruption King to future runs."])
+	rows.append_array([
+		["Gold slots","Equip up to three different legendaries per run. When full, replace one or dismantle the new chip for 50 Scrap. Gold chips do not count toward color bonuses."],
+		["Chests","Rampage and DJ Prism each offer a choice of three alongside their regular rewards. Ordinary chest odds rise from 0.5% to 5% with difficulty."],
+		["Special terrain","Check Gold Exchanges (150 Scrap), Slot Machines (3% jackpot) and Bounty Boards. In a Corporate Vault, defeat three elites and stay inside for 60 seconds without healing."],
+		["Chip Fence","Trade five "+Run.Gold.ITEMS[data.id][1]+" chips for a chance at this chip. Three corrupted chips offer three unusual choices. Two gold chips offer five choices. Each trade grants one legendary."]
+	])
+	return rows
+
+
+static func passive(id: String) -> Array:
+	var stat: Array = Run.PASSIVE_UPGRADES[id]
+	return [id.capitalize(),stat[2] % [str(stat[0]),str(stat[1])]]
+
+
+static func light_rows(id: String, p, npc) -> Array:
+	var effects := {
+		"pink":["Reduces the next harmful light effect by %d%%. Adds 30 exposure." % roundi(100*(1-p.light_ward)),"Empowers the next light buff to %s× strength." % npc.light_empower],
+		"red":["Take %d damage." % p.light_damage,"Shots deal %d%% more damage for %d seconds." % [roundi(npc.light_damage_boost*100),npc.light_damage_time]],
+		"orange":["Movement speed drops by %d%% for %d seconds." % [roundi(p.light_slow*100),p.light_slow_time],"Move %d%% faster for %d seconds." % [roundi(npc.light_speed_boost*100),npc.light_speed_time]],
+		"blue":["Weapon range drops by %d%% for %d seconds." % [roundi(p.light_range_cut*100),p.light_range_time],"Gain a shield that absorbs %d damage." % npc.light_shield],
+		"purple":["Dash recharge takes %d× as long for %d seconds." % [p.light_cooldown_slow,p.light_cooldown_time],"Triggers a special ability. The effect depends on the enemy."],
+		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Teleport to another light source."],
+	}
+	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."]]
+
+
+static func chip_rows(data: Dictionary) -> Array:
+	if data.has("bad"):
+		return [["Benefit",data.desc],["Drawback",data.bad],["Limit","Once per run. Corrupted chips do not count toward color bonuses."]]
+	var slot := Run.PASSIVE_CHIPS.find(data.id)
+	var rows := []
+	if slot >= 0:
+		for h in Run.CHARACTERS.values():
+			var effect := passive(h.passives[slot])
+			rows.append([h.name+"  /  "+effect[0],effect[1]])
+		return rows
+	rows.append(["One copy",data.desc])
+	var full := Chips.description(data,Run.STACK_LIMIT)
+	if full != data.desc:
+		rows.append(["%d copies" % Run.STACK_LIMIT,full])
+	var synergy: Dictionary = Run.Synergies.SYNERGIES[data.color]
+	for i in Run.Synergies.TIERS.size():
+		rows.append(["%d %s chips  /  %s" % [Run.Synergies.TIERS[i],data.color,synergy.tiers[i]],synergy.text[i]])
+	return rows
+
+
+# Read any inspector override without starting the level or rolling an event.
+static func city_chance() -> float:
+	var state: SceneState = load("res://scenes/levels/cell_run.tscn").get_state()
+	for i in state.get_node_count():
+		if state.get_node_name(i) == &"CellDirector":
+			for j in state.get_node_property_count(i):
+				if state.get_node_property_name(i,j) == &"event_chance":
+					return state.get_node_property_value(i,j)
+	return Director.DEFAULT_EVENT_CHANCE
+
+
+static func _percent(chance: float) -> String:
+	return str(snappedf(chance,.01)).trim_suffix(".0")+"%"
+
+
+static func event_entries(chance: float) -> Array:
+	var notes := {
+		"blackout":["Streetlights go dark and enemies lose 40% of their sight range.","Use the darkness to slip past patrols. Lights on the new piece can stay on if you used a Light Tuner."],
+		"lockdown":["Two extra guards join the wave. All special terrain stations shut down until the last enemy falls.","Clear the wave to reopen the stations and earn 25 extra Scrap."],
+		"rush":["Enemies move 25% faster. Extra henchmen join the wave (40% of its size, rounded up, with 2 to 6 extras).","Keep an escape route open and save a dash for when the crowd closes in."],
+		"storm":["Lightning targets your position every 4 seconds. A ring marks the impact zone %.1f seconds before the strike." % CityEvents.WARNING,"Step outside the ring. The strike deals 18 damage to you and 115 to enemies, so lure a group inside."],
+		"supply":["A crate lands near you. Look for a green cross on the minimap and walk into the ring before the round ends.","Collect 30 Scrap and recover 25% of your maximum health. You can pick it up even at full health."],
+		"blood":["You take 30% more damage. Each enemy you kill restores 5% of your maximum health.","Finish off wounded enemies to recover health between heavy hits."]
+	}
+	var entries := []
+	var odds := _percent(chance/CityEvents.EVENTS.size())
+	for id in CityEvents.EVENTS:
+		var data: Array = CityEvents.EVENTS[id]
+		var note: Array = notes[id]
+		entries.append({"id":id,"name":data[0],"tag":"City event","tint":data[2],"desc":note[0]+" "+note[1],
+			"stats":[["This event",odds],["Any event",_percent(chance)],["No event",_percent(100.-chance)]],
+			"effects":[["What happens",note[0]],["Field tip",note[1]],
+				["Chance per eligible round","At most one event per round. None in round 1 or boss rounds 10, 20 and 30."]]})
+	return entries
+
+
+const Station = preload("res://scripts/run/station_menu.gd")
+const Stations = preload("res://scripts/run/station_db.gd")
+
+
+static func terrain_entries() -> Array:
+	var entries := []
+	for id in Stations.ITEMS.keys()+["exchange"]:
+		var info := Stations.info(id)
+		var price := "Free"
+		var stats := [["Cost","0 Scrap"],["Uses","Once"],["Interact","E"]]
+		var rows := []
+		match id:
+			"microchips","exchange":
+				var gold: bool = id=="exchange"
+				var cost := Run.Gold.PRICE if gold else Station.PRICE
+				var reroll := Run.Gold.REROLL if gold else Station.REROLL
+				price = "%d Scrap" % cost
+				stats = [["Buy",price],["Reroll","%d Scrap" % reroll],["Purchases","One"]]
+				rows = [
+					["Stock","Choose one of three legendary chips at this rare gold machine." if gold else "Choose one of up to three microchips. If you buy Capacitor, pick the augment that gets the extra charge."],
+					["Rerolls","Pay to refresh the offers before buying. Each reroll costs extra and leaves the machine open."],
+					["Purchase","Buying a chip uses up this machine. Closing the menu keeps its current offers."]]
+			"generator":
+				rows = [["Overload","Cut power for the next wave. At most one working lamp stays on."],
+					["Keep running","Add one option to the next chest. You still pick the usual number of chips. This option is unavailable before the final boss."]]
+			"tuner":
+				rows = [["Choose a color","Set the working lights on the next map piece to one color for a single round."],
+					["Planning ahead","Pick a color that suits your build. Check the Lights tab for how each color affects you and your enemies."]]
+			"vault":
+				stats = [["Cost","0 Scrap"],["Standard","8 seconds"],["Corporate","60 seconds"]]
+				rows = [["When to enter","Clear the wave, then choose one challenge before opening the chest."],
+					["Standard vault","Defeat the guards and spend 8 seconds in the ring for a rare chip. Leaving pauses the timer."],
+					["Corporate vault","Defeat three elites and stay inside for 60 seconds for a legendary chip. Healing stops inside. Leaving forfeits the reward."]]
+			"beacon":
+				rows = [["Summon an elite","After clearing a wave, activate the beacon before opening the chest to summon one Overseer."],
+					["Reward","Defeat the Overseer to earn a rare chip. The round chest stays locked until the fight ends."]]
+			"bounty":
+				rows = [["Next round","Accept one challenge. Clear the next wave without dashing or finish in under 40 seconds to win a rare chip."],
+					["Legendary contracts","Some boards offer a harder challenge for a legendary chip. Read the conditions before accepting. A failed contract still uses up the board."]]
+			"fence":
+				stats = [["Cost","0 Scrap"],["Sell one","+%d Scrap" % Station.SELL],["Uses","Repeatable"]]
+				rows = [["Sell or fuse","Sell one copy or trade two same-color chips for a different chip of that color. Sold corrupted chips cannot drop again this run."],
+					["Legendary fusion","Trade five same-color regular chips for a random legendary of that color, or three corrupted chips for a choice of three legendaries."],
+					["Gold trade","Trade two legendaries for one of five new ones. Fusion consumes the chips you select."]]
+			"rehab":
+				price = "%d / %d Scrap" % [Station.SWAP,Station.UPGRADE]
+				stats = [["Swap","%d Scrap" % Station.SWAP],["Upgrade","%d Scrap" % Station.UPGRADE],["Uses","Once"]]
+				rows = [["Swap","Replace an installed augment with one of the offered alternatives. The replacement occupies the same slot."],
+					["Upgrade","Reduce the selected augment's cooldown by 20% for this run. Each augment can be upgraded once."]]
+			"workbench":
+				price = "%d / %d Scrap" % [Station.UPGRADE,Station.LEVEL_THREE]
+				stats = [["Level 2","%d Scrap" % Station.UPGRADE],["Level 3","%d Scrap" % Station.LEVEL_THREE],["Both levels","%d Scrap" % (Station.UPGRADE+Station.LEVEL_THREE)]]
+				rows = [["Level 2","Reduce your equipped item's cooldown by 20% for this run."],
+					["Level 3","Gain a second charge and an item-specific bonus. Buy both upgrades in order at the same bench or come back later."]]
+			"slots":
+				price = "%d Scrap" % Station.SPIN
+				stats = [["Spin",price],["Jackpot","3%"],["Spins","One"]]
+				rows = [["Prizes","Spin for a regular chip, a corrupted chip, a heal worth 35% of maximum health or an equipment level. If the prize is unavailable, receive 12 Scrap."],
+					["Jackpot","A winning jackpot grants one random legendary chip. Each machine allows one spin."]]
+		var words := price
+		for pair in rows+stats:
+			words += " "+pair[0]+" "+pair[1]
+		entries.append({"id":id,"name":info[0],"caption":info[1],"price":price,"tag":"Special terrain","tint":Station.MINT if price=="Free" else Station.GOLD,"stats":stats,"effects":rows,"desc":words})
+	return entries
+
+
+static func synergy_entries() -> Array:
+	var entries := []
+	for hue in Run.Synergies.SYNERGIES:
+		var data: Dictionary = Run.Synergies.SYNERGIES[hue]
+		var words: String = data.sub+" "+" ".join(data.tiers)+" "+" ".join(data.text)
+		for i in Run.Synergies.TIERS.size():
+			words += " %d chips %s" % [Run.Synergies.TIERS[i],Run.Synergies.TIER_NAMES[i]]
+		entries.append({"id":hue,"name":data.title,"color":hue,"desc":words,"spectrum":data})
+	return entries
+
+
+static func district_entries() -> Array:
+	var data := preload("res://scripts/run/districts.gd").DATA
+	var entries := []
+	for id in data:
+		var info: Array = data[id]
+		var found: bool = id in Run.discovered_districts
+		var rows := [["Discovery","Each city round has a 5% chance to reveal a route. Listen for the hum and investigate flickering objects with E."],
+			["Travel","Unlock the entrance, clear the wave and enter before opening your chest. Use B beside a chest. Up to two visits per run."]]
+		if found:
+			rows = [["Entry",info[4]],["Challenge",info[5]],["Reward",info[6]]]
+			if id=="zero":
+				rows.append(["The Architect","Leave the striped tiles before the lines close. Enter the safe block during Erasure. Deal 180 damage in four seconds during Rebuild to stun the Architect and double your damage."])
+			if id=="zero" and not Run.ghost_riders.is_empty():
+				rows.append(["Recovered fragment","The last train stops at 00:00."])
+		entries.append({"id":id,"name":info[0] if found else "???   /   %02d" % (entries.size()+1),"found":found,
+			"tint":info[1] if found else Color("988da7"),"art":info[3],"tag":"Hidden district","effects":rows,
+			"stats":[["Route","%02d" % (entries.size()+1)],["Found","%d / 7" % Run.discovered_districts.size()],["Status","Visited" if found else "Hidden"]]})
+	return entries
+
+
+static func journal_entries() -> Array:
+	var entries := []
+	var known := Run.discovered_rooms
+	for id in Rooms.ROOMS:
+		var info: Array = Rooms.ROOMS[id]
+		var found: bool = id in known
+		var number := entries.size()+1
+		var rows := [["Discovery","Explore new blocks and listen for a rising hum. Investigate unusual signs and objects with E. Use B beside a round chest."],
+			["Tracking","Approach a hidden entrance to mark it on your minimap. Enter the room to reveal its name and reward here for future runs."]]
+		if found:
+			rows = [["Entry",info[6]],["Reward",info[7]],["Inside","Walk with WASD or click an action to approach the terminal. Press Esc to return to the city."]]
+		entries.append({"id":id,"name":info[0] if found else "???   /   %02d" % number,"found":found,
+			"tint":info[1] if found else Color("988da7"),"art":info[3],"tag":"Discovery journal","effects":rows,
+			"stats":[["Room","%02d" % number],["Found","%d / %d" % [known.size(),Rooms.ROOMS.size()]],["Status","Visited" if found else "Hidden"]]})
+	return entries

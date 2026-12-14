@@ -56,6 +56,7 @@ const ENEMY_SCENES := {
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
 enum Phase { STARTING, FIGHT, CHEST, PICKING }
+var music := preload("res://scripts/run/run_music.gd").new()
 var phase := Phase.STARTING
 var alive: Array = []
 var _locks := {}             # zone index -> {body, shade}
@@ -72,6 +73,8 @@ static func tile_pos(i: float, j: float) -> Vector2:
 
 func _ready() -> void:
 	add_to_group("run_director")
+	add_child(music)
+	add_child(preload("res://scripts/run/city_ambience.gd").new())
 	z_index = -7
 	z_as_relative = false
 	_ui = CanvasLayer.new()
@@ -248,6 +251,7 @@ func _start_round(new_area: bool) -> void:
 		player.on_round_start()
 	_spawn_wave(z if Run.round_num <= ZONES.size() else -1)
 	phase = Phase.FIGHT
+	music.fight()
 	if alive.is_empty():
 		push_warning("RoundDirector: no room to spawn this round's enemies")
 		_round_cleared()
@@ -316,6 +320,7 @@ func on_enemy_down(npc: Node) -> void:
 
 func _round_cleared() -> void:
 	phase = Phase.CHEST
+	music.clear()
 	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	# the chest lands near the player, on open ground
@@ -372,6 +377,7 @@ func _draw_banner(c: Control) -> void:
 	var view := c.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	# always: round and enemies left, top middle
+	preload("res://scripts/run/combat_clock.gd").draw(c, int(Run.combat_seconds), Run.round_num)
 	var top := "ROUND %d" % Run.round_num
 	if phase == Phase.FIGHT:
 		top += "   ·   ENEMIES LEFT %d" % alive.size()

@@ -58,12 +58,15 @@ func _run():
 	await frames(4)
 	check(Gear.EQUIPMENT.size() == 18, "Wrong gear pool")
 	equip("thruster_pack")
+	check(p.abilities.length(4) == 22.0, "Thruster Pack cooldown")
 	Input.action_press("move_right")
 	await frames(26)
 	var base: float = p.velocity.x
 	await frames(90)
 	check(p.position.x < 0 and p.get_slide_collision_count() > 0, "Vent must block walking")
+	p.abilities.disrupt_augments(2.)
 	await press_q()
+	check(p.abilities.blackout_time > 0 and p.thrust_time > 0, "Blackout should allow equipment")
 	check(p.thrust_time > 4.9 and p.abilities.charges[4] == 0, "Q did not start five-second flight")
 	await frames(22)
 	check(is_equal_approx(p.velocity.x, base * 1.5), "Expected 50% speed boost")
@@ -71,6 +74,7 @@ func _run():
 	check(p.position.x > 90 and p.position.x < 250, "Must cross vent and stop at tall wall")
 	Input.action_release("move_right")
 	await frames(160)
+	check(p.abilities.blackout_time == 0, "Blackout should expire")
 	check(p.thrust_time > 0, "Pack expired early")
 	p.velocity = Vector2.ZERO
 	p.position = origin

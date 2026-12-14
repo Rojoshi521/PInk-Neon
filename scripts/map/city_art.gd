@@ -86,6 +86,9 @@ static func texture(file: String) -> Texture2D:
 ## The anchor is the point where the object's base rests on the ground.
 static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 0.84),
 		height := 0.0, fixture := false) -> void:
+	if key == "station_exchange":
+		key = "station_microchips"
+		s.self_modulate = Color(2.1,1.5,.22)
 	var entry: Array = Atlas.REGIONS[key]
 	var rect: Rect2 = entry[1]
 	var paper: bool = entry[0].ends_with(".jpg")

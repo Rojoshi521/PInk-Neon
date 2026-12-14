@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Metro = preload("res://scripts/metro_ui.gd")
 ## Pick an open edge on the map, then one of the compatible cells.
 signal picked(index: int)
 
@@ -15,7 +16,7 @@ const CARD := Vector2(380, 560)
 const PICTURE := Vector2i(352, 300)
 ## The part of a piece the picture shows (piece-local pixels): the 7 x 7 tiles and the tall art
 ## standing at the back.
-const FRAME := Rect2(-922, -428, 1844, 1285)
+const FRAME := Rect2(-1006, -434, 2012, 1369)
 
 var sites := {}
 var selected := Vector2i.ZERO
@@ -83,6 +84,7 @@ class Card extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(MenuAudio.hover)
 		mouse_entered.connect(func(): hover = true)
 		mouse_exited.connect(func(): hover = false)
 
@@ -100,7 +102,8 @@ class Card extends Control:
 		var lift := -12.0 if hover else 0.0
 		var r := Rect2(Vector2(0, lift + (1.0 - appear) * 60.0), size)
 		var a := clampf(appear, 0.0, 1.0)
-		draw_rect(r, Color(0.04, 0.02, 0.06, 0.95 * a))
+		Metro.frame(self,r,8)
+		Metro.stop(self,r.position+Vector2(24,43),Metro.ROUTE[index%6],9)
 		draw_rect(r, Color(col, (1.0 if hover else 0.6) * a), false, 3.0)
 		var x0 := r.position.x
 		var y := r.position.y + 24.0
@@ -140,7 +143,7 @@ class Card extends Control:
 			var machine := ""
 			for prop in PieceBuilder.resolve_cell(piece, c.id).props:
 				if prop[0].begins_with(PieceBuilder.Stations.PREFIX):
-					machine = PieceBuilder.Stations.ITEMS[PieceBuilder.Stations.kind(prop[0])][0]
+					machine = PieceBuilder.Stations.info(PieceBuilder.Stations.kind(prop[0]))[0]
 					break
 			if machine != "":
 				_center(font, machine.to_upper(), y, 17, Color("ffcf73",a))
@@ -228,6 +231,8 @@ func _fit() -> void:
 func select_site(spot: Vector2i) -> void:
 	if not sites.has(spot):
 		return
+	if is_node_ready() and spot != selected:
+		MenuAudio.play("page")
 	selected = spot
 	choices = sites[spot]
 	_clear_cards()
@@ -279,7 +284,8 @@ func _picture(piece: Dictionary) -> SubViewport:
 	holder.y_sort_enabled = true
 	var z := minf(PICTURE.x / FRAME.size.x, PICTURE.y / FRAME.size.y)
 	holder.scale = Vector2(z, z)
-	holder.position = Vector2(PICTURE) / 2.0 - FRAME.get_center() * z
+	var lift: float = piece.get("base_level",0) * CellBuilder.Elevation.STEP
+	holder.position = Vector2(PICTURE) / 2.0 - (FRAME.get_center() - Vector2.DOWN * lift * .7) * z
 	vp.add_child(holder)
 	holder.add_child(PieceBuilder.build(piece, piece.get("seed", 0)))
 	return vp
@@ -312,6 +318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func choose(i: int) -> void:
 	_clear_cards()
 	get_tree().paused = false
+	MenuAudio.play("route")
 	picked.emit(i)
 	queue_free()
 
@@ -323,7 +330,7 @@ func _draw_back() -> void:
 
 func _headings() -> void:
 	var font := ThemeDB.fallback_font
-	_board.draw_string(font, Vector2(22,64), "EXPAND THE CITY", HORIZONTAL_ALIGNMENT_LEFT,-1,46,PINK)
+	_board.draw_string(Metro.font(), Vector2(22,64), "EXPAND THE CITY", HORIZONTAL_ALIGNMENT_LEFT,-1,46,PINK)
 	_board.draw_string(font, Vector2(22,122), "01    CHOOSE A LOCATION", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
 	_board.draw_string(font, Vector2(568,122), "02    PICK A MATCHING CELL", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
 	_board.draw_string(font, Vector2(568,759), "Click a card or press its number to build.   •   Colored routes mark elevated connections.", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
@@ -333,6 +340,7 @@ func _headings() -> void:
 func _map_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
+	var previous = _hover
 	_hover = null
 	for spot in sites:
 		if not _centers.has(spot):
@@ -341,6 +349,8 @@ func _map_input(event: InputEvent) -> void:
 		if d.x + d.y * 2 <= _unit:
 			_hover = spot
 			break
+	if _hover != null and _hover != previous:
+		MenuAudio.hover()
 	if _hover != null and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		select_site(_hover)
 	_map_panel.queue_redraw()
@@ -349,10 +359,10 @@ func _map_input(event: InputEvent) -> void:
 func _draw_map() -> void:
 	var m := _map_panel
 	var rect := Rect2(Vector2.ZERO,m.size)
-	m.draw_rect(rect,Color("101122"))
+	Metro.frame(m,rect,11)
 	m.draw_rect(rect,Color("393a58"),false,2)
 	var font := ThemeDB.fallback_font
-	m.draw_string(font,Vector2(22,41),"CITY MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("e6e6fe"))
+	m.draw_string(Metro.font(),Vector2(22,41),"CITY MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("e6e6fe"))
 	m.draw_string(font,Vector2(22,41),"%d OPEN" % sites.size(),HORIZONTAL_ALIGNMENT_RIGHT,450,18,MINT)
 	for at in _centers:
 		if at != selected:

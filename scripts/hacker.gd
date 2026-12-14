@@ -43,6 +43,7 @@ func _chase(delta: float) -> void:
 		velocity = Vector2.ZERO
 		if previous < RELEASE and _move_t >= RELEASE:
 			sprite.pose(self,0)
+			EnemyAudio.play(self,"hacker_throw")
 			var g := HackGrenade.new()
 			g.thrower = self
 			g.from = global_position + Vector2(sprite.throw_hand.x,0)

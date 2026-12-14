@@ -100,6 +100,7 @@ func _use_ability(_m: float) -> void:
 
 
 func _flood() -> void:
+	EnemyAudio.play(self,"lamp_flood")
 	flood_left = 6.
 	flood_cd = 16.
 	velocity = Vector2.ZERO
@@ -117,6 +118,7 @@ func _flood() -> void:
 
 
 func _launch() -> void:
+	EnemyAudio.play(self,"lamp_launch")
 	var nav := get_world_2d().navigation_map
 	var base := randf()*TAU
 	for i in 3:

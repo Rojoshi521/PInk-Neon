@@ -116,7 +116,7 @@ func _run() -> void:
 		c.click(Vector2(3, 3))
 		c.choose("Halo")
 		var lift := tier * CB.Elevation.STEP
-		c.click(Vector2(3, 3) - Vector2.ONE * lift / 128.0)
+		c.click(Vector2(3, 3) - Vector2.ONE * lift / CB.TILE_W)
 		var lamp = c.built.get_node("Halo2")
 		var foot := CB.tile_pos(3, 3)
 		check(lamp.mount_lift == lift and lamp.position.is_equal_approx(foot - Vector2.DOWN * lift), "Mount L%d" % tier)

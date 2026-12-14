@@ -75,7 +75,16 @@ enum Phase { STARTING, FIGHT, CHEST, PICKING, WON }
 
 ## A fixed map seed (0 = a new map every run).
 @export var map_seed := 0
+## Percentage per city wave after the opener. Boss encounters use their own rules.
+const DEFAULT_EVENT_CHANCE := 30.
+@export_range(0,100,.5) var event_chance := DEFAULT_EVENT_CHANCE
+@export_range(0,100,.5) var secret_chance := 15.
+@export_range(0,100,.5) var district_chance := 5.
+var districts := preload("res://scripts/run/districts.gd").new()
+var secrets := preload("res://scripts/run/secret_rooms.gd").new()
+var events := preload("res://scripts/run/city_events.gd").new()
 
+var music := preload("res://scripts/run/run_music.gd").new()
 var phase := Phase.STARTING
 var alive: Array = []
 var layout: MapLayout
@@ -94,13 +103,18 @@ var stations
 var last_piece: Node2D
 var _station_round := 2
 var _station_pool := []
+@export var exploration_enabled := true
 
 
 func _ready() -> void:
 	add_to_group("run_director")
+	add_child(music)
+	add_child(preload("res://scripts/run/city_ambience.gd").new())
 	z_index = -7
 	z_as_relative = false
 	rng.seed = map_seed if map_seed != 0 else randi()
+	events.rng.seed = rng.seed ^ 0xCAFE12
+	add_child(events)
 	_preload_enemies()
 	_ui = CanvasLayer.new()
 	_ui.layer = 5
@@ -115,6 +129,10 @@ func _ready() -> void:
 	stations = preload("res://scripts/run/station_hub.gd").new()
 	add_child(stations)
 	stations.setup(_player(), _world(), self)
+	add_child(secrets)
+	secrets.setup(self)
+	add_child(districts)
+	districts.setup(self)
 	var themes := CellDB.themes()
 	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
 	_station_round = rng.randi_range(2,3)
@@ -135,9 +153,38 @@ func _ready() -> void:
 	_start_round()
 
 
+const Patrol = preload("res://scripts/run/city_patrol.gd")
+var search_delay := 0.
+
 func _physics_process(delta: float) -> void:
-	if phase == Phase.FIGHT and not picker and not stations.menu:
+	if phase == Phase.FIGHT and districts.active=="" and not picker and not stations.menu:
 		Run.advance_combat_clock(delta, _player())
+		events.tick(delta)
+	if exploration_enabled and not arena and not stations.menu:
+		search_delay -= delta
+		if search_delay <= 0:
+			search_delay = 4.
+			if phase == Phase.FIGHT:
+				_focus_search(alive)
+			if not stations.encounter.is_empty():
+				_focus_search(stations.guards)
+
+func _focus_search(group: Array) -> void:
+	var actor := _player()
+	if not actor:
+		return
+	var focus := Patrol.block(actor.global_position)
+	for enemy in group:
+		if not is_instance_valid(enemy) or not enemy.patrol:
+			continue
+		var route = enemy.patrol
+		var active: bool = group.size() <= 3 and not actor.invisible and actor.state != "crouch"
+		if route.searching != active or (active and route.search_block != focus):
+			route.searching = active
+			route.search_block = focus
+			if enemy.state == enemy.State.WANDER:
+				enemy.walking = false
+				enemy.pause_timer = 0.
 
 
 func _process(delta: float) -> void:
@@ -214,7 +261,6 @@ func _rebake_nav() -> void:
 	if nav == null:
 		return
 	var map := get_world_2d().navigation_map
-	var before := NavigationServer2D.map_get_iteration_id(map)
 	var floors := []
 	for at in order:
 		var o := MapLayout.tile_origin(at)
@@ -233,6 +279,7 @@ func _rebake_nav() -> void:
 			outline[i] += ARENA_ORIGIN
 		nav.floor_outline = outline
 	await get_tree().physics_frame
+	var before := NavigationServer2D.map_get_iteration_id(map)
 	nav.rebake()
 	for i in 120:
 		await get_tree().physics_frame
@@ -245,6 +292,10 @@ func _rebake_nav() -> void:
 		probe = arena.get_node("PlayerStart").global_position
 	for i in 300:
 		await get_tree().physics_frame
+		# A scene change can leave an empty map (closest point = origin)
+		# or the previous region in the current navigation iteration.
+		if NavigationServer2D.map_get_closest_point_owner(map, probe) != nav.get_rid():
+			continue
 		if NavigationServer2D.map_get_closest_point(map, probe).distance_to(probe) < 400.0:
 			break
 
@@ -258,16 +309,16 @@ func _relocate(point: Vector2, deck: Node = null) -> void:
 	actor.on_piece = deck
 	actor.global_position = point
 	actor._update_height()
+	actor.reset_travel_history()
 	actor.get_node("Camera2D").reset_smoothing()
 
 
-func _enter_arena(id: String) -> void:
+func _load_arena(cell: Dictionary) -> void:
 	phase = Phase.STARTING
 	while _player()._vaulting:
 		await get_tree().physics_frame
 	return_position = _player().global_position
 	return_piece = _player().on_piece
-	var cell := CellDB.BossCells.make(id)
 	arena = CellBuilder.build(cell)
 	arena.position = ARENA_ORIGIN
 	var rim := preload("res://scripts/map/city_rim.gd").new()
@@ -278,6 +329,11 @@ func _enter_arena(id: String) -> void:
 	_world().add_child(arena)
 	_relocate(arena.get_node("PlayerStart").global_position)
 	await _rebake_nav()
+
+
+func _enter_arena(id: String) -> void:
+	var cell := CellDB.BossCells.make(id)
+	await _load_arena(cell)
 	stations.start_round(arena)
 	_player().on_round_start()
 	var boss := ArenaBoss.new()
@@ -288,6 +344,7 @@ func _enter_arena(id: String) -> void:
 	history.append({"round":Run.round_num,"spot":newest,"theme":cell.theme,"layout":cell.name,"cells":[cell.id]})
 	_banner(boss.display_name.to_upper(),CellDB.BossCells.SPECS[id][1].to_upper())
 	phase = Phase.FIGHT
+	music.fight(id)
 
 
 func _leave_arena() -> void:
@@ -299,17 +356,34 @@ func _leave_arena() -> void:
 	await get_tree().physics_frame
 
 func _start_round() -> void:
-	stations.start_round(last_piece)
+	var event := events.roll(Run.round_num,event_chance)
+	var power_out: bool = event=="blackout" or stations.next_power=="dark"
+	stations.start_round(last_piece,event=="blackout")
+	secrets.start_piece(last_piece,power_out)
+	districts.offer(last_piece,event)
 	var piece: Dictionary = layout.pieces[newest]
-	history.append({"round": Run.round_num, "spot": newest, "theme": piece.theme, "layout": piece.layout,
+	history.append({"round": Run.round_num, "event":event, "spot": newest, "theme": piece.theme, "layout": piece.layout,
 		"cells": piece.cells.map(func(c): return c.id)})
 	var title := String(CellDB.THEMES[piece.theme][0])
 	_banner("ROUND %d" % Run.round_num, title if Run.round_num == 1 else "NEW PIECE: " + title)
 	var player := _player()
 	if player:
 		player.on_round_start()
-	_spawn_wave()
+	var roster := Run.wave_roster()
+	events.begin(self,event,roster)
+	if event!="":
+		_banner(events.EVENTS[event][0],events.status())
+	if stations.bounty == "elite":
+		for i in 3:
+			roster.push_front(Difficulty.ENDLESS_ELITES.pick_random())
+	_spawn_wave(roster)
+	# A late navigation sync should not award an empty wave. Retry the
+	# original roster only if no enemies were placed.
+	if alive.is_empty() and not roster.is_empty():
+		await _rebake_nav()
+		_spawn_wave(roster)
 	phase = Phase.FIGHT
+	music.fight()
 	if alive.is_empty():
 		push_warning("CellDirector: no room to spawn this round's enemies")
 		_round_cleared()
@@ -348,11 +422,11 @@ func _keep_loaded() -> void:
 			_enemy_scene(kind)
 
 
-func _spawn_wave() -> void:
+func _spawn_wave(roster: Array) -> void:
 	var player := _player()
 	var nav_map := get_world_2d().navigation_map
 	var used: Array = []
-	for kind in Run.wave_roster():
+	for kind in roster:
 		var spot = _spawn_spot(player, nav_map, used)
 		if spot == null:
 			continue
@@ -362,6 +436,11 @@ func _spawn_wave() -> void:
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
 		get_parent().add_child(e)
+		events.modify(e)
+		if exploration_enabled:
+			e.patrol = Patrol.new(order, alive.size())
+		if stations.bounty == "elite" and alive.size()<3:
+			e.set_meta("extra_elite",true)
 		alive.append(e)
 		Explosion.blast(get_parent(), spot, 90.0, 0.0, BARRIER_COLOR, {})
 
@@ -411,6 +490,9 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 ## Called by every enemy that goes down for good.
 func register_reinforcement(caller: Node, guard: Node) -> void:
 	if alive.has(caller) and not alive.has(guard):
+		if exploration_enabled and not arena and guard.has_method("_wander") and guard.patrol == null:
+			guard.patrol = Patrol.new(order, alive.size())
+		events.modify(guard)
 		alive.append(guard)
 
 
@@ -419,19 +501,34 @@ func on_enemy_down(npc: Node) -> void:
 	if not alive.has(npc):
 		return
 	alive.erase(npc)
+	if alive.size() == 3:
+		search_delay = 0.
+	if npc.get("boss_id")=="architect":
+		npc.create_tween().tween_interval(.65).finished.connect(npc.queue_free)
 	if npc is ArenaBoss:
+		if npc.boss_id=="prism": districts.prism_down = true
+		Run.skills.award(Run.character)
 		npc.create_tween().tween_interval(1.6).finished.connect(npc.queue_free)
 	if phase == Phase.FIGHT and alive.is_empty():
-		_round_cleared()
+		if districts.active!="":
+			districts.cleared()
+		else:
+			_round_cleared()
 
 
 func _round_cleared() -> void:
+	events.finish()
 	stations.end_round()
 	var player := _player()
 	if Run.round_num == VICTORY_ROUND and arena:
 		phase = Phase.WON
+		music.clear(true)
 		player.invulnerable = 10.
-		_banner("RUN COMPLETE", "YOU SURVIVED %d ROUNDS" % VICTORY_ROUND)
+		MenuAudio.play("reward")
+		var first_clear := not Run.gold_unlocked
+		if first_clear:
+			Run.unlock_gold()
+		_banner("RUN COMPLETE", "+1 SKILL POINT   /   CORRUPTION KING UNLOCKED FOR FUTURE RUNS" if first_clear else "30 ROUNDS   /   +1 SKILL POINT")
 		run_won.emit()
 		# a moment to take it in, then back to the main menu for a fresh run
 		var back := create_tween()
@@ -440,16 +537,35 @@ func _round_cleared() -> void:
 		back.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 		return
 	phase = Phase.CHEST
-	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
+	music.clear()
+	if arena:
+		MenuAudio.play("reward")
+		_banner("BOSS DEFEATED", "+1 SKILL POINT    /    P  SKILL TREE    /    E  OPEN CHEST")
+	else:
+		_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
 	var nav_map := get_world_2d().navigation_map
 	var spot: Vector2 = player.global_position if player else Vector2.ZERO
+	var lift: float = player.height if player else 0.
+	var surface = player.on_piece if player else null
 	for attempt in 30:
-		var want: Vector2 = spot + Vector2.RIGHT.rotated(randf() * TAU) * Vector2(1.0, 0.5) * randf_range(160.0, 260.0)
+		# Keep the drop within the interaction ellipse, even on a narrow stair.
+		var want: Vector2 = spot + Vector2.RIGHT.rotated(randf() * TAU) * Vector2(1.0, 0.5) * randf_range(85.0, 110.0)
 		var p := NavigationServer2D.map_get_closest_point(nav_map, want)
-		if p.distance_to(want) < 25.0:
+		if p.distance_to(want) < 25.0 and ((p-spot)*Vector2(1,2)).length() <= 115.:
+			if player and player.test_move(player.global_transform,p-spot):
+				continue
+			# Keep the reward on the player's side of a wall or overpass.
+			var floor_at := CellBuilder.WalkableScript.level_height(get_tree(),p,surface)
+			if floor_at[1] != surface or absf(floor_at[0]-lift) > 45.:
+				continue
 			spot = p
+			lift = floor_at[0]
 			break
 	chest = Chest.new()
+	chest.golden = arena != null
+	chest.lift = lift
+	if surface:
+		chest.z_index = 1
 	chest.director = self
 	_world().add_child(chest)
 	chest.global_position = spot
@@ -459,8 +575,11 @@ func _round_cleared() -> void:
 func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
+	if arena:
+		picker = preload("res://scripts/run/gold_picker.gd").offer(self,Run.roll_gold(3),"BOSS REWARD  /  CHOOSE ONE")
+		await picker.done
 	var p := ChipPicker.new()
-	p.prepare_chest(stations.chest_bonus)
+	p.prepare_chest(stations.chest_bonus,arena == null)
 	p.picked.connect(_on_chips_picked)
 	picker = p
 	add_child(p)
@@ -521,6 +640,8 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 func _station_offer() -> String:
 	if Run.round_num < _station_round:
 		return ""
+	if rng.randf() < .05:
+		return "exchange"
 	if _station_pool.is_empty():
 		_station_pool = PieceBuilder.Stations.ITEMS.keys()
 		PieceBuilder._shuffle(_station_pool, rng)
@@ -582,17 +703,25 @@ func _banner(text: String, sub: String) -> void:
 func _draw_banner(c: Control) -> void:
 	var view := c.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
+	events.draw_sky(c)
 	var top := "ROUND %d / %d" % [Run.round_num, VICTORY_ROUND]
-	var seconds := int(Run.combat_seconds)
-	top += "   ·   %02d:%02d" % [seconds/60, seconds%60]
+	preload("res://scripts/run/combat_clock.gd").draw(c, int(Run.combat_seconds), Run.round_num)
 	if phase == Phase.FIGHT:
-		if arena and not alive.is_empty():
+		if districts.active!="" and districts.active!="zero":
+			top = districts.field.status()
+		elif arena and not alive.is_empty():
 			var boss = alive[0]
 			top += "   ·   " + boss.display_name.to_upper()
 			var bar := Rect2(view.x*.5-210,111,420,9)
 			c.draw_rect(bar.grow(2),Color("0c0c1e"))
 			bar.size.x *= boss.health/boss.max_health
 			c.draw_rect(bar,Color("ff419a"))
+			if districts.active=="zero":
+				top = "DISTRICT 00   /   THE ARCHITECT   /   "+("II" if boss.phase_two else "I")
+				var message: String = boss.status()
+				var at := Vector2(view.x*.5-font.get_string_size(message,0,-1,20).x*.5,151)
+				c.draw_string_outline(font,at,message,0,-1,20,6,Color.BLACK)
+				c.draw_string(font,at,message,0,-1,20,Color.WHITE)
 		else:
 			top += "   ·   ENEMIES LEFT %d" % alive.size()
 	elif phase == Phase.CHEST:
@@ -604,10 +733,12 @@ func _draw_banner(c: Control) -> void:
 		return
 	var a := 1.0 if phase == Phase.WON else clampf(_banner_t / 0.5, 0.0, 1.0) * clampf((3.5 - _banner_t) / 0.25, 0.0, 1.0)
 	var y := view.y * 0.3
-	var w := font.get_string_size(_banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
+	var display := preload("res://scripts/metro_ui.gd").font()
+	var accent: Color = events.EVENTS[events.active][2] if events.active!="" else Color(1,.3,.75)
+	var w := display.get_string_size(_banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
 	c.draw_rect(Rect2(0, y - 80, view.x, 130), Color(0, 0, 0, 0.45 * a))
-	c.draw_string_outline(font, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, 10, Color(0, 0, 0, a))
-	c.draw_string(font, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(1, 0.3, 0.75, a))
+	c.draw_string_outline(display, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, 10, Color(0, 0, 0, a))
+	c.draw_string(display, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(accent,a))
 	var w2 := font.get_string_size(_banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 	c.draw_string_outline(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, a))
 	c.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 40), _banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.95, a))
@@ -622,7 +753,7 @@ func _reachable(nav_map: RID, player: Node2D, spot: Vector2) -> bool:
 	var deck = player.on_piece
 	if deck:
 		if deck.modular:
-			var route: Array = deck.route_to(null)
+			var route: Array = deck.route_to_ground()
 			if not route.is_empty():
 				deck = route.back()
 		target = deck.entry_point()

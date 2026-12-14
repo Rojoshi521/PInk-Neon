@@ -43,6 +43,7 @@ func _run():
 	await physics_frame
 	n._set_state(n.State.CHASE)
 	n.facing = "e"
+	check(n._can_aim_walk() == false, "Rigged pigeon has no frame-based aim walk")
 	n._shoot()
 	n._chase(.34)
 	check(n.facing=="w" and get_nodes_in_group("enemy_bullet").is_empty(),"Turns before shot")

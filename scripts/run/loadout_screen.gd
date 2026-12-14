@@ -19,9 +19,10 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	var picker := CharacterPicker.new()
-	add_child(picker)
-	Run.character = await picker.picked
+	if not Run.roster_confirmed:
+		var picker := CharacterPicker.new()
+		add_child(picker)
+		Run.character = await picker.picked
 	Run.augments = []
 	var a := OfferPicker.new()
 	a.kind = "augment"

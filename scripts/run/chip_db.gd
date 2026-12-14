@@ -15,13 +15,18 @@ extends RefCounted
 const COLORS := {
 	"pink": Color(1.0, 0.3, 0.75), "red": Color(1.0, 0.25, 0.25), "orange": Color(1.0, 0.6, 0.15),
 	"purple": Color(0.75, 0.4, 1.0), "blue": Color(0.3, 0.7, 1.0), "green": Color(0.35, 1.0, 0.4),
-	"corrupted": Color(1.0, 0.15, 0.25),
+	"corrupted": Color.BLACK,
 }
 const GROUP_NAMES := {
 	"pink": "LIGHT & NEURAL", "red": "WEAPONS & OFFENSE", "orange": "MOVEMENT & AGILITY",
 	"purple": "ABILITIES & COOLDOWNS", "blue": "SHIELDS & DEFENSE", "green": "HEALTH & RECOVERY",
 	"corrupted": "CORRUPTED",
 }
+
+# Black shells need contrasting lettering on the dark train displays.
+static func ink(hue: String) -> Color:
+	return Color("cbd1da") if hue == "corrupted" else COLORS[hue]
+
 
 # {n} displays the total at the chosen copy count. Special effects use the
 # first copy's value plus a step per extra copy (defaults to the same value).
@@ -87,7 +92,7 @@ const DEFINITIONS := [
 	{"id": "vampire", "color": "green", "name": "VAMPIRE", "desc": "Heal {n} HP per kill.", "value": 8, "mods": {}},
 	{"id": "metabolism", "color": "green", "name": "METABOLISM", "desc": "Temporary pickup buffs last {n}% longer.", "mods": {"buff_time": 0.30}},
 	{"id": "transfusion", "color": "green", "name": "TRANSFUSION", "desc": "Critical hits have a 25% chance to restore {n} HP.", "value": 4, "mods": {}},
-	{"id": "harvest", "color": "green", "name": "HARVEST", "desc": "Each elite kill adds {n} max HP for this run.", "value": 10, "mods": {}},
+	{"id": "harvest", "color": "green", "name": "HARVEST", "desc": "Each elite kill adds {n} max HP for this run, up to +{cap} HP.", "value": 10, "mods": {}},
 	{"id": "parasite", "color": "green", "name": "PARASITE", "desc": "Heal for {n}% of damage dealt to marked enemies.", "value": 0.08, "mods": {}},
 	{"id": "pacemaker", "color": "green", "name": "PACEMAKER", "desc": "After 6s without taking damage, regenerate {n} HP per second.", "value": 8, "mods": {}},
 	{"id": "symbiosis", "color": "green", "name": "SYMBIOSIS", "desc": "Heal {n} HP per 10 shield points restored.", "value": 2, "mods": {}},
@@ -134,8 +139,14 @@ static func power(chip: Dictionary, n: int) -> float:
 	return chip.value + (n - 1) * chip.get("step", chip.value)
 
 
+static func harvest_cap(n: int) -> int:
+	return 100 + 20 * (n - 1) if n > 0 else 0
+
+
 static func description(chip: Dictionary, n: int) -> String:
 	var template: String = chip.template
+	if chip.id == "harvest":
+		template = template.replace("{cap}", str(harvest_cap(n)))
 	if not "{n}" in template:
 		return chip.desc
 	var value: float

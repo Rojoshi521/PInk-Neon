@@ -45,6 +45,7 @@ func _use_ability(_m: float) -> void:
 	nameplate.health = health
 	frenzy = DURATION
 	cooldown = frenzy_cooldown
+	EnemyAudio.play(self,"brute_frenzy")
 	_say("FRENZY","orange")
 
 
@@ -80,7 +81,7 @@ func _reachable(radius: float) -> bool:
 	if (offset*Vector2(1,1.55)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -105,6 +106,8 @@ func _chase(delta: float) -> void:
 	anim_action = "idle"
 	var before := swing
 	swing += delta*(1.65 if frenzy > 0 else 1.0)
+	if before < CONTACT and swing >= CONTACT:
+		EnemyAudio.play(self,"brute",EnemyAudio.Lane.ATTACK)
 	if before < CONTACT and swing >= CONTACT and _reachable(124):
 		var to_target := player.global_position-global_position
 		if strike_dir.dot(to_target.normalized()) > .62:

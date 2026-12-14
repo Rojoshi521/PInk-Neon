@@ -67,6 +67,7 @@ func _chase(delta: float) -> void:
 		return
 	if emp_timer <= 0 and _can_see_player(true) and global_position.distance_to(player.global_position) <= aim_range:
 		if pressure_cd <= 0:
+			EnemyAudio.play(self,"chemist_pressure")
 			_begin("pressure")
 			return
 		if cocktail_cd <= 0 and mix.is_empty():
@@ -109,6 +110,7 @@ func _advance(dt: float) -> void:
 	match action:
 		"cocktail":
 			if before < .46 and elapsed >= .46:
+				EnemyAudio.play(self,"chemist_mix")
 				var options := Compound.values()
 				options.shuffle()
 				mix = options.slice(0,2)
@@ -117,6 +119,7 @@ func _advance(dt: float) -> void:
 				action = ""
 		"pressure":
 			if elapsed >= 1.5:
+				EnemyAudio.play(self,"chemist_ring")
 				_release()
 				_begin("exhausted")
 		"exhausted":
@@ -124,6 +127,7 @@ func _advance(dt: float) -> void:
 				action = ""
 		"reflux":
 			if before < .46 and elapsed >= .46:
+				EnemyAudio.play(self,"chemist_spit")
 				_glob(spit_target,sprite.mouth,chemical,false)
 			if elapsed >= .76:
 				action = ""

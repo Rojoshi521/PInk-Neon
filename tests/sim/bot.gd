@@ -34,6 +34,9 @@ var damage_taken := 0.0
 var _last_hp := -1.0
 var shots := 0
 var abilities_used := 0
+var range_factor := 0.8
+var tactical_mobility := false
+var wait_for_drop_from := 1
 
 
 func _ready() -> void:
@@ -55,7 +58,15 @@ func _physics_process(delta: float) -> void:
 	# pickers pause the game: choose at random
 	if director.picker != null and is_instance_valid(director.picker):
 		_release_all()
+		if director.picker.get_script() == director.PiecePicker and not director.picker.sites.is_empty():
+			var sites: Array = director.picker.sites.keys()
+			director.picker.select_site(sites[rng.randi() % sites.size()])
+		if director.picker._cards.is_empty():
+			return
 		director.picker.choose(rng.randi() % director.picker._cards.size())
+		return
+	if is_instance_valid(director.stations.menu):
+		director.stations.close()
 		return
 	if get_tree().paused:
 		return
@@ -79,7 +90,7 @@ func _fight(delta: float) -> void:
 	var nearest: Node2D = null
 	var bd := INF
 	var nd := INF
-	for e in director.alive:
+	for e in (director.stations.guards if director.stations.encounter != "" else director.alive):
 		if not is_instance_valid(e) or e.get("dead") == true:
 			continue
 		var dd: float = pos.distance_to(e.global_position)
@@ -121,7 +132,7 @@ func _fight(delta: float) -> void:
 		else:
 			want = (to.orthogonal() * _strafe + to * (0.25 if d > 550.0 else 0.0)).normalized()
 	_move(_unstick(want, delta))
-	_set_fire(sees and d < player.weapon_range() * 0.8)
+	_set_fire(sees and d < player.weapon_range() * range_factor)
 	# someone right on top of us: dash away
 	Input.action_release("dash")
 	if nearest and nd < 170.0 and player.dash_charges > 0 and player.dash_timer <= 0.0:
@@ -150,11 +161,28 @@ func _use_one() -> void:
 		if ab.slots[i] == "" or ab.charges[i] <= 0 or player._vaulting:
 			continue
 		var before: int = ab.charges[i]
+		var original_aim = player.aim_override
+		if tactical_mobility and ab.slots[i] in ["blink","kinetic_slam","thruster_pack"]:
+			var foe := _nearest_enemy()
+			if not foe:
+				continue
+			var offset := foe.global_position - player.global_position
+			if ab.slots[i] == "kinetic_slam":
+				if offset.length() > 380:
+					continue
+				player.aim_override = foe.global_position - Vector2(0,80+player.height)
+			elif offset.length() > 280:
+				continue
+			elif ab.slots[i] == "blink":
+				player.aim_override = player.global_position - offset.normalized()*320 - Vector2(0,80+player.height)
 		if i == ab.EQ:
 			ab.use_equipment()
 		else:
 			ab.use(i)
+		player.aim_override = original_aim
 		if ab.charges[i] < before:
+			if has_method("record_cast"):
+				call("record_cast",ab.slots[i])
 			abilities_used += 1
 			return
 
@@ -209,8 +237,12 @@ func _go_to_chest(delta: float) -> void:
 	if chest == null or not is_instance_valid(chest):
 		_move(Vector2.ZERO)
 		return
-	if chest._near:
+	# A falling chest cannot be opened yet. Avoid stepping off a ledge to
+	# find an approach point when the current position is already in reach.
+	if chest._near or (get_node("/root/Run").round_num >= wait_for_drop_from and chest.within_reach(player)):
 		_move(Vector2.ZERO)
+		if not chest._near:
+			return
 		_interact_t -= delta
 		if _interact_t <= 0.0:
 			_interact_t = 0.3

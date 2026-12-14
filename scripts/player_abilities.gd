@@ -39,6 +39,12 @@ var _augment_scale := 1.0
 var _capacitors := [0, 0, 0, 0]
 var _pending_uses := 0
 var hacked_time := 0.0
+var blackout_time := 0.0
+
+
+func disrupt_augments(seconds: float) -> void:
+	blackout_time = maxf(blackout_time, seconds)
+	_pending_uses &= 1 << EQ
 
 
 func hack(seconds: float) -> void:
@@ -136,7 +142,7 @@ func dmg_mult() -> float:
 const DAMAGE := {
 	"spectral_pulse":40.0, "life_drain":20.0, "contagion":10.0, "repulsion":15.0,
 	"singularity":80.0, "kinetic_slam":50.0, "afterimage_aug":60.0,
-	"ricochet_array":20.0, "execution":60.0, "sentry_turret":10.0, "seeker_drone":80.0,
+	"ricochet_array":18.0, "execution":60.0, "sentry_turret":10.0, "seeker_drone":80.0,
 	"rail_cannon":150.0, "nanite_canister":12.0,
 }
 
@@ -177,6 +183,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var pending_uses := _pending_uses if hacked_time <= 0 else 0
+	if blackout_time > 0:
+		pending_uses &= 1 << EQ
+		blackout_time = maxf(0., blackout_time - delta)
 	hacked_time = maxf(0.0, hacked_time - delta)
 	_pending_uses = 0
 	_clock += delta
@@ -227,7 +236,7 @@ func _physics_process(delta: float) -> void:
 
 
 func use(i: int) -> void:
-	if hacked_time > 0 or i >= Run.augment_limit():
+	if hacked_time > 0 or blackout_time > 0 or i >= Run.augment_limit():
 		return
 	var a := aug(i)
 	var id: String = a.id
@@ -249,6 +258,12 @@ func use(i: int) -> void:
 	if id == "neural_echo" and last_id == "":
 		player._say("NOTHING TO ECHO", "purple")
 		return
+	if id == "blink":
+		target = _blink_destination(1.0)
+		if target.is_empty():
+			player._say("NO LANDING", "orange")
+			return
+	Run.augments_used += 1
 	charges[i] -= 1
 	if cd_left[i] <= 0.0:
 		cd_left[i] = length(i)
@@ -257,6 +272,7 @@ func use(i: int) -> void:
 			if j != i:
 				charges[j] = max_charges(j)
 				cd_left[j] = 0.0
+		player.sfx.cast(id)
 		player._say("REBOOT", "purple")
 		CastFX.play(_world(), id, player.global_position)
 	else:
@@ -268,6 +284,8 @@ func use(i: int) -> void:
 		# purple Ascension, Neural Overdrive: everything echoes at 50%
 		if overdrive_time > 0.0:
 			_repeat(id, 0.5)
+	if "copy_paste" in Run.gold:
+		_repeat(id,1.,.5)
 	# Only a committed augment use counts. Automatic repeats bypass use().
 	if Run.has("stem_cells") and _clock + 0.000001 >= _stem_cells_ready_at:
 		_stem_cells_ready_at = _clock + 5.0
@@ -303,9 +321,9 @@ func use(i: int) -> void:
 
 
 # Repeat an augment for purple Major or Neural Overdrive.
-func _repeat(id: String, eff: float) -> void:
-	get_tree().create_timer(0.35).timeout.connect(func():
-		if player and not player.dead:
+func _repeat(id: String, eff: float, delay := .35) -> void:
+	get_tree().create_timer(delay,false).timeout.connect(func():
+		if player and not player.dead and blackout_time <= 0:
 			var a := AugDB.get_aug(id)
 			var t = null
 			if a.target == "enemy":
@@ -316,12 +334,18 @@ func _repeat(id: String, eff: float) -> void:
 				t = target_light()
 				if t == null:
 					return
-			_activate(id, eff, t))
+			if id == "reboot_aug":
+				for j in Run.augment_limit():
+					if slots[j] != id:
+						charges[j] = max_charges(j)
+						cd_left[j] = 0.
+			else:
+				_activate(id, eff, t))
 
 
 ## G: start Neural Overdrive if it's charged (purple Ascension).
 func try_overdrive() -> void:
-	if not overdrive_ready:
+	if not overdrive_ready or blackout_time > 0:
 		return
 	overdrive_ready = false
 	_od_used = [false, false, false, false]
@@ -329,6 +353,7 @@ func try_overdrive() -> void:
 	for i in Run.augment_limit():
 		charges[i] = max_charges(i)
 		cd_left[i] = 0.0
+	player.sfx.cast("overdrive")
 	player._say("NEURAL OVERDRIVE", "purple")
 
 
@@ -405,12 +430,14 @@ func _world() -> Node:
 # ---------------------------------------------------------------- the augments
 
 func _activate(id: String, eff: float, target) -> void:
+	player.sfx.cast(id,eff < 1.0)
 	var p = player
 	var info := _info()
 	match id:
 		# ---- pink
 		"blackout":
 			var r := 900.0 * area_mult()
+			get_tree().call_group("secret_controller","blackout_pulse",p.global_position,r,8.0*dur()*eff)
 			CastFX.play(_world(), id, p.global_position, r)
 			for l in get_tree().get_nodes_in_group("light_fixture"):
 				if l.has_method("switch_off") and l.global_position.distance_to(p.global_position) < r:
@@ -543,7 +570,7 @@ func _activate(id: String, eff: float, target) -> void:
 		"phase_dash":
 			p.phase_dash(eff)
 		"blink":
-			_blink(eff)
+			_blink(target if target is Array else _blink_destination(eff))
 		"kinetic_slam":
 			var to2: Vector2 = mouse_floor() - p.global_position
 			var reach2 := 420.0 * rng()
@@ -618,6 +645,8 @@ func _activate(id: String, eff: float, target) -> void:
 
 ## Kinetic Slam lands: the shockwave (called by the player when he touches down).
 func slam_landed(at: Vector2, dmg: float, r: float) -> void:
+	player.invulnerable = maxf(player.invulnerable, 0.35)
+	player.sfx.cast("landing")
 	CastFX.play(_world(), "kinetic_slam", at, r)
 	var info := _info()
 	info["stagger"] = 0.6
@@ -626,7 +655,7 @@ func slam_landed(at: Vector2, dmg: float, r: float) -> void:
 
 
 # Blink: teleport toward the mouse (not out of the open area).
-func _blink(eff: float) -> void:
+func _blink_destination(eff: float) -> Array:
 	var p = player
 	var to: Vector2 = mouse_floor() - p.global_position
 	if to.length() < 10.0:
@@ -646,22 +675,31 @@ func _blink(eff: float) -> void:
 		var sq := PhysicsShapeQueryParameters2D.new()
 		sq.shape = shape
 		sq.transform = Transform2D(0.0, Vector2(1.0, 0.5), 0.0, spot)
-		sq.collision_mask = 1 | 16
+		var floor_at := Walkable.level_height(get_tree(), spot, p.on_piece)
+		sq.collision_mask = 1 if floor_at[1] != null else 1 | Walkable.GROUND_BLOCK_LAYER
 		sq.exclude = [p.get_rid()]
-		if space.intersect_shape(sq, 1).is_empty() and Walkable.level_height(get_tree(), spot, null)[1] == null:
-			Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
-			CastFX.play(_world(), "exit", p.global_position)
-			CastFX.play(_world(), "blink", spot)
-			p.global_position = spot
-			p.on_piece = null
-			p._update_height()
-			p.invulnerable = maxf(p.invulnerable, 0.25)
-			Explosion.blast(_world(), spot, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
-			var cam := p.get_node_or_null("Camera2D") as Camera2D
-			if cam:
-				cam.reset_smoothing()
-			return
+		if space.intersect_shape(sq, 1).is_empty():
+			return [spot, floor_at[1]]
 		d -= 15.0
+	return []
+
+
+func _blink(landing: Array) -> void:
+	if landing.is_empty():
+		return
+	var p = player
+	var spot: Vector2 = landing[0]
+	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+	CastFX.play(_world(), "exit", p.global_position - Vector2(0,p.height))
+	p.global_position = spot
+	p.on_piece = landing[1]
+	p._update_height()
+	CastFX.play(_world(), "blink", spot - Vector2(0,p.height))
+	p.invulnerable = maxf(p.invulnerable, 0.25)
+	Explosion.blast(_world(), spot, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+	var cam := p.get_node_or_null("Camera2D") as Camera2D
+	if cam:
+		cam.reset_smoothing()
 
 
 # ---------------------------------------------------------------- chips that touch cooldowns
@@ -731,9 +769,13 @@ func _aim_dir() -> Vector2:
 
 
 func equipment_bonus() -> String:
+	return equipment_bonus_for(aug(EQ).get("color",""))
+
+
+static func equipment_bonus_for(color: String) -> String:
 	return {"red":"35% more equipment damage.", "orange":"Recover one dash.",
 		"purple":"Reduce augment timers by 4 seconds.", "blue":"Gain 25 overshield for 8 seconds.",
-		"green":"Heal 15 HP.", "pink":"Reduce exposure by 35."}.get(aug(EQ).get("color",""),"")
+		"green":"Heal 15 HP.", "pink":"Reduce exposure by 35."}.get(color,"")
 
 
 func use_equipment() -> void:
@@ -749,6 +791,8 @@ func use_equipment() -> void:
 		if target == null:
 			player._say("NO TARGET", "red")
 			return
+	player.sfx.cast(id)
+	Run.augments_used += 1
 	charges[EQ] -= 1
 	if cd_left[EQ] <= 0.0:
 		cd_left[EQ] = length(EQ)
@@ -872,10 +916,18 @@ func use_equipment() -> void:
 		StatusFX.attach(p, id)
 
 
+func clear_beacon() -> void:
+	if is_instance_valid(_beacon):
+		_beacon.queue_free()
+		cd_left[EQ] = length(EQ)
+	_beacon = null
+
+
 ## Extraction Beacon: back to the beacon (then its cooldown starts).
 func _beacon_return() -> void:
 	if hacked_time > 0:
 		return
+	player.sfx.cast("recall")
 	CastFX.play(_world(), "exit", player.global_position)
 	CastFX.play(_world(), "recall", _beacon.global_position - Vector2.DOWN * _beacon.mount_height)
 	var p = player
@@ -889,6 +941,4 @@ func _beacon_return() -> void:
 	var cam := p.get_node_or_null("Camera2D") as Camera2D
 	if cam:
 		cam.reset_smoothing()
-	_beacon.queue_free()
-	_beacon = null
-	cd_left[EQ] = length(EQ)
+	clear_beacon()

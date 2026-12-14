@@ -60,6 +60,7 @@ func _start_leap() -> bool:
 	_level = player.height
 	# Leave space for both feet at the near edge of the strike.
 	_landing = _mark-offset.normalized()*65
+	EnemyAudio.play(self,"shinobi_leap")
 	_move = "leap"
 	_move_t = 0
 	_leap_cd = leap_cooldown
@@ -103,6 +104,7 @@ func _chase(delta: float) -> void:
 				_cancel()
 				return
 		if _move_t >= LAND:
+			EnemyAudio.play(self,"shinobi_strike")
 			_strike()
 	if _move_t >= LAND+.68:
 		_cancel()

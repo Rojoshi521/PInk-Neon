@@ -189,11 +189,35 @@ func _snapshot_hero() -> void:
 	_check(traits.focus.is_empty(), "Unarmed Snapshot kept her focus")
 	for n in [a,b,c,outside]:
 		n.free()
+	# A rig draws its own limbs and has no SpriteFrames resource.
+	var brute = load("res://scenes/characters/brute.tscn").instantiate()
+	brute.position = p.position + Vector2(290,0)
+	world.add_child(brute)
+	brute.set_physics_process(false)
+	brute._update_animation(0.)
+	var before: float = brute.health
+	traits.hits = 4
+	_hit(brute, "rifle", 20)
+	_check(world.get_children().any(func(n): return n.get("kind") == "exposure"), "Missing rigged exposure effect")
+	await _frames(6)
+	await _snapshot("rigged-echo")
+	await _frames(6)
+	_check(is_equal_approx(brute.health, before-30), "Double Exposure on a rigged enemy")
+	# A target may despawn before the delayed echo resolves.
+	traits.hits = 4
+	_hit(brute, "rifle", 20)
+	brute.free()
+	await _frames(12)
 	await _clear_effects()
 
 
 func _ronin() -> void:
 	run.character = "volt"
+	_check(p.shield == 75 and p.max_shield() == 75,"Ronin starts with 75 shield")
+	run.character = "photographer"
+	_check(p.shield == 50 and p.max_shield() == 50,"Snapshot keeps 50 shield")
+	run.character = "volt"
+	_check(p.shield == 75,"Repeated selection must not stack shield")
 	_wheel()
 	traits.tick(.01)
 	_check(not traits.lone and traits.flash_cd == 0, "Ronin started with a buff or a stale cooldown")
@@ -262,6 +286,7 @@ func _ronin() -> void:
 func _upgrades() -> void:
 	run.new_run()
 	run.character = "protagonist"
+	_check(p.shield == 50 and p.max_shield() == 50,"Gunslinger keeps 50 shield")
 	var a = _foe(Vector2(340, 0))
 	run.add_chip("passive_3")
 	run.add_chip("passive_3")

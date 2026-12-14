@@ -70,6 +70,7 @@ func _chase(delta: float) -> void:
 
 
 func _start_teleport() -> void:
+	EnemyAudio.play(self,"overseer_warp")
 	_move = "vanish"
 	_move_t = 0.0
 	velocity = Vector2.ZERO
@@ -106,6 +107,7 @@ func _reappear() -> void:
 	var spot := global_position
 	if player and player.get("dead") != true:
 		spot = _flank_spot()
+	EnemyAudio.at(self,spot,"overseer_return")
 	global_position = spot
 	on_piece = null
 	_update_height()

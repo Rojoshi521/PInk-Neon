@@ -233,7 +233,7 @@ func _test_maps() -> void:
 			_fail("map %d: not every piece is joined to the rest" % m)
 		var desc := []
 		for at in order:
-			desc.append("%s: %s" % [str(at), layout.pieces[at].theme])
+			desc.append("%s: %s" % [str(at), layout.pieces[at].cells[0].id])
 		var built := "-"
 		if m < BUILT_MAPS:
 			var probs := await _build_map(layout, order, m)
@@ -322,7 +322,14 @@ func _build_map(layout: MapLayout, order: Array, m: int) -> Array:
 			far = t
 	walls.free()
 	await physics_frame
-	var walk := await _walk(g, start, far[1], 3600)
+	# A street-only flood can lead straight into a district retaining wall.
+	# When crossing a raised district, follow the actual connecting surfaces.
+	var path := _district_path(g.world_at(start),g.world_at(far[1]))
+	var walk: Dictionary
+	if path.is_empty():
+		walk = await _walk(g,start,far[1],3600)
+	else:
+		walk = await _cross_district(g,start,far[1],path)
 	if not walk.ok:
 		probs.append("the player got stuck walking to the piece at %s (%d px short)" % [str(far[0]), int(walk.left)])
 	keep.free()
@@ -333,15 +340,61 @@ func _build_map(layout: MapLayout, order: Array, m: int) -> Array:
 
 # ---------------------------------------------------------------- walking (as in test_cells.gd)
 
-func _walk(g: Grid, from: int, to: int, frames_max := 1800) -> Dictionary:
+func _district_path(start: Vector2, end: Vector2) -> Array:
+	var entrances := []
+	var exits := []
+	for w in get_nodes_in_group("elevation"):
+		if w.base_height > 0 and not w.district:
+			continue
+		var tile := CellBuilder.tile_of(w.global_position)
+		for point in [start,end]:
+			if ((CellBuilder.tile_of(point)+Vector2(.5,.5))/7.).floor() == ((tile+Vector2(.5,.5))/7.).floor():
+				(entrances if point == start else exits).append(w)
+	for first in entrances:
+		for last in exits:
+			var route: Array = first.route_to(last)
+			if route.any(func(w): return w.district):
+				return route
+	return []
+
+
+func _cross_district(g: Grid,start: int,end: int,path: Array) -> Dictionary:
+	var first = path.front()
+	var last = path.back()
+	var entry: Vector2 = first.global_position + first.low_point * 1.5
+	var exit: Vector2 = last.global_position + last.low_point * 1.5
+	var walk := await _walk(g,start,g.nearest_free(CellBuilder.tile_of(entry)))
+	if not walk.ok:
+		return walk
+	var goals := [entry]
+	for i in path.size():
+		goals.append(path[i].global_position)
+		if i+1 < path.size():
+			goals.append(path[i].connections[path[i+1]])
+	goals.append(exit)
+	for goal in goals:
+		for frame in 480:
+			if player.global_position.distance_to(goal)<8:
+				break
+			_push(player.global_position.direction_to(goal))
+			await physics_frame
+		_push(Vector2.ZERO)
+		if player.global_position.distance_to(goal)>10:
+			print("Stuck at ",CellBuilder.tile_of(player.global_position)," aiming for ",CellBuilder.tile_of(goal)," height ",player.height)
+			return {"ok":false,"left":player.global_position.distance_to(g.world_at(end))}
+	return await _walk(g,g.nearest_free(CellBuilder.tile_of(exit)),end,1800,false)
+
+
+func _walk(g: Grid, from: int, to: int, frames_max := 1800, reset := true) -> Dictionary:
 	var pts := []
 	for k in g.path(from, to):
 		pts.append(g.world_at(k))
 	var goal: Vector2 = pts[pts.size() - 1]
-	player.on_piece = null
-	player.global_position = pts[0]
-	player.velocity = Vector2.ZERO
-	player._update_height()
+	if reset:
+		player.on_piece = null
+		player.global_position = pts[0]
+		player.velocity = Vector2.ZERO
+		player._update_height()
 	await physics_frame
 	var k := 0
 	var frames := 0

@@ -53,6 +53,7 @@ func _chase(delta: float) -> void:
 	_beam_cd -= delta
 	if _move == "":
 		if _beam_cd <= 0 and _can_see_player(true) and global_position.distance_to(player.global_position) < RANGE-80:
+			EnemyAudio.play(self,"ruffian_drink")
 			_move = "beam"
 			_move_t = 0
 			_beam_cd = beam_cooldown
@@ -108,6 +109,7 @@ func _beam_height(distance: float) -> float:
 func _fire_beam() -> void:
 	var end := _beam_end()
 	var reach := global_position.distance_to(end)
+	EnemyAudio.play(self,"ruffian_beam")
 	var beam := Beam.new()
 	beam.source = self
 	beam.from = beam_origin()

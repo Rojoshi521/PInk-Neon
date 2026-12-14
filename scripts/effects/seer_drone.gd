@@ -21,7 +21,7 @@ func _ready():
 	monitoring = false
 	var shape := CollisionShape2D.new()
 	shape.shape = CircleShape2D.new()
-	shape.shape.radius = 26.
+	shape.shape.radius = 40.
 	shape.scale.y = .55
 	add_child(shape)
 

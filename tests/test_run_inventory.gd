@@ -15,6 +15,7 @@ func _key(code):
 
 func _run():
 	var run = root.get_node("Run")
+	root.get_node("MenuAudio").silent_simulation = true
 	run.loadout_done = true
 	run.augments = ["spectral_pulse","blink","hardlight_dome","rupture"]
 	run.equipment = "sentry_turret"
@@ -40,6 +41,26 @@ func _run():
 	_key(KEY_TAB)
 	_key(KEY_TAB)
 	assert(not paused)
+	run.add_chips(["gunsmith","gunsmith","gunsmith","glass_cannon"])
+	run.install_gold("overkill")
+	_key(KEY_TAB)
+	_key(KEY_H)
+	await process_frame
+	assert(paused and inv.synergies and not inv.panel.visible)
+	var guide = inv.synergies
+	assert(guide.entries[guide.index].id=="red" and run.count("red")==5)
+	assert(guide.detail.find_children("*","Label",true,false).any(func(l): return l.text=="1 more for Advanced"))
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://tests/results/live_synergies.png")
+	_key(KEY_ESCAPE)
+	assert(paused and not inv.synergies and inv.panel.visible)
+	for button in inv.panel.get_children():
+		if button is Button and button.text.contains("SYNERGIES"):
+			button.pressed.emit()
+	assert(paused and inv.synergies)
+	_key(KEY_TAB)
+	assert(not paused and not inv.backdrop)
 	paused = true
 	_key(KEY_TAB)
 	assert(paused and not inv.backdrop)

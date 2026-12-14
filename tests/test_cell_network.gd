@@ -22,7 +22,7 @@ func _run() -> void:
 	root.get_node("Run").loadout_done = true
 	var signatures := {}
 	for cell in CB.CellDB.all_cells():
-		if cell.get("handmade",false):
+		if cell.get("handmade",false) or cell.has("base_level"):
 			continue
 		var code: String = cell.levels
 		var issues := PackedStringArray()

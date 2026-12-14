@@ -76,6 +76,8 @@ func _chase(delta: float):
 func _begin(next: String):
 	if action == "locked":
 		lock_shield = 0.
+	if next in ["wind","warn","lock","hot"]:
+		EnemyAudio.play(self,"clipper_"+next)
 	action = next
 	elapsed = 0.
 	volleys = 0
@@ -154,6 +156,7 @@ func _lane(i: int) -> float:
 
 
 func _launch(i: int, angle: float, charged: bool):
+	EnemyAudio.play(self,"clipper_charged" if charged else "clipper",EnemyAudio.Lane.ATTACK,.05,.92+i*.033)
 	var shot := RoundFX.new()
 	var locked := action == "locked"
 	var muzzle: Vector2 = sprite.origin()

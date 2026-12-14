@@ -38,7 +38,7 @@ func _begin(next: String) -> void:
 
 
 func _clear_distance(offset: Vector2) -> float:
-	var skip: Array[RID] = [get_rid(),player.get_rid()]
+	var skip := _target_exclusions()
 	for npc in get_tree().get_nodes_in_group("npc"):
 		skip.append(npc.get_rid())
 	var ray := PhysicsRayQueryParameters2D.create(global_position,global_position+offset,17,skip)
@@ -58,10 +58,13 @@ func _track(delta: float, offset: Vector2) -> void:
 		return
 	var active_time := maxf(0,delta-(CHARGE-charge))
 	if charge==0:
+		EnemyAudio.play(self,"crab_lock")
 		aim = offset.normalized()
 	else:
 		aim = Vector2.from_angle(rotate_toward(aim.angle(),offset.angle(),tracking_speed*delta))
 	charge = minf(CHARGE,charge+delta)
+	if charge >= CHARGE:
+		EnemyAudio.play(self,"crab_beam",EnemyAudio.Lane.ATTACK,.39)
 	var along := offset.dot(aim)
 	var reach := _clear_distance(aim*RANGE)
 	touching = along>=0 and along<=reach and absf(offset.cross(aim))<=21
@@ -90,6 +93,8 @@ func _chase(delta: float) -> void:
 	if action=="claw":
 		var previous := elapsed
 		elapsed += delta
+		if previous<CONTACT and elapsed>=CONTACT:
+			EnemyAudio.play(self,"crab_claw",EnemyAudio.Lane.ATTACK)
 		if previous<CONTACT and elapsed>=CONTACT and level and distance<=126:
 			if axis.dot(offset.normalized())>.48 and _clear_distance(offset)+.01>=offset.length():
 				player.hit(claw_damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,60+player.height),

@@ -77,6 +77,7 @@ func _chase(delta: float) -> void:
 		_move_t += delta
 		if previous < .56 and _move_t >= .56:
 			if is_instance_valid(player) and _find_spot():
+				EnemyAudio.play(self,"gearhead_deploy")
 				turret = Turret.new()
 				turret.position = get_parent().to_local(placement)
 				turret.height = height

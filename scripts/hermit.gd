@@ -41,6 +41,7 @@ func _shoot() -> void:
 
 func _throw_vial() -> void:
 	sprite.pose(self,0)
+	EnemyAudio.play(self,"hermit")
 	var vial := Vial.new()
 	vial.thrower = self
 	vial.from = global_position+Vector2(sprite.throw_hand.x,0)
@@ -66,6 +67,7 @@ func _chase(delta: float) -> void:
 				_begin("")
 		"rage":
 			if _move_t >= WINDUP:
+				EnemyAudio.play(self,"hermit_charge")
 				_begin("charge")
 		"charge":
 			_charge(delta)
@@ -77,6 +79,7 @@ func _chase(delta: float) -> void:
 			if _rage_cd <= 0 and _can_see_player(true) and player.is_in_group("player"):
 				var offset := player.global_position-global_position
 				if offset.length() <= RANGE and absf(player.height-height) < 40:
+					EnemyAudio.play(self,"hermit_rage")
 					_begin("rage")
 					_rage_cd = rage_cooldown
 					_direction = offset.normalized() if offset.length() > 0 else Vector2.RIGHT

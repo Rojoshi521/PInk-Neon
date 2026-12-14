@@ -1,6 +1,15 @@
 extends RefCounted
-## The same nine two-tone pictograms appear on the roster and live HUD.
+## Shared roster and HUD pictograms.
 const LABELS := {
+	"hive_mind": ["Hive Mind", "Every 5 kills adds a companion bee.\nUp to 3 bees attack nearby enemies."],
+	"honeycomb": ["Honeycomb", "Block one hit every 10 seconds."],
+	"pollination": ["Pollination", "Stingers mark foes for +15% damage.\nOn death, marks spread to 3 nearby foes."],
+	"overclock": ["Overclock", "Gain 5% attack speed per swing, up to\n10 stacks. Resets after 2s without attacking."],
+	"scrap_metal": ["Scrap Metal", "Restore 10 shield every 5 kills."],
+	"short_circuit": ["Short Circuit", "Every fourth swing pulses for 40 damage\naround you."],
+	"combo_counter": ["Combo Counter", "Gain 2% damage per kill, up to 50%.\nTaking damage breaks the combo."],
+	"power_up": ["Power Up", "Every 10 kills drops a temporary speed,\nfire rate or damage boost. Lasts 6s."],
+	"extra_life": ["Extra Life", "Once per run, revive with 25% health\nand 2s of invulnerability."],
 	"quickdraw": ["Quickdraw", "Switch weapons to gain 20% more damage\nfor 2 seconds."],
 	"encore": ["Encore", "Each kill refills 25% of your stowed\nweapon’s magazine."],
 	"hot_swap": ["Hot Swap", "Hit a foe with both weapons within 3s to\ntrigger a pink blast. 5s cooldown per foe."],
@@ -34,6 +43,35 @@ static func draw(canvas: CanvasItem, id: String, at: Vector2, width: float, acce
 	canvas.draw_line(edge[0], edge[1], neon, 3, true)
 	canvas.draw_line(edge[3], edge[4], neon, 3, true)
 	match id:
+		"hive_mind", "honeycomb", "pollination":
+			for i in (3 if id == "hive_mind" else 1):
+				var center := Vector2.ZERO if id != "hive_mind" else Vector2.from_angle(i*TAU/3-PI/2)*12
+				canvas.draw_arc(center, 18 if id != "hive_mind" else 9, 0, TAU, 6, neon, 3, true)
+			if id == "honeycomb":
+				_shape(canvas, white, [-10,-8,10,-8,8,5,0,12,-8,5])
+			elif id == "pollination":
+				for i in 5:
+					canvas.draw_circle(Vector2.from_angle(i*TAU/5)*8,4,white)
+		"overclock":
+			canvas.draw_arc(Vector2(0,5),18,PI*.85,TAU+.15*PI,24,neon,5,true)
+			canvas.draw_line(Vector2(0,5),Vector2(13,-12),white,4,true)
+		"scrap_metal":
+			_shape(canvas, neon, [-19,-17,19,-17,16,9,0,22,-16,9])
+			canvas.draw_rect(Rect2(-3,-12,6,20),white)
+			canvas.draw_rect(Rect2(-10,-5,20,6),white)
+		"short_circuit":
+			canvas.draw_circle(Vector2.ZERO,19,neon,false,3,true)
+			_shape(canvas, white, [0,-15,10,-15,3,-3,12,-3,-6,16,-2,3,-11,3])
+		"combo_counter":
+			for i in 3:
+				canvas.draw_rect(Rect2(-19+i*14,6-i*10,10,10+i*10),white if i==2 else neon)
+		"power_up":
+			_shape(canvas,neon,[-19,0,0,-20,19,0,8,0,8,18,-8,18,-8,0])
+			canvas.draw_rect(Rect2(-8,6,16,4),white)
+		"extra_life":
+			_shape(canvas,neon,[-21,-12,-14,-19,-6,-19,0,-12,6,-19,14,-19,21,-12,21,0,0,21,-21,0])
+			canvas.draw_rect(Rect2(-3,-8,6,14),white)
+			canvas.draw_rect(Rect2(-7,-4,14,6),white)
 		"quickdraw":
 			_shape(canvas, neon, [-21,-13, -10,-13, -17,-3, -25,-3])
 			_shape(canvas, neon, [-19,3, -11,3, -17,11, -24,11])

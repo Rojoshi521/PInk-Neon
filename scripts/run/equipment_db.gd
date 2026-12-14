@@ -13,7 +13,7 @@ const EQUIPMENT := [
 	{"id": "rail_cannon", "color": "red", "name": "RAIL CANNON", "cd": 40.0, "target": "",
 		"desc": "Deploy a cannon that charges up and fires piercing energy beams (3 shots)."},
 	# ---------------------------------------------------------------- orange: traversal
-	{"id": "thruster_pack", "color": "orange", "name": "THRUSTER PACK", "cd": 25.0, "target": "",
+	{"id": "thruster_pack", "color": "orange", "name": "THRUSTER PACK", "cd": 22.0, "target": "",
 		"desc": "Thrusters for 5 seconds: move 50% faster and fly over low walls and barriers."},
 	{"id": "extraction_beacon", "color": "orange", "name": "EXTRACTION BEACON", "cd": 30.0, "target": "",
 		"desc": "Drop a beacon. Press again within 15 seconds to teleport back to it."},

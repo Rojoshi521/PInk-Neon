@@ -22,6 +22,7 @@ var names := LineEdit.new()
 var search := LineEdit.new()
 var groups := OptionButton.new()
 var themes := OptionButton.new()
+var floor_picker := OptionButton.new()
 var scroll := ScrollContainer.new()
 var cards := GridContainer.new()
 var layers := ItemList.new()
@@ -279,6 +280,12 @@ func _build_inspector(col: VBoxContainer) -> void:
 	themes.item_selected.connect(func(_n): canvas.dirty = true; _state())
 	col.add_child(themes)
 	stats = _label(col, "", DIM, 17)
+	for level in range(Canvas.CB.Elevation.MAX_LEVEL+1):
+		floor_picker.add_item("Base floor   •   Street" if level == 0 else "Base floor   •   L%d" % level)
+	floor_picker.tooltip_text = "Terrain height is added to this floor. L4 plus a two-level ramp reaches L6."
+	floor_picker.focus_mode = FOCUS_NONE
+	floor_picker.item_selected.connect(canvas.set_base_level)
+	col.add_child(floor_picker)
 	_label(col, "Objects", TEXT, 22)
 	col.add_child(layers)
 	layers.size_flags_vertical = SIZE_EXPAND_FILL
@@ -326,8 +333,10 @@ func _sync() -> void:
 	walk.text = "Stop playtest" if playing else "▶   Playtest"
 	title.tooltip_text = ""
 	title.text = "Cell    %d × %d" % [cell.size.x, cell.size.y]
+	floor_picker.visible = cell.size == DB.BIG and not playing
+	floor_picker.select(cell.get("base_level",0))
 	if cell.size == DB.BIG:
-		var code := DB.Network.measure(cell.props)
+		var code := DB.Network.measure(cell.props,PackedStringArray(),cell.get("base_level",0))
 		title.text += "    Edges " + code
 		title.tooltip_text = "Edge levels in order — front left, front right, back left, back right. 0 means ground."
 	var counts := Pieces.light_and_cover(cell)
@@ -395,7 +404,7 @@ func _kind_hint(key: String) -> String:
 	if key.begins_with(Palette.Elevation.PREFIX):
 		return "Match levels edge to edge. Arrows point uphill. Mint dots show connected edges."
 	if key.begins_with(Palette.Stations.PREFIX):
-		return "E to interact. " + Palette.Stations.ITEMS[Palette.Stations.kind(key)][4]
+		return "E to interact. " + Palette.Stations.info(Palette.Stations.kind(key))[4]
 	match canvas.palette.categories.get(key, ""):
 		"Working lights": return "Click the deck to mount a light. Hold Alt to place it on the ground."
 		"Decorative lights": return "Decoration only. Choose Working lights for gameplay lighting."
@@ -433,6 +442,8 @@ func _new_cell(dim: Vector2i, original := {}) -> void:
 		"props":[], "turns":{}, "special":{}, "spot":(Vector2(dim) - Vector2.ONE) * .5}
 	var rng := RandomNumberGenerator.new()
 	if not original.is_empty():
+		if original.has("base_level"):
+			layout.base_level = original.base_level
 		if original.has("boss"):
 			layout.boss = original.boss
 			layout.boss_spot = original.boss_spot
@@ -546,8 +557,8 @@ func _open_dialog() -> void:
 		for option in options:
 			var c: Dictionary = option[0]
 			var line := "%s    /    %s    •    %d × %d    •    %s" % [option[2], c.name, c.size.x, c.size.y, DB.THEMES[c.theme][0].capitalize()]
-			if c.has("signature"):
-				line += "    •    " + c.signature
+			if c.has("levels"):
+				line += "    •    " + c.levels
 			if query.is_empty() or line.containsn(query):
 				var i := list.add_item(line)
 				list.set_item_metadata(i, option[1])
@@ -572,7 +583,7 @@ func _snapshot() -> Dictionary:
 	data.theme = themes.get_item_metadata(themes.selected)
 	data.theme_title = DB.THEMES[data.theme][0]
 	if not data.has("boss"):
-		data.levels = DB.Network.measure(data.props)
+		data.levels = DB.Network.measure(data.props,PackedStringArray(),data.get("base_level",0))
 		data.signature = DB.Network.signature(data.levels)
 	return data
 
@@ -629,7 +640,7 @@ func _publish() -> void:
 	canvas.busy = false
 	blocking.hide()
 	var issues := PackedStringArray()
-	DB.Network.measure(data.props, issues)
+	DB.Network.measure(data.props, issues,data.get("base_level",0))
 	for surface in canvas.built.get_children():
 		if surface is Canvas.CB.WalkableScript and surface.modular and surface.route_to(null).is_empty():
 			issues.append("Connect each elevated route to a ground ramp or stairs.")

@@ -21,7 +21,7 @@ func _in_reach(radius: float) -> bool:
 	if ((player.global_position-global_position)*Vector2(1,2)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -39,6 +39,7 @@ func _chase(delta: float) -> void:
 	if not is_instance_valid(player) or player.dead or player.get("invisible") == true:
 		return
 	if _in_reach(96):
+		EnemyAudio.play(self,"dog_warn")
 		armed = true
 		nameplate.status = "!"
 		return
@@ -48,6 +49,7 @@ func _chase(delta: float) -> void:
 
 
 func _detonate() -> void:
+	EnemyAudio.play(self,"dog_blast")
 	var center := global_position-Vector2.DOWN*height
 	Explosion.blast(get_parent(),center,RADIUS,0,Color("ffad36"),{},true)
 	if _in_reach(RADIUS):

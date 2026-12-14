@@ -13,6 +13,7 @@ extends Node2D
 
 const ChipDB = preload("res://scripts/run/chip_db.gd")
 const ChipSymbols = preload("res://scripts/run/chip_symbols.gd")
+const Metro = preload("res://scripts/metro_ui.gd")
 const PassiveIcons = preload("res://scripts/run/passive_icons.gd")
 const Synergies = preload("res://scripts/run/synergies.gd")
 const SYN_ORDER := ["pink", "red", "orange", "purple", "blue", "green"]
@@ -149,6 +150,8 @@ func _draw() -> void:
 
 	# Light debuffs, the pink ward, bleeding and poison: coloured tags with the seconds left.
 	var tags := []
+	if player.debuffs.has("spotlight_slow"):
+		tags.append(["SPOTLIGHT SLOW",Color("ffc756"),player.debuffs.spotlight_slow])
 	if player.get("warded"):
 		tags.append(["WARD", Color(1.0, 0.35, 0.75), -1.0])
 	for kind in ["ferret_slow", "techie_slow", "slow", "short_range", "slow_dash"]:
@@ -203,7 +206,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		var key: String = Run.SLOT_KEYS[i]
 		var r := Rect2(Vector2(x0 + i * (box + gap), y0), Vector2(box, box))
 		if i >= Run.augment_limit():
-			var lock := ChipDB.COLORS.corrupted.lerp(Color.WHITE, .3)
+			var lock := ChipDB.ink("corrupted")
 			draw_rect(r, Color("#200d1c"))
 			draw_rect(r, lock, false, 2.5)
 			_text(font, r.position + Vector2(8, 26), key, 24, lock)
@@ -212,7 +215,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 			continue
 		var usable: bool = ab.charges[i] > 0
 		var col: Color = ab.slot_color(i)
-		draw_rect(r, Color(0.05, 0.02, 0.08, 0.85))
+		Metro.frame(self,r,5)
 		if not usable:
 			var k: float = clampf(ab.cd_left[i] / maxf(ab.length(i), 0.01), 0.0, 1.0)
 			draw_rect(Rect2(r.position, Vector2(box, box * k)), Color(0, 0, 0, 0.6))
@@ -245,7 +248,7 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		var ecol: Color = ab.slot_color(4)
 		var eok: bool = ab.charges[4] > 0
 		var beacon: bool = ab._beacon != null
-		draw_rect(er, Color(0.05, 0.02, 0.08, 0.85))
+		Metro.frame(self,er,5)
 		if not eok and not beacon:
 			var ek: float = clampf(ab.cd_left[4] / maxf(ab.length(4), 0.01), 0.0, 1.0)
 			draw_rect(Rect2(er.position, Vector2(box, box * ek)), Color(0, 0, 0, 0.6))
@@ -261,12 +264,14 @@ func _draw_abilities(view: Vector2, font: Font) -> void:
 		var en: String = ab.slot_name(4)
 		var enw := font.get_string_size(en, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_text(font, Vector2(er.position.x + box / 2.0 - enw / 2.0, er.end.y + 16), en, 12, ecol, 3)
-	if ab.hacked_time > 0:
+	if ab.hacked_time > 0 or ab.blackout_time > 0:
 		var pink := Color("ff559f")
 		var label := "HACKED    /    AUGMENTS + EQUIPMENT OFFLINE    %.1f s" % ab.hacked_time
+		if ab.hacked_time <= 0:
+			label = "BLACKOUT    /    AUGMENTS OFFLINE    %.1f s" % ab.blackout_time
 		var w := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
 		_text(font,Vector2(view.x*.5-w*.5,y0-15),label,17,pink,5)
-		for slot in 5:
+		for slot in (5 if ab.hacked_time > 0 else 4):
 			if ab.slots[slot] == "":
 				continue
 			var x := x0 + (slot*(box+gap) if slot < 4 else total+50)
@@ -287,6 +292,30 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 		var lit := true
 		var caption := ""
 		match id:
+			"hive_mind":
+				caption = "%d/%d" % [player.trio.bees(), int(Run.passive_value(id))]
+			"honeycomb":
+				lit = player.trio.barrier <= 0
+				caption = "READY" if lit else "%ds" % ceili(player.trio.barrier)
+			"pollination":
+				caption = str(player.trio.pollen.size())
+			"overclock":
+				caption = "+%d%%" % int(player.trio.heat * Run.passive_value(id))
+			"scrap_metal":
+				caption = "%d/%d" % [Run.trio_kills % Run.trigger_interval(id),Run.trigger_interval(id)]
+			"short_circuit":
+				lit = player.trio.swings >= Run.trigger_interval(id)-1
+				caption = "%d/%d" % [player.trio.swings,Run.trigger_interval(id)]
+			"combo_counter":
+				caption = "+%d%%" % int(player.trio.bonus())
+			"power_up":
+				caption = "%d/%d" % [Run.trio_kills % Run.trigger_interval(id),Run.trigger_interval(id)]
+				if player.trio.duration > 0:
+					caption = "%ds" % ceili(player.trio.duration)
+					_text(font, at + Vector2(-42,-37), player.trio.boost + " +35%", 15, character.accent)
+			"extra_life":
+				lit = not Run.extra_life_used
+				caption = "1 UP" if lit else "USED"
 			"quickdraw":
 				lit = traits.quickdraw > 0
 				if lit:
@@ -312,8 +341,8 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 				lit = best > 0
 				caption = "+%d%%" % floori(traits.focus_percent(best))
 			"double_exposure":
-				lit = traits.hits == 4
-				caption = "%d/5" % traits.hits
+				lit = traits.hits >= Run.trigger_interval(id)-1
+				caption = "%d/%d" % [traits.hits,Run.trigger_interval(id)]
 			"perfect_step":
 				lit = player.dash_charges > 0 or (player.dash_timer > 0 and not traits.step_used)
 			"lone_wolf":
@@ -338,6 +367,42 @@ func _draw_passives(view: Vector2, font: Font) -> void:
 			_text(font, at + Vector2(-w * .5, 40), caption, 15, Color.WHITE)
 
 
+func _draw_kit(right: float, y: float, font: Font) -> void:
+	var kit = player.trio
+	var color: Color = player.aim_cone_color
+	var title: String = player.weapon_stats[player.weapon()].label
+	var status := ""
+	var fill := 1.0
+	var segments := 1
+	var cap: int = kit.capacity()
+	match kit.hero:
+		"hotwire":
+			status = "READY" if player.fire_timer <= 0 else "SWING"
+			fill = 1.0 - player.fire_timer / maxf(.001, kit.swing_interval)
+		"swarm":
+			var ready := maxi(0, cap - kit.flights.size())
+			status = "%d / %d" % [ready,cap] if ready > 0 else "RETURNING"
+			segments = cap
+			fill = float(ready) / cap
+		"highscore":
+			status = "%d / %d" % [floori(kit.energy),cap] if not kit.depleted else "RECHARGING"
+			fill = kit.energy / cap
+			segments = 5
+	if kit.unlimited() and kit.hero != "hotwire":
+		status = "UNLIMITED"
+		fill = 1
+	var origin := Vector2(right - 208, y - 49)
+	Metro.frame(self,Rect2(origin,Vector2(208,84)),7)
+	_text(font, origin + Vector2(10,21), title, 15, color, 2)
+	_text(font, origin + Vector2(10,53), status, 25, Color.WHITE, 2)
+	var step := 188.0 / segments
+	for i in segments:
+		var bar := Rect2(origin + Vector2(10 + step*i,64),Vector2(step - 2,10))
+		draw_rect(bar,Color(color,.23))
+		bar.size.x *= clampf(fill * segments - i,0,1)
+		draw_rect(bar,color)
+
+
 func _draw_ammo(view: Vector2, font: Font) -> void:
 	var w: String = player.weapon()
 	var right := view.x - 40.0
@@ -346,6 +411,9 @@ func _draw_ammo(view: Vector2, font: Font) -> void:
 		var t := "UNARMED  (mouse wheel)"
 		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		_text(font, Vector2(right - tw, y + 10), t, 20, Color(0.8, 0.7, 0.8))
+		return
+	if player.trio.specialized():
+		_draw_kit(right,y,font)
 		return
 	var mag: int = player.mag_size(w)
 	var left: int = player.ammo.get(w, 0)
@@ -358,7 +426,7 @@ func _draw_ammo(view: Vector2, font: Font) -> void:
 	_text(font, Vector2(right - sw, y + 14), small, 24, Color(0.8, 0.7, 0.8))
 	var gun_name: String = player.weapon_stats[w].label
 	var nw := font.get_string_size(gun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	_text(font, Vector2(right - nw, y - 34), gun_name, 16, Color(1.0, 0.5, 0.8))
+	_text(font, Vector2(right - nw, y - 34), gun_name, 16, player.aim_cone_color)
 	if player.reload_timer > 0.0:
 		var rr := Rect2(Vector2(right - 180, y + 26), Vector2(180, 6))
 		draw_rect(rr.grow(1), Color(0, 0, 0, 0.7))
@@ -383,11 +451,21 @@ func _draw_chips(font: Font) -> void:
 	var hover_text := ""
 	for id in Run.chip_ids():
 		var color_name: String = ChipDB.get_chip(id).color
-		var tint: Color = ChipDB.COLORS[color_name]
-		var tex := _chip_icon(color_name)
+		var tint := ChipDB.ink(color_name)
 		var rect := Rect2(Vector2(x + (i % 12) * (s + 5), y + int(i / 12) * (s + 6)), Vector2(s, s))
-		draw_texture_rect(tex, rect, false)
-		draw_rect(rect.grow(-6), Color("#130d1c"))
+		if color_name == "corrupted":
+			for step in 4:
+				draw_rect(rect.grow(step),Color(1,1,1,.2/(step+1)),false,2)
+			draw_rect(rect,Color.BLACK)
+			draw_rect(rect.grow(-3),Color.WHITE,false,1.5)
+			for pin in 4:
+				var d := 7 + pin*8
+				draw_rect(Rect2(rect.position+Vector2(d,0),Vector2(3,s)),tint)
+				draw_rect(Rect2(rect.position+Vector2(0,d),Vector2(s,3)),tint)
+			draw_rect(rect.grow(-4),Color.BLACK)
+		else:
+			draw_texture_rect(_chip_icon(color_name),rect,false)
+			draw_rect(rect.grow(-6), Color("#130d1c"))
 		ChipSymbols.draw_symbol(self, id, tint, rect.get_center(), 1.05)
 		if Run.copies(id) > 1:
 			var badge := Rect2(rect.end - Vector2(22, 13), Vector2(24, 17))
@@ -478,6 +556,7 @@ func _draw_synergy_cards(view: Vector2, font: Font) -> void:
 		if not _icons.has(key):
 			_icons[key] = load("res://art/ui/synergy/%s.png" % col)
 		var r := Rect2(Vector2(x0 + k * (w + gap), y0), Vector2(w, h))
+		Metro.frame(self,r,4,false)
 		draw_texture_rect(_icons[key], r, false)
 		var n: int = Run.count(col)
 		var t: int = Run.tier(col)

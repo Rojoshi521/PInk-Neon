@@ -21,8 +21,9 @@ const Ground = preload("res://scripts/map/city_ground.gd")
 const Kit = preload("res://scripts/map/street_kit.gd")
 const Elevation = preload("res://scripts/map/elevation.gd")
 
-const TILE_W := 128.0
-const TILE_H := 64.0
+const Grid = preload("res://scripts/map/cell_grid.gd")
+const TILE_W := Grid.W
+const TILE_H := Grid.H
 
 const PROP_SCENES := {
 	"Halo":"res://scenes/props/betty.tscn",
@@ -171,7 +172,7 @@ static var _cache := {}
 
 
 static func tile_pos(i: float, j: float) -> Vector2:
-	return Vector2((i - j) * TILE_W, (i + j) * TILE_H)
+	return Grid.project(i, j)
 
 
 static func tile_of(p: Vector2) -> Vector2:
@@ -185,9 +186,12 @@ static func outline(size: Vector2i) -> PackedVector2Array:
 
 
 static func light_level(cell: Dictionary, pr: Array) -> int:
-	if pr[0] not in LIGHT_PROPS or (pr.size() > 5 and pr[5] == 0):
+	if pr[0] not in LIGHT_PROPS:
 		return 0
-	return Elevation.deck_at(cell.props,Vector2(pr[1],pr[2]))
+	var base: int = cell.get("base_level",0)
+	if pr.size() > 5 and pr[5] == 0:
+		return base
+	return base + Elevation.deck_at(cell.props,Vector2(pr[1],pr[2]))
 
 
 static func can_toggle(key: String) -> bool:
@@ -217,6 +221,25 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell.id) ^ seed
 	_build_floor(cell, root, rng)
+	var lift: float = cell.get("base_level",0) * Elevation.STEP
+	if lift > 0:
+		var deck := WalkableScript.new()
+		deck.name = "District"
+		deck.modular = true
+		deck.district = true
+		deck.base_height = lift
+		deck.height = lift
+		deck.position = tile_pos(3,3)
+		deck.outline = Transform2D(0,-deck.position) * outline(cell.size)
+		deck.clip_to = deck.outline
+		deck.flat_outline = deck.outline
+		root.add_child(deck)
+		root.get_node("Floor").position.y = -lift
+		var facade := preload("res://scripts/map/district_facade.gd").new()
+		facade.corners = outline(cell.size)
+		facade.lift = lift
+		facade.z_index = -10
+		root.add_child(facade)
 	if cell.has("boss"):
 		var paint := preload("res://scripts/map/arena_floor.gd").new()
 		paint.arena = cell.boss
@@ -229,6 +252,7 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 		root.add_child(boss_start)
 	var decals := Node2D.new()
 	decals.name = "Decals"
+	decals.position.y = -lift
 	decals.z_index = -9
 	root.add_child(decals)
 	var n := 0
@@ -260,6 +284,17 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 			City.scatter(decals, pr[0].substr(7), tile_pos(pr[1], pr[2]), pr[3], pr[4])
 		else:
 			_place(cell, pr, n, root, decals, info)
+		if lift > 0 and pr[0] not in LIGHT_PROPS and not pr[0].begins_with(Elevation.PREFIX):
+			for k in range(first,root.get_child_count()):
+				var prop := root.get_child(k)
+				prop.set_meta("floor_lift",lift)
+				# Leave collision and station interaction in floor coordinates.
+				if prop is StaticBody2D:
+					for child in prop.get_children():
+						if child is Node2D and not child is CollisionPolygon2D and not child is CollisionShape2D:
+							child.position.y -= lift
+				elif prop is Node2D:
+					prop.position.y -= lift
 		if scenery_only(pr) and can_toggle(pr[0]):
 			for k in range(first,root.get_child_count()):
 				var prop := root.get_child(k)
@@ -290,8 +325,11 @@ static func _elevation(cell: Dictionary, pr: Array, n: int, root: Node2D, info: 
 	surface.modular = true
 	surface.open_below = art.suspended
 	surface.outline = art.base
-	surface.height = art.level * Elevation.STEP
-	surface.base_height = art.start_level * Elevation.STEP
+	surface.district_lift = cell.get("base_level",0) * Elevation.STEP
+	surface.height = surface.district_lift + art.level * Elevation.STEP
+	surface.base_height = surface.district_lift + art.start_level * Elevation.STEP
+	art.position.y = -surface.district_lift
+	art.light = Elevation.LIGHTS[mini(Elevation.MAX_LEVEL,cell.get("base_level",0)+art.level)-1]
 	surface.low_point = art.project(0, .5, false)
 	surface.high_point = art.project(1, .5, false)
 	if art.start_level == art.level:

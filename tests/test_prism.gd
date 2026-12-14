@@ -12,7 +12,7 @@ func _run():
 		for move in rig.LENGTH:
 			rig.play_action(move,direction)
 			if move == "mirror":
-				assert(rig.copies.size() == 2)
+				assert(rig.copies.size() == 3)
 			for i in 21:
 				rig._process(maxf(1,rig.LENGTH[move])/20)
 				if i in [1,7,14,20]:

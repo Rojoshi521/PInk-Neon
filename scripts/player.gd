@@ -118,9 +118,16 @@ const HIT_SHADER := """
 shader_type canvas_item;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
 uniform float flash_amount = 0.0;
+uniform bool ghostline = false;
 void fragment() {
 	// CanvasItem already applies the texture and modulate to COLOR.
 	vec4 c = COLOR;
+	if (ghostline) {
+		float l = dot(c.rgb, vec3(.299,.587,.114));
+		vec3 silver = vec3(.75,.93,1.) * smoothstep(.12,.85,l);
+		c.rgb = mix(silver, c.rgb * 1.5, smoothstep(.23,.6,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b))));
+		c.rgb += vec3(.12,.42,.5)*step(.94,fract(UV.y*6.-TIME*.5));
+	}
 	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
 	COLOR = c;
 }
@@ -244,6 +251,9 @@ var in_light := false
 var statuses := {}                  # bleed / poison -> [damage per second, seconds left]
 var abilities: Node                 # the four abilities (scripts/player_abilities.gd)
 var passives := preload("res://scripts/player_passives.gd").new()
+@onready var gold_fx := preload("res://scripts/run/gold_effects.gd").new()
+@onready var sfx := preload("res://scripts/player_audio.gd").new()
+@onready var trio := preload("res://scripts/trio.gd").new()
 var _since_hit := 99.0              # seconds since he last took damage
 var _symbiosis_charge := 0.0        # base shield restored toward the next 10 points
 var _momentum := 0                  # Momentum chip: stacks of extra damage
@@ -341,9 +351,13 @@ func _ready() -> void:
 	hit_material = ShaderMaterial.new()
 	hit_material.shader = shader
 	sprite.material = hit_material
+	hit_material.set_shader_parameter("ghostline",Run.character in Run.ghost_riders and Run.character not in Run.ghost_off)
 	sprite.self_modulate = Color(brightness, brightness, brightness)
 	passives.name = "Passives"
 	add_child(passives)
+	add_child(sfx)
+	add_child(gold_fx)
+	add_child(trio)
 	Run.character_changed.connect(_apply_character)
 	_apply_character()
 	var cone := AimCone.new()
@@ -358,6 +372,7 @@ func _ready() -> void:
 	base_max_health = max_health
 	_apply_run_stats(true)
 	Run.chips_changed.connect(_apply_run_stats.bind(false))
+	Run.skills_changed.connect(_skills_changed)
 	abilities = preload("res://scripts/player_abilities.gd").new()
 	abilities.name = "Abilities"
 	abilities.player = self
@@ -372,11 +387,15 @@ func _apply_character() -> void:
 	# The player already exists when the run's character picker opens.
 	# New scenes (including later rounds) also need the selected frames.
 	var character: Dictionary = Run.CHARACTERS[Run.character]
+	shield = max_shield()
 	aim_cone_color = character.cone
 	var equipped := weapon()
 	weapon_slots = [""] + character.weapons.keys()
 	weapon_index = weapon_slots.find(equipped) if equipped in weapon_slots else 1
 	passives.reset()
+	trio.reset()
+	if trio.specialized():
+		weapon_index = 1
 	fire_timer = 0.0
 	reload_timer = 0.0
 	_history.clear() # Deja Vu cannot restore a previous character's inventory.
@@ -385,7 +404,8 @@ func _apply_character() -> void:
 	weapon_stats.clear()
 	for w in character.weapons:
 		weapon_stats[w] = SLOT_STATS[w].merged(character.weapons[w])
-		ammo[w] = previous.get(w, mag_size(w))
+		if not trio.specialized():
+			ammo[w] = previous.get(w, mag_size(w))
 	var frames: SpriteFrames = load(character.frames)
 	if sprite.sprite_frames != frames:
 		sprite.sprite_frames = frames
@@ -430,10 +450,7 @@ func _physics_process(delta: float) -> void:
 	# (on the floor the stairs run a different way than they look, because they rise as they go).
 	var stairs := Walkable.stairs_for(get_tree(), global_position, on_piece, input_dir)
 	if stairs != null:
-		var along := clampf(input_dir.dot(stairs.drawn_up_dir(global_position)), -1.0, 1.0)
-		input_dir = stairs.up_dir(global_position) * along + stairs.center_pull(global_position) * absf(along)
-		if input_dir.length() > 1.0:
-			input_dir = input_dir.normalized()
+		input_dir = stairs.guided_input(global_position, input_dir)
 	var crouching := Input.is_action_pressed("crouch")
 	# Right click with a gun out = aiming. You can't sprint while aiming.
 	aiming_down = Input.is_action_pressed("aim") and weapon() != "" and not crouching
@@ -474,6 +491,8 @@ func _physics_process(delta: float) -> void:
 			slow = maxf(slow, debuff_strength["techie_slow"])
 		if debuffs.has("ferret_slow"):
 			slow = maxf(slow, debuff_strength["ferret_slow"])
+		if debuffs.has("spotlight_slow"):
+			slow = maxf(slow, debuff_strength["spotlight_slow"])
 		target_speed *= 1.0 - slow
 		if input_dir != Vector2.ZERO:
 			velocity = velocity.move_toward(input_dir * target_speed, acceleration * delta)
@@ -599,6 +618,8 @@ func _can_step(step: Vector2) -> bool:
 	var ahead := global_position + step + step.normalized() * 6.0
 	var next := Walkable.level_height(get_tree(), ahead, on_piece)
 	var h: float = next[0]
+	if on_piece == null and next[1] != null and (next[1].district or next[1].district_lift > 0):
+		return false
 	if on_piece != null and on_piece.modular and next[1] == null:
 		return on_piece.edge_height(on_piece.edge_near(ahead)) <= 8.0
 	# steep stairs climb fast; a ledge or platform side is a much bigger jump than that
@@ -633,6 +654,8 @@ func update_shooting(delta: float) -> void:
 	# Carry the fractional tick into consecutive shots, never bank time while idle.
 	var remaining := fire_timer - delta if fire_timer > 0.0 else 0.0
 	fire_timer = remaining if remaining > 0.000001 else 0.0
+	if trio.specialized():
+		trio.recover(delta)
 	# Recoil springs back quickly.
 	recoil_offset = recoil_offset.lerp(Vector2.ZERO, 1.0 - exp(-22.0 * delta))
 	if weapon() == "":
@@ -643,7 +666,8 @@ func update_shooting(delta: float) -> void:
 		reload_timer -= delta
 		if reload_timer <= 0.0:
 			ammo[weapon()] = mag_size(weapon())
-	elif Input.is_action_just_pressed("reload") and ammo.get(weapon(), 0) < mag_size(weapon()):
+			sfx.cue("loaded")
+	elif not trio.specialized() and Input.is_action_just_pressed("reload") and ammo.get(weapon(), 0) < mag_size(weapon()):
 		start_reload()
 
 	# Spread: tight while aiming, wide when not, plus extra from rapid fire that fades.
@@ -654,12 +678,20 @@ func update_shooting(delta: float) -> void:
 	base_spread = lerpf(base_spread, target_spread, 1.0 - exp(-aim_tighten_speed * delta))
 	bloom = move_toward(bloom, 0.0, stats.bloom_recovery * delta)
 	current_spread = base_spread + bloom
+	if aiming_down and Run.skill("zoom_lens"):
+		current_spread *= .5
+	if trio.hero == "hotwire":
+		current_spread = Run.CLAMP_ARC * 0.5
+	elif trio.hero == "swarm":
+		current_spread = 18.0 if aiming_down else 28.0
 
 	if not can_shoot() or reload_timer > 0.0:
 		return
 	var wants_to_fire := Input.is_action_pressed("fire") if stats.automatic else Input.is_action_just_pressed("fire")
 	if wants_to_fire and fire_timer == 0.0:
-		if ammo.get(weapon(), 0) <= 0:
+		if trio.specialized() and not trio.ready_to_attack():
+			return
+		if not trio.specialized() and ammo.get(weapon(), 0) <= 0:
 			start_reload()
 		else:
 			fire(stats)
@@ -686,6 +718,8 @@ func aim_point() -> Vector2:
 
 ## Where the barrel tip is right now, relative to his feet.
 func muzzle_position() -> Vector2:
+	if trio.specialized():
+		return sprite.position + Vector2(0, -AIM_HEIGHT)
 	if not MUZZLE.has(weapon()):
 		return Vector2(0, -AIM_HEIGHT) # no gun: just use chest height
 	# Firing can happen on the same tick as turning or switching weapons,
@@ -708,10 +742,27 @@ func muzzle_position() -> Vector2:
 
 
 func fire(stats: Dictionary) -> void:
+	if trio.specialized() and not trio.ready_to_attack():
+		return
 	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
 	var w := weapon()
-	var shot_mult := _magazine_shot(w)
+	if trio.specialized():
+		fire_timer /= trio.rate()
+		if trio.hero == "hotwire":
+			fire_timer /= 1.0 + Run.add("reload") * .5
+	if passives.quickdraw > 0 and w == "rifle" and Run.skill("fast_cycle"):
+		fire_timer /= 1.25
+	if passives.shadow > 0 and Run.skill("night_blade"):
+		fire_timer /= 1.2
+	sfx.attack(Run.character,w,trio.heat,fire_timer)
+	var full_mag: bool = not trio.specialized() and ammo[w] == mag_size(w)
+	var shot_mult := trio.spend() if trio.specialized() else _magazine_shot(w)
+	if Run.skill("last_call") and ammo[w] == 0:
+		shot_mult *= 2.
+	if "gambler" in Run.gold:
+		shot_mult *= randf_range(.25,4.)
+	var sure_hit := (passives.primed and Run.skill("snap_shot")) or (full_mag and Run.skill("twin_aces")) or (passives.still >= 1. and Run.skill("still_life")) or (passives.shadow > 0 and Run.skill("ambush"))
 	_fire_slow = 0.25
 	# Gunshots are loud: henchmen nearby come to look.
 	get_tree().call_group("npc", "heard_gunshot", global_position)
@@ -746,16 +797,31 @@ func fire(stats: Dictionary) -> void:
 	if to_target.length() < 40.0:
 		dir = facing_vector()
 	var aim_dir := dir
-	dir = dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
+	if trio.specialized():
+		trio.attack(dir)
+		if sprite.animation == "attack_" + facing:
+			sprite.stop()
+			sprite.play("attack_" + facing)
+	if trio.hero not in ["swarm", "hotwire"]:
+		dir = dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
 	bloom = minf(bloom + stats.bloom, stats.max_bloom)
 
 	var rate := (target_height - start_height) / maxf(to_target.length(), 60.0)
-	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate)
+	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate, sure_hit)
+	gold_fx.attack(dir,stats.damage*Run.mult("dmg")*shot_mult*weapon_damage_mult())
+	if (passives.primed and Run.skill("showdown")) or (trio.combo >= 5 and Run.skill("multiball")):
+		for offset in [-.14,.14]:
+			_spawn_bullet(dir.rotated(offset),stats,shot_mult*.6,muzzle_global,start_height,rate,sure_hit)
+	passives.primed = false
+	passives.still = 0.
 	if Run.has("double_tap") and randf() < Run.power("double_tap"):
-		_spawn_bullet(aim_dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread))), stats, shot_mult, muzzle_global, start_height, rate)
+		var extra := dir if trio.specialized() else aim_dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
+		_spawn_bullet(extra, stats, shot_mult, muzzle_global, start_height, rate)
+	if trio.specialized():
+		recoil_offset = -dir * stats.recoil
+		return
 	if ammo[w] <= 0:
-		start_reload()                 # empty: reload straight away
-
+		start_reload()
 	var flash := MuzzleFlash.new()
 	flash.color = aim_cone_color
 	flash.size = stats.flash_size
@@ -785,13 +851,25 @@ func fire(stats: Dictionary) -> void:
 
 
 func start_dash(input_dir: Vector2) -> void:
+	sfx.cue("dash_" + Run.character,.06)
 	Run.dashes += 1
+	gold_fx.dash()
 	passives.step_used = false
 	# Dash the way you're pressing; if you're standing still, dash the way you face.
 	if input_dir != Vector2.ZERO:
 		dash_direction = input_dir.normalized()
 	else:
 		dash_direction = Vector2.RIGHT.rotated(DIRECTIONS.find(facing) * PI / 4.0)
+	if Run.skill("rolling_draw"):
+		passives.quickdraw = maxf(passives.quickdraw,2.)
+	if Run.skill("fast_feed"):
+		passives.load_rounds(2)
+	if Run.skill("blade_rush"):
+		passives.FX.crescent(self,dash_direction)
+	if Run.skill("emergency_net"):
+		trio.barrier = maxf(0,trio.barrier-1.)
+	if Run.skill("pit_stop"):
+		trio.cooling = 2.*Run.mult("mag")
 	dash_timer = dash_time
 	dash_charges -= 1
 	if dash_charge_timer <= 0.0:
@@ -818,8 +896,11 @@ func start_dash(input_dir: Vector2) -> void:
 		for n in get_tree().get_nodes_in_group("npc"):
 			add_collision_exception_with(n)
 	if Run.has("combat_roll") and weapon() != "":
-		var w := weapon()
-		ammo[w] = mini(mag_size(w), ammo[w] + maxi(1, floori(mag_size(w) * Run.power("combat_roll") + 0.00001)))
+		if trio.specialized():
+			trio.combat_roll(Run.power("combat_roll"))
+		else:
+			var w := weapon()
+			ammo[w] = mini(mag_size(w), ammo[w] + maxi(1, floori(mag_size(w) * Run.power("combat_roll") + 0.00001)))
 		reload_timer = 0.0
 
 
@@ -929,6 +1010,8 @@ func update_animation(delta: float) -> void:
 				wishlist = ["walk"]
 			else:
 				wishlist = ["idle"]
+	if trio.attack_time > 0 and state not in ["dash","sprint","crouch"] and weapon() != "":
+		wishlist.push_front("attack_walk" if moving else "attack")
 	var choice := first_available(wishlist)
 	var anim: String = choice[0]
 	sprite.flip_h = choice[1]
@@ -936,7 +1019,7 @@ func update_animation(delta: float) -> void:
 	# Steps play faster or slower to match how fast he's actually moving.
 	if anim.begins_with("walk"):
 		sprite.speed_scale = clampf(velocity.length() / walk_anim_match_speed, 0.3, 2.0)
-	elif anim.begins_with("aim_") and anim.contains("_walk_"):
+	elif (anim.begins_with("aim_") or anim.begins_with("attack_")) and anim.contains("_walk_"):
 		# Aiming one way while walking the other: play the steps in reverse so he backs up.
 		var facing_vec := Vector2.RIGHT.rotated(DIRECTIONS.find(facing) * PI / 4.0)
 		sprite.speed_scale = -1.0 if velocity.normalized().dot(facing_vec) < -0.3 else 1.0
@@ -946,6 +1029,8 @@ func update_animation(delta: float) -> void:
 	if sprite.animation != anim:
 		# When turning mid-walk, keep the step timing so the legs don't restart.
 		var same_kind := String(sprite.animation).rsplit("_", true, 1)[0] == anim.rsplit("_", true, 1)[0]
+		if trio.visible and anim.contains("_walk_") and String(sprite.animation).contains("_walk_"):
+			same_kind = true
 		var frame := sprite.frame
 		var progress := sprite.frame_progress
 		sprite.play(anim)
@@ -1020,12 +1105,22 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if (kind == "bullet" or kind == "beam") and (mirror_time > 0.0 or (aegis_time > 0.0 and randf() < 0.5)):
 		_deflect(info.get("attacker"))
 		return
+	if kind == "bullet" and "mirror_universe" in Run.gold and randf() < .5:
+		_deflect(info.get("attacker"),damage*3.)
+		return
+	if damage > 0 and trio.block():
+		return
 	damage *= _incoming_mult(kind)
+	if damage > 0:
+		Run.hits_taken += 1
+		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	var source = info.get("attacker")
 	if is_instance_valid(source) and source.get("buffs") != null and source.buffs.has("mutation"):
 		damage *= 1.3
 	if info.has("lab_slow"):
 		_start_debuff("lab_slow", .8, info.lab_slow)
+	if info.has("spotlight_slow"):
+		_start_debuff("spotlight_slow", 1.5, info.spotlight_slow)
 	if info.has("spectrum"):
 		light_hit(info.spectrum, null, info.get("light_duration", 1.0))
 		if dead:
@@ -1063,15 +1158,23 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		overheal -= o
 		damage -= o
 	if damage > 0.0:
-		_lose_health(damage, point, true)
+		_lose_health(damage, point, true, kind, source)
 
 
 # Health actually going down (after shields). Big = a real hit (red number, shake, flash).
-func _lose_health(damage: float, point: Vector2, big: bool) -> void:
+signal health_lost(amount, kind, attacker)
+signal kill_recorded(npc, info)
+signal damage_recorded(amount)
+
+func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null) -> void:
 	var before := health
 	health = maxf(health - damage, 0.0)
+	if health < before and not big:
+		Run.hits_taken += 1
+		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	if rebirth_time > 0.0:
 		health = maxf(health, 1.0)        # green Ascension: can't die during Rebirth
+	health_lost.emit(before - health, kind, attacker)
 	if big:
 		blink_timer = hit_blink_time
 		shake_timer = hit_shake_time
@@ -1114,12 +1217,17 @@ func _fatal() -> void:
 		invulnerable = 1.0
 		_say("LIFE SUPPORT", "green")
 		return
-	_go_down()
+	if not gold_fx.rewind() and not trio.revive():
+		_go_down()
 
 
 ## How much of a hit gets through, from chips and armor (1 = all of it).
 func _incoming_mult(kind: String) -> float:
-	var m := Run.mult("dmg_taken")
+	var m := Run.mult("dmg_taken") * (1.3 if has_meta("blood_moon") else 1.)
+	if passives.lone and Run.skill("duel_guard"):
+		m *= .8
+	if trio.heat >= 5 and Run.skill("grounded"):
+		m *= .85
 	match kind:
 		"bullet", "beam":
 			m *= Run.mult("proj_taken")
@@ -1143,7 +1251,7 @@ func take_status_damage(amount: float, kind: String) -> void:
 	if kind == "hazard":
 		amount *= Run.mult("dmg_taken")
 	_since_hit = 0.0
-	_lose_health(amount, global_position + Vector2(randf_range(-20, 20), -height - 120), false)
+	_lose_health(amount, global_position + Vector2(randf_range(-20, 20), -height - 120), false, kind)
 
 
 func _add_status(kind: String, dps: float, seconds: float) -> void:
@@ -1152,14 +1260,14 @@ func _add_status(kind: String, dps: float, seconds: float) -> void:
 
 
 # Mirror Field and Aegis Mode can reflect a shot.
-func _deflect(attacker) -> void:
+func _deflect(attacker, reflected := 0.) -> void:
 	_say("DEFLECTED", "blue")
 	if attacker == null or not is_instance_valid(attacker):
 		return
 	var b := Bullet.new()
 	b.direction = (attacker.global_position - global_position).normalized()
 	b.speed = 2400.0
-	b.damage = 20.0 * Run.mult("dmg")
+	b.damage = reflected if reflected > 0 else 20.0 * Run.mult("dmg")
 	b.color = Color(0.4, 0.8, 1.0)
 	b.info = {"player": true, "kind": "bullet"}
 	b.exclude = [get_rid(), hitbox.get_rid(), feet_hitbox.get_rid()]
@@ -1169,7 +1277,9 @@ func _deflect(attacker) -> void:
 
 
 func _healing_rate() -> float:
-	return 0.5 if Run.has("black_heart") else 1.0
+	if get_meta("corporate_lock",false):
+		return 0.
+	return 0.5 if Run.drawback("black_heart") else 1.0
 
 
 ## Biological Overflow converts healing past full into bonus health.
@@ -1262,7 +1372,7 @@ func _update_buffs(delta: float) -> void:
 			if kind == "shield":
 				reserves.timed = 0.0
 			# Addiction: coming down off a buff slows you for a moment
-			if Run.has("addiction"):
+			if Run.drawback("addiction"):
 				_start_debuff("slow", 4.0, 0.25)
 				_say("WITHDRAWAL", "orange")
 	for kind in debuffs.keys():
@@ -1288,12 +1398,16 @@ func light_hit(colour: String, _light: Node, duration_scale := 1.0) -> Variant:
 	if Run.syn("pink", 3):
 		strength *= 0.5                # pink Major: harmful light is half as strong
 	last_light_color = colour
+	if "neon_god" in Run.gold:
+		gold_fx.illuminate()
+		return null
 	# Spectrum Overdrive, Refraction, or a light he took over (Chromatic Override): only the good side
 	var friendly: bool = _light != null and _light.has_method("is_friendly") and _light.is_friendly()
 	if (sovereign_time > 0.0 or refraction_time > 0.0 or friendly) and colour != "pink":
 		_inverted_light(colour, 4.0)
 		return null
 	if colour == "pink":
+		Run.light_buffs += 1
 		warded = true
 		exposure = minf(100.0, exposure + 30.0 * strength)
 		_say("LIGHT WARD", colour)
@@ -1329,6 +1443,7 @@ func light_hit(colour: String, _light: Node, duration_scale := 1.0) -> Variant:
 
 # Beneficial light effects from friendly lamps, Refraction and pink synergies.
 func _inverted_light(colour: String, seconds: float) -> void:
+	Run.light_buffs += 1
 	match colour:
 		"red":
 			_start_buff("gun", seconds)
@@ -1390,9 +1505,27 @@ func _draw() -> void:
 # ================================================================ the run: chips and new systems
 
 ## Re-works the stats chips change (max health, shield, magazines). first = when the level starts.
+func _skills_changed(refunded: bool) -> void:
+	# Preserve the health fraction so cycling a max-health node cannot heal.
+	var fraction := health / max_health
+	_apply_run_stats(false)
+	health = fraction * max_health
+	if refunded:
+		trio.energy = minf(trio.energy,trio.capacity())
+		passives.quickdraw = minf(passives.quickdraw,2.)
+		passives.shadow = minf(passives.shadow,Run.passive_value("shadow_walker"))
+		passives.primed = false
+		for mark in passives.marks.values():
+			if mark.weapon != "":
+				mark.remaining = minf(3.,mark.remaining)
+		if trio.hero == "hotwire":
+			trio.cooling = minf(trio.cooling,2.*Run.mult("mag"))
+
+
 func _apply_run_stats(first: bool) -> void:
 	var old_max := max_health
-	max_health = maxf(20.0, base_max_health * Run.mult("max_health") + Run.harvest_health)
+	max_health = maxf(20.0, base_max_health * Run.mult("max_health") + Run.harvest_health + Run.clinic_health)
+	if Run.growth_bonus: max_health = roundf(max_health*1.25)
 	if first:
 		health = max_health
 		shield = max_shield()
@@ -1408,12 +1541,16 @@ func _apply_run_stats(first: bool) -> void:
 		ammo[w] = mini(ammo[w], mag_size(w))
 
 
+func starting_shield(id: String) -> float:
+	return base_shield + Run.CHARACTERS[id].get("shield_bonus", 0.0)
+
+
 func max_shield() -> float:
-	return 0.0 if Run.has("system_failure") else base_shield * Run.mult("max_shield") * (2.0 if aegis_time > 0.0 else 1.0)
+	return 0.0 if Run.drawback("system_failure") else starting_shield(Run.character) * Run.mult("max_shield") * (2.0 if aegis_time > 0.0 else 1.0)
 
 
 func max_dash_charges() -> int:
-	return 1 + int(Run.add("dash_charges"))
+	return 1 + int(Run.add("dash_charges")) + int(Run.sky_bonus)
 
 
 func dash_cooldown_length() -> float:
@@ -1437,30 +1574,47 @@ func mag_size(w: String) -> int:
 
 
 func start_reload() -> void:
+	if trio.specialized():
+		return
 	var w := weapon()
 	if w == "" or reload_timer > 0.0 or ammo.get(w, 0) >= mag_size(w):
 		return
 	reload_length = (pistol_reload if w == "pistol" else rifle_reload) / Run.mult("reload") / (1.0 + surge_amt)
 	reload_timer = reload_length
+	sfx.cue("reload")
 
 
 # One bullet, with the chips that change it (damage, crits, piercing, ricochet).
-func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vector2, start_height: float, rate: float) -> void:
+func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vector2, start_height: float, rate: float, sure_hit := false) -> void:
+	var hit_info := {"player": true, "kind": "bullet", "weapon": weapon()}
+	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
+	var crit_margin := randf() - (crit_chance + Run.add("crit"))
+	var crit := sure_hit or crit_margin < (.15 if passives.lone and Run.skill("stalker") else 0.)
+	if crit:
+		dmg *= crit_multiplier * Run.mult("crit_dmg")
+	hit_info.crit = crit
+	hit_info.crit_margin = crit_margin
+	if trio.hero == "hotwire":
+		trio.sweep(dir, dmg, hit_info)
+		return
 	var bullet := Bullet.new()
 	bullet.color = aim_cone_color
 	bullet.direction = dir
 	bullet.speed = stats.bullet_speed
 	bullet.storm = storm_time > 0.0
 	bullet.max_distance = weapon_range()
-	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
-	var crit_margin := randf() - (crit_chance + Run.add("crit"))
-	var crit := crit_margin < 0.0
-	if crit:
-		dmg *= crit_multiplier * Run.mult("crit_dmg")
 	bullet.damage = dmg
-	bullet.info = {"player": true, "crit": crit, "kind": "bullet",
-		"weapon": weapon(), "crit_margin": crit_margin}
+	bullet.info = hit_info
+	if trio.hero == "swarm":
+		bullet.info.stinger = true
+		bullet.info.launch = trio.launch
+		bullet.speed = 1900
+		bullet.seeking = trio.nearest(global_position, dir, bullet.max_distance)
+	elif trio.hero == "highscore":
+		bullet.info.pixel = true
 	bullet.pierce = 99 if onslaught_time > 0.0 else 0
+	if (passives.quickdraw > 0 and weapon() == "pistol" and Run.skill("fan_fire")) or (aiming_down and Run.skill("long_shot")) or (passives.lone and Run.skill("last_stand")) or Run.skill("piercing_sting"):
+		bullet.pierce += 1
 	bullet.ricochet = Run.power("ricochet")
 	bullet.exclude = [get_rid(), hitbox.get_rid(), feet_hitbox.get_rid()]
 	bullet.height = start_height       # flies at gun height; what it hits is judged on the floor
@@ -1472,6 +1626,8 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 ## Damage bonuses that depend on the moment (Momentum, in the dark / in the light).
 func weapon_damage_mult() -> float:
 	var m := (1.0 + Run.power("momentum") * _momentum) * (1.0 + surge_amt)
+	if trio.hero == "highscore":
+		m *= (1.0 + trio.bonus() * .01) * (1.35 if trio.boost == "DAMAGE" else 1.0)
 	if not in_light:
 		m *= 1.0 + Run.power("darkwalker")
 	if Run.syn("green", 3) and overheal > 0.0:
@@ -1485,7 +1641,11 @@ func weapon_damage_mult() -> float:
 
 # Movement speed from chips and buffs.
 func _speed_mods(input_dir: Vector2) -> float:
-	var m := Run.mult("move")
+	var m := Run.mult("move") * (1.15 if Run.sky_bonus else 1.)
+	if (passives.lone and Run.skill("hunter")) or (trio.heat >= 5 and Run.skill("momentum")):
+		m *= 1.15
+	if trio.boost == "SPEED":
+		m *= 1.35
 	if has_buff("speed"):
 		m *= speed_boost
 	if Run.has("momentum_drive"):
@@ -1555,6 +1715,8 @@ func _update_run(delta: float, _crouching: bool) -> void:
 	if was_lit and not in_light:
 		reserves.leave_light(self)
 	passives.tick(delta)
+	trio.tick(delta)
+	gold_fx.tick(delta)
 	sprite.modulate.a = 0.35 if invisible else 1.0
 	if in_light:
 		exposure = minf(100.0, exposure + exposure_rate * Run.mult("exposure_gain") * delta)
@@ -1653,8 +1815,13 @@ func _do_vault(spot: Vector2) -> void:
 ## An enemy went down (from anything).
 func on_kill(npc: Node, info: Dictionary) -> void:
 	Run.kills += 1
+	kill_recorded.emit(npc, info)
 	if info.get("player", false):
 		passives.elimination()
+		trio.killed(npc)
+		if has_meta("blood_moon"):
+			heal(max_health*.05)
+		gold_fx.killed(npc)
 	# colour synergies
 	if Run.syn("red", 2):
 		_blood_rush = mini(_blood_rush + 1, 5)
@@ -1687,9 +1854,12 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 	if Run.has("kinetic_recovery") and dash_charges < max_dash_charges() and randf() < Run.power("kinetic_recovery"):
 		dash_charges += 1
 	if npc.get("is_elite") == true and Run.has("harvest"):
-		Run.harvest_health += Run.power("harvest")
-		_apply_run_stats(false)
-		_say("HARVEST  +%d MAX HP" % Run.power("harvest"), "green")
+		var room := Run.ChipDB.harvest_cap(Run.copies("harvest")) - Run.harvest_health
+		var gain := minf(room, Run.power("harvest"))
+		if gain > 0:
+			Run.harvest_health += gain
+			_apply_run_stats(false)
+			_say("HARVEST  +%d MAX HP" % gain, "green")
 
 
 ## One of his shots was a critical hit.
@@ -1739,6 +1909,9 @@ func on_light_destroyed(light: Node) -> void:
 func on_round_start() -> void:
 	_round_flags.clear()
 	passives.reset()
+	trio.reset()
+	if Run.skill("starter_cell"):
+		restore_shield(20)
 
 
 # ================================================================ colour synergies (scripts/run/synergies.gd)
@@ -1790,7 +1963,7 @@ func _on_absorbed(amount: float) -> void:
 		reservoir += amount
 		if reservoir >= 100.0:
 			reservoir = 0.0
-			Explosion.blast(get_parent(), global_position, 220.0, base_shield * Run.mult("max_shield") * 0.6, Color(0.3, 0.7, 1.0),
+			Explosion.blast(get_parent(), global_position, 220.0, starting_shield(Run.character) * Run.mult("max_shield") * 0.6, Color(0.3, 0.7, 1.0),
 				{"player": true, "stagger": 0.8, "knockback": 340.0})
 			_say("ENERGY RELEASE", "blue")
 	if Run.syn("blue", 4):
@@ -1849,6 +2022,7 @@ func on_weapon_hit(npc: Node, damage: float) -> void:
 
 ## Any damage he dealt (bullets, abilities, blasts).
 func on_damage_dealt(damage: float) -> void:
+	damage_recorded.emit(damage)
 	if mutation_time > 0.0:
 		overheal = minf(max_health * 0.4, overheal + damage * 0.15)   # Mutation tops up
 	if rebirth_time > 0.0:
@@ -1922,8 +2096,8 @@ func _update_augment_effects(delta: float) -> void:
 		_hist_tick = 0.1
 		var ammo_copy := ammo.duplicate()
 		_history.append({"pos": global_position, "hp": health, "shield": shield, "over": reserves.timed,
-			"stored": reserves.stored, "glow": reserves.afterglow, "ammo": ammo_copy})
-		if _history.size() > 40:
+			"stored": reserves.stored, "glow": reserves.afterglow, "ammo": ammo_copy, "kit": trio.snapshot()})
+		if _history.size() > 51:
 			_history.pop_front()
 
 
@@ -1939,6 +2113,16 @@ func _dome_protects(attacker) -> bool:
 			if attacker == null or not is_instance_valid(attacker) or not d.contains(attacker.global_position):
 				return true
 	return false
+
+
+## City and boss rooms are physically disconnected. Never recall across them.
+func reset_travel_history() -> void:
+	_history.clear()
+	_hist_tick = 0.
+	_thrust_clear = global_position
+	_thrust_surface = on_piece
+	if abilities:
+		abilities.clear_beacon()
 
 
 ## Deja Vu: back to how things were `seconds` ago (place, health, shields, ammo - not cooldowns).
@@ -1959,6 +2143,7 @@ func rewind(seconds: float) -> void:
 	reserves.afterglow = s.glow if reserves.glow_left > 0.0 else 0.0
 	reserves.sync_chips(self)
 	ammo = s.ammo.duplicate()
+	trio.restore(s.get("kit", {}))
 	for w in ammo:
 		ammo[w] = mini(ammo[w], mag_size(w))
 	reload_timer = 0.0

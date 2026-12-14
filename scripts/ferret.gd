@@ -38,7 +38,7 @@ func _in_range(radius: float) -> bool:
 	if (offset*Vector2(1,1.6)).length() > radius:
 		return false
 	var ray := PhysicsRayQueryParameters2D.create(global_position,player.global_position,17,
-		[get_rid(),player.get_rid()])
+		_target_exclusions())
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -49,6 +49,8 @@ func _chase(delta: float) -> void:
 		var contact := WINDUP if biting else CONTACT
 		var before := elapsed
 		elapsed += delta
+		if before < contact and elapsed >= contact:
+			EnemyAudio.play(self,"ferret_bite" if biting else "ferret_swipe",EnemyAudio.Lane.ATTACK)
 		if before < contact and elapsed >= contact and _in_range(150 if biting else 100):
 			var offset := player.global_position-global_position
 			var inside := ((offset-_bite_center())*Vector2(1,2)).length() <= BITE_RADIUS if biting else axis.dot(offset.normalized()) > .42

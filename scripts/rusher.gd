@@ -99,6 +99,8 @@ func _use_ability(_m: float) -> void:
 
 func _begin(move: String) -> void:
 	_restore_collisions()
+	if move in ["inject","slide","dash","stun"]:
+		EnemyAudio.play(self,"rusher_"+move)
 	action = move
 	elapsed = 0.
 	velocity = Vector2.ZERO
@@ -110,6 +112,7 @@ func _begin(move: String) -> void:
 				if body is PhysicsBody2D and body != self and body not in existing:
 					add_collision_exception_with(body)
 					pass_through.append(body)
+					body.tree_exiting.connect(_forget_body.bind(body), CONNECT_ONE_SHOT)
 			rush_dir = global_position.direction_to(player.global_position)
 			if rush_dir.is_zero_approx():
 				rush_dir = Vector2.RIGHT
@@ -138,9 +141,18 @@ func _begin(move: String) -> void:
 			nameplate.status = "!"
 
 
+func _forget_body(body: PhysicsBody2D) -> void:
+	# Summons can be destroyed mid-dash. Remove the exception while their
+	# physics body still exists, before the next rush enumerates exceptions.
+	remove_collision_exception_with(body)
+	pass_through.erase(body)
+
+
 func _restore_collisions() -> void:
 	for body in pass_through:
 		if is_instance_valid(body):
+			if body.tree_exiting.is_connected(_forget_body.bind(body)):
+				body.tree_exiting.disconnect(_forget_body.bind(body))
 			remove_collision_exception_with(body)
 	pass_through.clear()
 

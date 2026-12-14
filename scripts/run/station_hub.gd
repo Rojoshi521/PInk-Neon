@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Metro = preload("res://scripts/metro_ui.gd")
 ## One controller per playable world. Palette thumbnails and piece previews
 ## never register. All mutable offers / spent flags belong to the placed prop.
 const DB = preload("res://scripts/run/station_db.gd")
@@ -27,6 +28,9 @@ var next_power := ""
 var next_bounty := ""
 var bounty := ""
 var elapsed := 0.0
+var baseline := []
+var danger_failed := false
+var extra_kills := 0
 var initial_dashes := 0
 var chest_bonus := 0
 var affected := []
@@ -75,12 +79,14 @@ func _available() -> bool:
 
 
 func nearest() -> Node2D:
-	if not _available() or not encounter.is_empty() or player.height > 50.0:
+	if not _available() or not encounter.is_empty() or (director and director.events.active=="lockdown"):
 		return null
 	var distance := 148.0
 	var found: Node2D
 	for body in machines:
 		if not is_instance_valid(body) or body.get_meta("spent",false):
+			continue
+		if absf(player.height - body.get_meta("floor_lift",0.)) > 50.:
 			continue
 		# Measure to the edge of the actual footprint, even on resized props.
 		var foot := body.get_node_or_null("Footprint") as CollisionPolygon2D
@@ -115,9 +121,14 @@ func _input(event: InputEvent) -> void:
 	if not encounter.is_empty():
 		if use:
 			get_viewport().set_input_as_handled()
+			MenuAudio.play("denied")
 			notice("Finish the encounter to open the chest.")
 		return
 	if use and _by_chest():
+		return
+	if director and director.secrets.near:
+		get_viewport().set_input_as_handled()
+		director.secrets.interact()
 		return
 	var station := nearest()
 	if station:
@@ -126,17 +137,20 @@ func _input(event: InputEvent) -> void:
 
 
 func open(station: Node2D) -> void:
-	if menu or station.get_meta("spent", false) or get_tree().paused:
+	if (director and director.events.active=="lockdown") or menu or station.get_meta("spent", false) or get_tree().paused:
 		return
 	get_tree().paused = true
 	hud.hide()
 	menu = Menu.new()
 	add_child(menu)
 	menu.setup(self, station)
+	MenuAudio.play("station_"+menu.kind)
 
 
-func close() -> void:
+func close(cancelled := true) -> void:
 	if menu:
+		if cancelled:
+			MenuAudio.play("back")
 		menu.hide()
 		menu.queue_free()
 		menu = null
@@ -158,11 +172,22 @@ func _process(delta: float) -> void:
 	time_left -= delta
 	if bounty != "":
 		elapsed += delta
-	if encounter == "vault":
+		if bounty == "danger" and player.health >= player.max_health*.30:
+			danger_failed = true
+	if encounter in ["vault","corporate"]:
 		var d: Vector2 = (player.global_position - zone.global_position) * Vector2(1,2)
 		if d.length() <= ZONE_RADIUS:
 			held += delta
-		if guards.is_empty() and held >= HOLD_SECONDS:
+		elif encounter == "corporate":
+			player.remove_meta("corporate_lock")
+			notice("Corporate Vault failed   /   Left the ring")
+			MenuAudio.play("denied")
+			_clear_guards()
+			zone.queue_free()
+			zone = null
+			encounter = ""
+			return
+		if guards.is_empty() and held >= (60. if encounter=="corporate" else HOLD_SECONDS):
 			_finish_encounter()
 	hud.queue_redraw()
 
@@ -171,7 +196,8 @@ func _line(text: String, center: Vector2, color: Color, size := 21) -> void:
 	var font := ThemeDB.fallback_font
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var at := center - Vector2(w * .5,0)
-	hud.draw_rect(Rect2(at - Vector2(14, size+5), Vector2(w+28,size+15)), Color(.04,.025,.10,.9))
+	Metro.frame(hud,Rect2(at - Vector2(36, size+5), Vector2(w+50,size+15)),7)
+	Metro.stop(hud,at-Vector2(19,7),color,8)
 	hud.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
@@ -181,35 +207,51 @@ func _draw_hud() -> void:
 	var viewport := hud.get_viewport_rect().size
 	var x := viewport.x * .5
 	_line("%d SCRAP" % Run.scrap, Vector2(viewport.x-(110 if director else 322),48), GOLD)
+	var event_active: bool = director != null and director.events.active != "" and director._banner_t < .4
+	if event_active:
+		var events = director.events
+		var data: Array = events.EVENTS[events.active]
+		_line(data[0]+"   /   "+events.status(),Vector2(x,143),data[2],17)
 	var station := nearest()
-	if station:
+	if director and director.secrets.near:
 		var key := "B" if _by_chest() else "E"
-		_line("[%s]   %s" % [key, DB.ITEMS[station.get_meta("station")][0]], Vector2(x,viewport.y-202), MINT)
+		_line("[%s]   %s" % [key,director.secrets.hint()],Vector2(x,viewport.y-202),director.secrets.near.tint)
+	elif station:
+		var key := "B" if _by_chest() else "E"
+		_line("[%s]   %s" % [key, DB.info(station.get_meta("station"))[0]], Vector2(x,viewport.y-202), MINT)
 	var info := ""
-	if encounter in ["vault", "beacon"]:
+	if encounter == "corporate":
+		info = "CORPORATE VAULT    /    Stay inside %.1f / 60s   /   %d elites" % [minf(held,60.),guards.size()]
+	elif encounter in ["vault", "beacon"]:
 		info = "ELITE BEACON    /    Defeat the elite" if encounter == "beacon" else "VAULT    /    Hold the ring %.1f / 8s    /    %d guards" % [minf(held,HOLD_SECONDS), guards.size()]
 	elif bounty != "":
-		if bounty == "fast":
+		if bounty in Run.Gold.CONTRACTS:
+			info = "%s   /   %s" % [Run.Gold.CONTRACTS[bounty][0],("%.1f s" % elapsed) if _eligible() else "Failed"]
+		elif bounty == "fast":
 			info = "BOUNTY    /    Clear in 40s    /    %.1fs" % elapsed
 		else:
 			info = "BOUNTY    /    No dashes" if Run.dashes == initial_dashes else "BOUNTY    /    Dash used"
 	elif next_bounty != "":
-		info = "NEXT BOUNTY    /    " + ("No dashes" if next_bounty == "steady" else "Clear in 40s")
+		info = "NEXT BOUNTY    /    " + (Run.Gold.CONTRACTS[next_bounty][0] if next_bounty in Run.Gold.CONTRACTS else ("No dashes" if next_bounty == "steady" else "Clear in 40s"))
 	if info != "":
-		_line(info, Vector2(x,148), PINK, 19)
+		_line(info, Vector2(x,194 if event_active else 148), PINK, 19)
 	if time_left > 0.0:
 		_line(message, Vector2(x,viewport.y-252), GOLD, 20)
 
 
-func start_round(new_piece: Node2D) -> void:
+func start_round(new_piece: Node2D, blackout := false) -> void:
+	time_left = 0.
 	bounty = next_bounty
 	next_bounty = ""
 	elapsed = 0.0
 	initial_dashes = Run.dashes
+	baseline = [Run.hits_taken,Run.augments_used,Run.light_buffs]
+	danger_failed = player.health >= player.max_health*.30
+	extra_kills = 0
 	chest_bonus = 1 if next_power == "bonus" else 0
 	var lamps := []
 	for lamp in get_tree().get_nodes_in_group("light_fixture"):
-		if terrain.is_ancestor_of(lamp) and lamp.has_method("set_grid") and not lamp.is_broken():
+		if terrain.is_ancestor_of(lamp) and lamp.has_method("set_grid") and (blackout or not lamp.is_broken()):
 			lamps.append(lamp)
 	# If several lights are active, leave one working on the new piece.
 	lamps.sort_custom(func(a,b): return new_piece.is_ancestor_of(a) and not new_piece.is_ancestor_of(b))
@@ -217,6 +259,8 @@ func start_round(new_piece: Node2D) -> void:
 		var lamp = lamps[i]
 		var dark := next_power == "dark" and (i > 0 or lamps.size() == 1)
 		var tint := next_color if new_piece.is_ancestor_of(lamp) else ""
+		if blackout and tint=="":
+			dark = true
 		if dark or tint != "":
 			lamp.set_grid(dark, tint)
 			affected.append(lamp)
@@ -230,14 +274,18 @@ func end_round() -> void:
 			lamp.set_grid(false, "")
 	affected.clear()
 	if bounty != "":
-		if (bounty == "steady" and initial_dashes == Run.dashes) or (bounty == "fast" and elapsed < BOUNTY_TIME):
+		if bounty in Run.Gold.CONTRACTS and _eligible() and (bounty!="elite" or extra_kills>=3):
+			_legendary("BOUNTY COMPLETE")
+		elif (bounty == "steady" and initial_dashes == Run.dashes) or (bounty == "fast" and elapsed < BOUNTY_TIME):
 			reward("Bounty complete")
 		else:
+			MenuAudio.play("denied")
 			notice("Bounty missed")
 		bounty = ""
 
 
 func reward(reason: String) -> void:
+	MenuAudio.play("reward")
 	var pool := RARE.filter(Run.can_take)
 	if pool.is_empty():
 		Run.scrap += 30
@@ -245,10 +293,13 @@ func reward(reason: String) -> void:
 	else:
 		var id: String = pool.pick_random()
 		Run.add_chip(id)
+		MenuAudio.chips([id],.32)
 		notice("%s   /   Rare chip   %s ×%d" % [reason, Chips.get_chip(id).name, Run.copies(id)])
 
 
 func on_enemy_down(npc: Node) -> void:
+	if npc.get_meta("extra_elite",false):
+		extra_kills += 1
 	Pickup.drop_for(npc, player, economy)
 	if guards.has(npc):
 		guards.erase(npc)
@@ -263,14 +314,18 @@ func _finish_encounter() -> void:
 	if zone:
 		zone.queue_free()
 		zone = null
-	reward("Vault unlocked" if encounter == "vault" else "Elite defeated")
+	if encounter == "corporate":
+		player.remove_meta("corporate_lock")
+		_legendary("CORPORATE VAULT")
+	else:
+		reward("Vault unlocked" if encounter == "vault" else "Elite defeated")
 	encounter = ""
 
 
 func _draw_zone() -> void:
 	if zone:
 		zone.draw_circle(Vector2.ZERO, ZONE_RADIUS, Color(.12,1,.87,.08))
-		zone.draw_arc(Vector2.ZERO, ZONE_RADIUS, 0, TAU, 96, MINT, 5, true)
+		zone.draw_arc(Vector2.ZERO, ZONE_RADIUS, 0, TAU, 96, GOLD if encounter=="corporate" else MINT, 5, true)
 
 
 func start_encounter(kind: String, station: Node2D) -> bool:
@@ -282,7 +337,21 @@ func start_encounter(kind: String, station: Node2D) -> bool:
 	for i in (1 if kind == "beacon" else 3):
 		var spot = null
 		if director:
-			spot = director._spawn_spot(player, nav_map, used)
+			# The newest district can be many blocks from the activated station.
+			for attempt in 48:
+				var want := station.global_position + Vector2.RIGHT.rotated(randf()*TAU) * randf_range(480.,850.)
+				var point := NavigationServer2D.map_get_closest_point(nav_map,want)
+				if point.distance_to(want) > 45 or point.distance_to(player.global_position) < 410:
+					continue
+				if used.any(func(other): return point.distance_to(other) < 160):
+					continue
+				var floor_at := CB.WalkableScript.level_height(get_tree(),point)
+				if absf(floor_at[0]-player.height) > 45 or not director._reachable(nav_map,player,point):
+					continue
+				spot = point
+				break
+			if spot == null:
+				spot = director._spawn_spot(player, nav_map, used)
 		else:
 			# Workshop cells may be as small as 3 x 3.
 			var dim: Vector2i = terrain.get_meta("workshop_size")
@@ -299,27 +368,53 @@ func start_encounter(kind: String, station: Node2D) -> bool:
 		if spot == null:
 			continue
 		used.append(spot)
-		var enemy_kind := "overseer" if kind == "beacon" else "h1"
+		var enemy_kind := "overseer" if kind in ["beacon","corporate"] else "h1"
 		var scene: PackedScene
 		if director:
 			scene = director._enemy_scene(enemy_kind)
 		else:
-			scene = load("res://scenes/characters/overseer.tscn" if kind == "beacon" else "res://scenes/characters/guard_h1.tscn")
+			scene = load("res://scenes/characters/overseer.tscn" if kind in ["beacon","corporate"] else "res://scenes/characters/guard_h1.tscn")
 		var enemy = scene.instantiate()
 		enemy.respawn_time = 0.0
 		enemy.max_health *= Run.enemy_health_mult()
 		enemy.position = spot
 		parent.add_child(enemy)
+		if director and director.exploration_enabled:
+			enemy.patrol = director.Patrol.new(director.order, i)
 		guards.append(enemy)
-	if guards.is_empty():
+	if guards.is_empty() or (kind=="corporate" and guards.size()<3):
+		_clear_guards()
 		return false
 	encounter = kind
-	if kind == "vault":
+	if kind == "corporate":
+		player.set_meta("corporate_lock",true)
+	if kind in ["vault","corporate"]:
 		held = 0.0
 		zone = Node2D.new()
-		zone.position = station.global_position
+		zone.position = player.global_position if kind=="corporate" else station.global_position
 		zone.scale.y = .5
 		zone.z_index = -6
 		zone.draw.connect(_draw_zone)
 		parent.add_child(zone)
+	return true
+
+
+func _clear_guards():
+	for guard in guards:
+		if is_instance_valid(guard):
+			guard.queue_free()
+	guards.clear()
+
+
+func _legendary(title: String):
+	preload("res://scripts/run/gold_picker.gd").offer(self,Run.roll_gold(3),title)
+
+
+func _eligible() -> bool:
+	match bounty:
+		"clean": return Run.hits_taken==baseline[0]
+		"speed": return elapsed<=20.
+		"danger": return not danger_failed and player.health<player.max_health*.30
+		"lights": return Run.light_buffs==baseline[2]
+		"pure": return Run.augments_used==baseline[1]
 	return true

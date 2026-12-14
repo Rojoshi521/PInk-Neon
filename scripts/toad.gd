@@ -38,11 +38,9 @@ func _begin(next: String) -> void:
 
 
 func _clear_distance(offset: Vector2) -> float:
-	var skip: Array[RID] = [get_rid()]
+	var skip := _target_exclusions()
 	for npc in get_tree().get_nodes_in_group("npc"):
 		skip.append(npc.get_rid())
-	if is_instance_valid(player):
-		skip.append(player.get_rid())
 	var ray := PhysicsRayQueryParameters2D.create(global_position,global_position+offset,17,skip)
 	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
 	return offset.length() if hit.is_empty() else global_position.distance_to(hit.position)
@@ -53,6 +51,8 @@ func _chase(delta: float) -> void:
 	var before := elapsed
 	elapsed += delta
 	if action=="tongue":
+		if before < WINDUP and elapsed >= WINDUP:
+			EnemyAudio.play(self,"toad_tongue",EnemyAudio.Lane.ATTACK)
 		if elapsed>=WINDUP and before<WINDUP+EXTEND and not stopped:
 			_extend()
 		if elapsed>WINDUP+EXTEND:
@@ -62,6 +62,7 @@ func _chase(delta: float) -> void:
 		return
 	if action=="burst":
 		if before<POP and elapsed>=POP:
+			EnemyAudio.play(self,"toad_burst")
 			_burst()
 		if elapsed>=POP+.68:
 			_begin("")

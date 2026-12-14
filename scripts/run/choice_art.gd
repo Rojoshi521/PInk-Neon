@@ -77,7 +77,7 @@ func setup(kind: String, data: Dictionary, side: float) -> void:
 	size = Vector2.ONE * side
 	item_kind = kind
 	item_id = data.id
-	tint = Chips.COLORS[data.color]
+	tint = Chips.ink(data.color)
 	tile = AtlasTexture.new()
 	tile.filter_clip = true
 	if kind == "chip":
@@ -102,6 +102,7 @@ func setup(kind: String, data: Dictionary, side: float) -> void:
 	art.texture = tile
 	var mat := ShaderMaterial.new()
 	mat.shader = INK
+	mat.set_shader_parameter("black_shell",kind == "chip" and data.color == "corrupted")
 	art.material = mat
 	add_child(art)
 	art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

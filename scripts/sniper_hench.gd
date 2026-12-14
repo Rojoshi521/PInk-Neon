@@ -136,6 +136,7 @@ func _start_move(kind: String) -> void:
 	_fired = false
 	velocity = Vector2.ZERO
 	if kind == "snipe":
+		EnemyAudio.play(self,"h3_lock")
 		anim_action = aim_anim
 		_move_len = aim_time + lock_time + 0.45
 		_track_player()
@@ -206,6 +207,7 @@ func _fire_snipe() -> void:
 	var damage := snipe_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
 	if target != null and target.has_method("hit"):
 		target.hit(damage, end_floor - Vector2(0, end_height), _aim, {"kind": "bullet", "attacker": self, "bleed": 5.0, "knockback": 260.0})
+	EnemyAudio.play(self,"h3")
 	var tracer := SniperTracer.new()
 	tracer.from = muzzle_world()
 	tracer.to = end_floor - Vector2(0, end_height)
@@ -232,6 +234,7 @@ func _throw_grenade() -> void:
 	var to_target := target - global_position
 	if to_target.length() > grenade_max_distance * 1.15:
 		target = global_position + to_target.normalized() * grenade_max_distance * 1.15
+	EnemyAudio.play(self,"h3_throw")
 	var g := Grenade.new()
 	g.from = global_position + to_target.normalized() * 20.0
 	g.from_height = 190.0 + height
@@ -258,6 +261,7 @@ func _throw_grenade() -> void:
 # Purple light (Rush) for him: an instant extra sniper shot.
 func _use_ability(_m: float) -> void:
 	_say("RUSH!", "purple")
+	EnemyAudio.play(self,"h3_rush")
 	_snipe_cd = 0.0
 	if player and player.get("dead") != true:
 		_see_player_at()

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pink Neon • Balance lab</title>
+<style>
+:root{color-scheme:dark;--pink:#ff519c;--teal:#48f4d5;--muted:#b7b2cb;--line:#342e48;--paper:#171423}
+body{margin:0;background:radial-gradient(ellipse at top left,#28152e,transparent 45%),#0d0b14;color:#faf6ff;font:15px/1.5 system-ui,sans-serif}
+main{margin:auto;max-width:1560px;padding:28px 4vw 60px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:24px}
+b.brand{font:bold italic 23px system-ui;letter-spacing:-1px}em{color:var(--pink)}small,.cap{font:600 12px ui-monospace,Consolas,monospace;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+h1,h2,p{margin:0}h1{font-size:clamp(32px,4vw,62px);letter-spacing:-2px;line-height:1.2}h2{font-size:21px;letter-spacing:-.4px}p{color:var(--muted);max-width:1060px;margin:10px 0}
+.stats,.plots{display:grid;gap:14px;margin:24px 0;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+.box{background:var(--paper);border:1px solid var(--line);padding:18px;border-radius:12px;min-width:0}.box strong{display:block;font-size:32px;margin:4px 0;letter-spacing:-1px}.box span{color:var(--muted);font-size:13px}.plots{grid-template-columns:1.5fr 1fr}.plots .box{padding:22px}
+#bars{display:flex;align-items:end;gap:5px;height:166px;margin-top:18px}.col{flex:1;display:flex;flex-direction:column;justify-content:end;height:100%;text-align:center;font-size:12px}.col i{background:linear-gradient(#ff649f,#be306e);border-radius:3px 3px 0 0;margin:3px 0}.col span{font:12px monospace}.col.boss span{color:var(--teal)}
+.rank{display:grid;grid-template-columns:36% 1fr 42px;align-items:center;gap:10px;margin:9px 0}.rank i{background:var(--teal);height:8px;border-radius:3px}.rank b{text-align:right;font:15px monospace}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 25px}button,input{font:inherit;color:#eee;background:#201c2e;border:1px solid var(--line);border-radius:7px;padding:8px 12px;cursor:pointer}button.active,button:hover{color:white;background:#57203d;border-color:var(--pink)}input{cursor:text;min-width:180px;max-width:75%}input:focus{outline:1px solid var(--teal)}
+#scroll{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px;margin:16px 0;scrollbar-color:#62465f var(--paper)}
+table{border-spacing:0;font-variant-numeric:tabular-nums;min-width:100%;white-space:nowrap;font-size:14px}
+th,td{padding:11px 15px;text-align:right;border-bottom:1px solid var(--line);background:var(--paper)}
+tr:nth-child(even) td{background:#1c1829}tbody tr:hover td{background:#30233d}th{position:sticky;top:0;z-index:2;background:#302840;cursor:pointer}th:first-child,td:first-child{position:sticky;left:0;text-align:left;font-weight:600;z-index:1}th:first-child{z-index:3}th:hover{color:var(--teal)}.pos{color:var(--teal)}.neg{color:#ff87b4}
+details{margin-top:24px;border-top:1px solid var(--line);padding:18px 0;color:var(--muted)}summary{cursor:pointer;color:white;font-weight:bold}
+@media(max-width:900px){.plots{grid-template-columns:1fr}.col:nth-child(even) span{opacity:.3}.col{font-size:10px}#bars{gap:2px}.stats{grid-template-columns:1fr 1fr}.box{padding:12px}.box strong{font-size:25px}.rank{font-size:13px}.plots .box{padding:15px}}
+#modes{margin:10px 0 18px}#modes button{font-weight:650}
+#comparison .line{display:grid;grid-template-columns:70px 1fr 92px;gap:9px;margin:10px 0}
+#comparison i{height:16px;display:block;border-radius:4px;background:var(--pink)}
+#comparison .after i{background:var(--teal)}
+#comparison b{text-align:right}
+#comparison .pair{display:flex;flex-wrap:wrap;gap:12px 28px}
+#comparison .pair strong{font-size:24px}
+@media(max-width:640px){#bars{overflow-x:auto}.col{min-width:13px}}
+</style></head>
+<body><main><header><b class="brand">PINK <em>NEON</em></b><small>Combat lab &nbsp; / &nbsp; Bot trials &nbsp; / &nbsp; 60 Hz</small></header>
+<h1 id="headline">Run balance</h1><p id="deck"></p>
+<div id="comparison" hidden></div>
+<div class="stats" id="stats"></div>
+<div class="plots"><div class="box"><h2>Deaths by round</h2><span>Hover for entrants and death rate. Boss rounds are in teal.</span><div id="bars"></div></div>
+<div class="box"><h2>Most lethal enemies</h2><span id="blurb"></span><div id="leaders"></div></div></div>
+<h2>Explore the results</h2><nav id="modes" hidden></nav><nav id="tabs"></nav>
+<div class="line"><h2 id="title"></h2><div><input id="filter" type="search" placeholder="Filter this table" aria-label="Filter table"> <button id="download">Export CSV</button></div></div>
+<p id="note"></p><div id="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<small id="meta"></small>
+<details open><summary>How to read this test</summary>
+<p>These are headless Godot runs with the same combat bot. Each starts at round 1. It aims at visible enemies, strafes, dashes at close range, spends available charges and makes randomized progression choices. It opens nearby stations once when eligible, with no dedicated shopping route. This measures one policy. Human routing, precision and build planning can change the rankings.</p>
+<p>Characters rotate each run. Starting equipment and augments cycle through independently shuffled lists for each character. Gunslinger randomly takes a pistol or rifle. Snapshot and Ronin use their assigned weapons. Map and combat outcomes vary. No enemy stats or item tuning were changed for this test.</p>
+<p>Rankings include interrupted runs. A stall stops progress without establishing whether the player would have lived. Check the stall column before comparing characters. Late rounds have fewer observations. A small adjusted p flags an association with progress under this policy. It cannot establish the effect of an individual item in human play.</p>
+</details></main>
+<script>
+const pack=/*DATA*/
+const {summary:s,previous,comparison}=pack
+let T=pack.tables
+const $=id=>document.getElementById(id),num=n=>n.toLocaleString('en-US'),pct=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—'
+const el=(parent,tag,value,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(value!=null)e.textContent=value;parent.append(e);return e}
+$('deck').textContent=num(s.n)+' starts across three characters • '+num(s.fights)+' fights • '+(s.m/60).toFixed(1)+' hours of combat • Furthest round '+s.best
+for(const [caption,value,detail] of [['Deaths',num(s.d),pct(s.d,s.n)+' of starts'],['Wins',s.wins,pct(s.wins,s.n)+' of starts'],['Stalls',s.stalls,s.timeouts+' additional timeouts'],['Median death','R'+s.median,Math.round(s.medtime)+' combat seconds'],['Defeated',num(s.kills),num(s.spawns)+' enemy spawns'],['Stations used',s.used,s.visits+' visits / '+s.placed+' placed']]){
+ const b=el($('stats'),'div',null,'box');el(b,'small',caption);el(b,'strong',value);el(b,'span',detail)
+}
+const rounds=T.Rounds.data.slice(0,s.best),max=Math.max(1,...rounds.map(r=>r.Deaths))
+for(const r of rounds){
+ const c=el($('bars'),'div',null,'col'+(r.Round%10?'':' boss'));c.title='Round '+r.Round+' • '+r.Deaths+' deaths / '+r.Entered+' entrants • '+pct(r.Deaths,r.Entered)+' • '+r.Stalls+' stalls'
+ el(c,'div',r.Deaths||'');el(c,'i').style.height=(76*r.Deaths/max)+'%';el(c,'span',r.Round)
+}
+$('blurb').textContent='Final hits • '+s.unknown+' deaths without a named attacker'
+const top=T.Enemies.data.filter(r=>r.Enemy!=='Unknown'&&r['Player deaths']).slice(0,6)
+for(const r of top){
+ const b=el($('leaders'),'div',null,'rank');el(b,'div',r.Enemy);el(b,'i').style.width=100*r['Player deaths']/top[0]['Player deaths']+'%';el(b,'b',r['Player deaths'])
+}
+let key,order,sign,visible,keys
+function show(k){
+ key=k;order='';sign=1;$('filter').value='';$('title').textContent=k;$('note').textContent=T[k].note
+ for(const b of $('tabs').children)b.classList.toggle('active',b.textContent===k)
+ $('scroll').scrollLeft=0;draw()
+}
+function draw(){
+ const all=T[key].data,q=$('filter').value.toLowerCase()
+ visible=all.filter(r=>!q||Object.values(r).join(' ').toLowerCase().includes(q))
+ keys=Object.keys(all[0]||{})
+ if(order)visible.sort((a,b)=>a[order]==null?1:b[order]==null?-1:sign*String(a[order]).localeCompare(String(b[order]),'en',{numeric:true}))
+ if(order&&all.some(r=>typeof r[order]==='number'))visible.sort((a,b)=>a[order]==null?1:b[order]==null?-1:sign*(a[order]-b[order]))
+ $('head').replaceChildren();$('body').replaceChildren();$('scroll').scrollTop=0
+ const h=el($('head'),'tr')
+ for(const k of keys){const th=el(h,'th',k+(order===k?(sign<0?' ↓':' ↑'):''));th.tabIndex=0;th.onclick=()=>{sign=k===order?-sign:-1;order=k;draw()};th.onkeydown=e=>{if(e.key==='Enter')th.click()}}
+ for(const o of visible){const row=el($('body'),'tr');for(const k of keys){const v=o[k];el(row,'td',v==null?'—':typeof v==='number'?num(v):v,k==='Δ clears'?(v>0?'pos':'neg'):'')}}
+ $('meta').textContent=num(visible.length)+' / '+num(all.length)+' rows • Select a column to sort • Scroll across for more stats'
+}
+$('filter').oninput=draw
+$('download').onclick=()=>{
+ const csv=[keys,...visible.map(r=>keys.map(k=>r[k]))].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=key+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function switchReport(tables,initial){
+ T=tables
+ $('tabs').replaceChildren()
+ for(const k of Object.keys(T))el($('tabs'),'button',k).onclick=()=>show(k)
+ show(initial)
+}
+if(comparison){
+ const old=previous.summary,c=$('comparison')
+ document.title='Pink Neon • Exploration comparison'
+ $('headline').textContent='Enemy exploration'
+ $('deck').textContent='500 matched seeds • 1,000 starts • Same characters, weapons, equipment and first augments'
+ c.hidden=false;c.className='box'
+ el(c,'h2','Stalls per 500 starts')
+ for(const [label,r] of [['Before',old],['Patrol',s]]){
+  const row=el(c,'div',null,'line'+(r===s?' after':''))
+  el(row,'span',label)
+  el(el(row,'div'),'i').style.width=(100*r.stalls/r.n)+'%'
+  el(row,'b',r.stalls+' · '+pct(r.stalls,r.n))
+ }
+ const pairs=el(c,'div',null,'pair')
+ for(const [n,label] of [[comparison.oldOnly,'No longer stalled'],[comparison.newOnly,'New stalls'],[comparison.both,'Stalled both times'],[Math.abs(old.stalls-s.stalls),old.stalls>s.stalls?'Net fewer stalls':'Net additional stalls']]){
+  const box=el(pairs,'div');el(box,'strong',n);el(box,'span',label)
+ }
+ el(c,'p','Matching seeds gives each run the same starting build. Enemy movement changes encounters, so the maps and later choices can differ. Check Outcomes to see how many former stalls became deaths.')
+ el(c,'small','Patrol results below • Use the tabs to compare both batches')
+ const modes=$('modes')
+ modes.hidden=false
+ for(const [label,t,k] of [['Changes',comparison.tables,'Overview'],['Patrol · 500',pack.tables,'Characters'],['Before · 500',previous.tables,'Characters']]){
+  const b=el(modes,'button',label)
+  b.onclick=()=>{for(const button of modes.children)button.classList.toggle('active',button===b);switchReport(t,k)}
+ }
+ modes.children[0].onclick()
+}else switchReport(T,'Characters')
+</script></body></html>

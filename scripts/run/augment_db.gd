@@ -57,7 +57,7 @@ const AUGMENTS := [
 	{"id": "blink", "color": "orange", "name": "BLINK", "cd": 12.0, "equip": false, "target": "",
 		"desc": "Teleport to the mouse (within range), past enemies, gaps and low walls."},
 	{"id": "kinetic_slam", "color": "orange", "name": "KINETIC SLAM", "cd": 14.0, "equip": false, "target": "",
-		"desc": "Leap to the mouse and slam down: area damage and knockback. Can land up on stairs and landings."},
+		"desc": "Leap onto ground or stairs, damaging and knocking back nearby enemies. Gain 0.35s of invulnerability on landing."},
 	{"id": "afterimage_aug", "color": "orange", "name": "AFTERIMAGE", "cd": 16.0, "equip": false, "target": "",
 		"desc": "Dart away, leaving a hologram that draws enemy fire and explodes after 4 seconds."},
 	{"id": "velocity", "color": "orange", "name": "VELOCITY", "cd": 22.0, "equip": false, "target": "",

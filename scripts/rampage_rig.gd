@@ -179,7 +179,9 @@ func _barrier(amount: float) -> void:
 	for j in 24:
 		var a := edge[j]
 		var b := edge[j+1]
-		draw_colored_polygon(PackedVector2Array([a-h,b-h,b+h,a+h]),Color(BLUE,.21))
+		# Edge-on panels collapse to a vertical line in the isometric view.
+		if absf(a.x-b.x) > .01 and h.y > .01:
+			draw_colored_polygon(PackedVector2Array([a-h,b-h,b+h,a+h]),Color(BLUE,.21))
 		for d in [-1,1]:
 			draw_line(a+h*d,b+h*d,BLUE,6,true)
 			draw_line(a+h*d,b+h*d,Color.WHITE,2,true)

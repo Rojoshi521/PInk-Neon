@@ -4,7 +4,7 @@ const PINK := Color("ff2a92")
 const GOLD := Color("ffda68")
 const REACH := 620.0
 const SPEED := 740.0
-static var tones := {}
+
 var source: Node
 var target: Node2D
 var lift := 0.0
@@ -21,31 +21,6 @@ var connected := false
 
 func _ready() -> void:
 	z_index = 12 if radius == 0 else 0
-	var encore := radius > 0
-	if not tones.has(encore):
-		tones[encore] = _tone(encore)
-	var audio := AudioStreamPlayer2D.new()
-	audio.stream = tones[encore]
-	audio.volume_db = -11
-	add_child(audio)
-	audio.play()
-
-
-static func _tone(encore: bool) -> AudioStreamWAV:
-	var sound := AudioStreamWAV.new()
-	sound.mix_rate = 22050
-	sound.format = AudioStreamWAV.FORMAT_16_BITS
-	var data := PackedByteArray()
-	data.resize(22050)
-	var phase := 0.0
-	for i in 11025:
-		var t := float(i)/22050
-		var pitch: float = [440,554,659,880][mini(3,int(t*10))] if encore else 105+360*exp(-10*t)
-		phase += pitch*TAU/22050
-		var env := minf(1,t*110)*pow(1-t*2,1.4)
-		data.encode_s16(i*2,int(19000*env*(sin(phase)+.32*sin(phase*2))))
-	sound.data = data
-	return sound
 
 
 func _physics_process(delta: float) -> void:

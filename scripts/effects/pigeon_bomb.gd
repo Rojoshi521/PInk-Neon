@@ -2,6 +2,7 @@ extends "res://scripts/effects/grenade.gd"
 
 
 func _explode() -> void:
+	EnemyAudio.at(self,to,"pigeon_blast")
 	remove_from_group("enemy_grenade")
 	_boom_t = 0
 	var p = get_tree().get_first_node_in_group("player")

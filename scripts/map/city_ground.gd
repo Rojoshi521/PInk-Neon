@@ -2,6 +2,7 @@ extends RefCounted
 ## Project only the four corners of the top face. The bevels and curbs in
 ## the source illustrations would otherwise leave steps between tiles.
 const Art = preload("res://scripts/map/city_art.gd")
+const Grid = preload("res://scripts/map/cell_grid.gd")
 const SHADER = preload("res://scripts/shaders/city_ground.gdshader")
 const QUAD := [Vector2(0,-64.5), Vector2(129,0), Vector2(0,64.5), Vector2(-129,0)]
 const SLAB := Color(.255,.268,.392)
@@ -86,6 +87,8 @@ static func tile(key: String, at: Vector2, turns := 0) -> Polygon2D:
 	var data: Array = TILES[key]
 	var s := Polygon2D.new()
 	s.polygon = PackedVector2Array(QUAD)
+	# Keep the shader's texture coordinates in the original art units.
+	s.scale = Vector2.ONE * (Grid.W / 128.0)
 	s.uv = PackedVector2Array([Vector2(data[1],data[2]), Vector2(data[3],data[4]),
 		Vector2(data[5],data[6]), Vector2(data[7],data[8])])
 	if turns:

@@ -53,10 +53,12 @@ func _physics_process(delta: float) -> void:
 func _chase(delta: float) -> void:
 	if not is_copy and reflect_left <= 0 and split_left <= 0 and emp_timer <= 0 and _can_see_player(true):
 		if split_cd <= 0:
+			EnemyAudio.play(self,"mirror_split")
 			split_left = .72
 			split_cd = 20.
 			_shatter(50)
 		elif reflect_cd <= 0:
+			EnemyAudio.play(self,"mirror_guard")
 			reflect_left = 3.
 			reflect_cd = 12.
 	if reflect_left > 0 or split_left > 0:
@@ -99,6 +101,7 @@ func reflect_shot(shot: Node2D, impact_height: float) -> bool:
 	if not hero or hero.dead:
 		return false
 	var offset := hero.global_position - (shot.global_position+Vector2.DOWN*impact_height)
+	EnemyAudio.play(self,"mirror_reflect")
 	var reflected := Shard.new()
 	reflected.bounced = true
 	reflected.direction = offset.normalized()

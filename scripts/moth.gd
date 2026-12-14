@@ -55,6 +55,7 @@ func _chase(delta: float) -> void:
 	launch = global_position
 	mark = last_seen
 	landing_height = player.height
+	EnemyAudio.play(self,"moth_dive")
 	diving = true
 	elapsed = 0
 	z_index = 8
@@ -74,6 +75,7 @@ func _fly(delta: float) -> void:
 
 
 func _detonate() -> void:
+	EnemyAudio.play(self,"moth_blast")
 	var ground := mark-Vector2.DOWN*landing_height
 	Explosion.blast(get_parent(),ground,RADIUS,0,Color("ff448d"),{},true)
 	var victim := get_tree().get_first_node_in_group("player")

@@ -255,7 +255,7 @@ func _room() -> PackedInt32Array:
 
 
 static func _tile_pos(i: float, j: float) -> Vector2:
-	return Vector2((i - j) * 128.0, (i + j) * 64.0)
+	return preload("res://scripts/map/cell_grid.gd").project(i, j)
 
 
 ## A wall hugging the outside of an area (tiles from 'origin', 'size' across), 0.3 tile thick:

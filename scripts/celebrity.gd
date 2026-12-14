@@ -86,6 +86,7 @@ func _release() -> void:
 		if wave.axis.is_zero_approx():
 			wave.axis = Vector2.RIGHT
 		wave.damage = shoot_damage*(1+_damage_boost if buffs.has("gun") else 1)
+	EnemyAudio.play(self,"celebrity_encore" if wave.radius > 0 else "celebrity")
 	wave.position = position
 	get_parent().add_child(wave)
 
