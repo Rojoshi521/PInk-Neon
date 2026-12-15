@@ -37,6 +37,10 @@ func _ready() -> void:
 	e = get_parent()
 	if e.rival.is_empty():
 		character = Run.character
+		prestige = Run.prestige
+		augments = Run.augments.duplicate()
+		equipment = Run.equipment
+		loadout_done = Run.loadout_done
 		chips.assign(Run.chips)
 		gold.assign(Run.gold)
 		capacitor_slots.assign(Run.capacitor_slots)

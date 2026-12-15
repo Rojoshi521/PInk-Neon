@@ -6,7 +6,7 @@ func nearest(from: Vector2, _dir: Vector2, reach: float) -> Node:
 	return null
 
 func _sting(i: int, target: Node) -> void:
-	var damage: float = (13. if build.skill("venom_sac") else 8.)*build.mult("dmg")
+	var damage := companion_damage()
 	var shot = p.launch_shot(target.global_position,damage,{"kind":"companion","stinger":true},_orbit(i),true)
 	shot.pierce = int(build.skill("twin_sting"))
 

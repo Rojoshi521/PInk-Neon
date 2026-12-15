@@ -1,12 +1,12 @@
 extends RefCounted
-## Colour synergies: collect microchips of the same colour to unlock bonuses.
-##   3 chips = Minor, 6 = Advanced, 9 = Major, 12 = Ascension (each tier keeps the ones before).
+## Colour synergies: match the colours of chips, active augments and equipment to unlock bonuses.
+##   3 points = Minor, 6 = Advanced, 9 = Major, 12 = Ascension (each tier keeps the ones before).
 ## Corrupted chips don't count toward any colour.
 ##
 ## The plain number bonuses are in "mods" (added to Run.stat like chip mods). The special effects
 ## are checked in the code with Run.syn("red", 2) (= red Advanced or better), mostly in player.gd,
 ## player_abilities.gd and npc_wander.gd.
-## The full cards are in art/ui/synergy/<colour>.png (hold H in game to see them).
+## Press H to review live totals and bonuses in the paused guide.
 
 const TIERS := [3, 6, 9, 12]
 const TIER_NAMES := ["MINOR", "ADVANCED", "MAJOR", "ASCENSION"]

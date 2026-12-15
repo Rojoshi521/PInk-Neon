@@ -2,9 +2,9 @@ extends "res://scripts/npc_wander.gd"
 
 const Bomb = preload("res://scripts/effects/pigeon_bomb.gd")
 const RELEASE := .46
-const TAKEOFF := .55
-const PASS_TIME := 1.16
-const RETURN_TIME := 1.45
+const TAKEOFF := .55 / Pace.MOVEMENT
+const PASS_TIME := 1.16 / Pace.MOVEMENT
+const RETURN_TIME := 1.45 / Pace.MOVEMENT
 @export var flight_cooldown := 11.0
 @export var bomb_damage := 22.0
 var cooldown := 3.0
@@ -152,11 +152,6 @@ func _use_ability(_m: float) -> void:
 func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	_finish()
 	super.stagger(seconds,push)
-
-
-func _teleport(light: Node) -> Node:
-	_finish()
-	return super._teleport(light)
 
 
 func _go_down() -> void:

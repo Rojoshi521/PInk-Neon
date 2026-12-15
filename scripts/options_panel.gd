@@ -1,6 +1,22 @@
 extends Control
 const Metro = preload("res://scripts/metro_ui.gd")
 ## Main menu options.
+const MIX := {
+	"master_volume":"MASTER",
+	"music_volume":"MENU MUSIC",
+	"run_volume":"RUN MUSIC",
+	"boss_volume":"BOSS MUSIC",
+	"city_volume":"CITY AMBIENCE",
+	"player_volume":"PLAYER SFX",
+	"enemy_volume":"ENEMY SFX",
+	"menu_volume":"MENU SFX",
+}
+var sliders := {}
+var levels := {}
+var sound := PanelContainer.new()
+var preview_timer := Timer.new()
+var pending := ""
+
 
 
 signal closed
@@ -13,56 +29,180 @@ signal closed
 func _ready() -> void:
 	Metro.panel($Panel,20)
 	$Panel/List/Title.add_theme_font_override("font",Metro.font())
-	var rows := [fullscreen_button,shake_button,%MusicButton,%RunButton,%CityButton,%EffectsButton,%EnemyButton,%MenuButton,back_button]
+	var rows := [fullscreen_button,shake_button,%SoundButton,back_button]
 	for i in rows.size():
 		Metro.button(rows[i],i,29)
 		MenuAudio.watch(rows[i])
 	fullscreen_button.pressed.connect(_toggle_fullscreen)
 	shake_button.pressed.connect(_toggle_shake)
-	%MusicButton.pressed.connect(func():
-		Settings.menu_music = not Settings.menu_music
-		MenuAudio.play("on" if Settings.menu_music else "off")
-		_refresh())
-	%RunButton.pressed.connect(func():
-		Settings.run_volume = (Settings.run_volume + 25) % 125
-		_refresh()
-		MenuAudio.play("on" if Settings.run_volume else "off"))
-	%CityButton.pressed.connect(func():
-		Settings.city_volume = (Settings.city_volume + 25) % 125
-		_refresh()
-		_preview(load("res://art/audio/city.res").clips.courier,Settings.city_volume,-10.0))
-	%EffectsButton.pressed.connect(func():
-		Settings.player_volume = (Settings.player_volume + 25) % 125
-		_refresh()
-		_preview(preload("res://art/audio/player.res").clips.highscore,Settings.player_volume,-3.0))
-	%EnemyButton.pressed.connect(func():
-		Settings.enemy_volume = (Settings.enemy_volume + 25) % 125
-		_refresh()
-		_preview(EnemyAudio.BANK.clips.rat_shock,Settings.enemy_volume,-4.5))
-	%MenuButton.pressed.connect(func():
-		Settings.menu_volume = (Settings.menu_volume + 25) % 125
-		_refresh()
-		MenuAudio.preview_volume())
+	%SoundButton.pressed.connect(open_sound)
+	_build_sound()
 	back_button.pressed.connect(close)
 
 
-func _preview(sound: AudioStream, level: int, gain: float) -> void:
+func _build_sound():
+	sound.name = "Sound"
+	sound.position = Vector2(372,76)
+	sound.size = Vector2(1176,928)
+	sound.add_theme_stylebox_override("panel",$Panel.get_theme_stylebox("panel"))
+	add_child(sound)
+	Metro.panel(sound,20)
+	sound.hide()
+	var list := VBoxContainer.new()
+	list.alignment = BoxContainer.ALIGNMENT_CENTER
+	list.add_theme_constant_override("separation",15)
+	sound.add_child(list)
+	var title := _label("SOUND",46,Metro.PINK)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(title)
+	for key in MIX:
+		_add_channel(list,key)
+	var back := Button.new()
+	back.text = "BACK"
+	back.custom_minimum_size.y = 68
+	Metro.button(back,0,27)
+	MenuAudio.watch(back)
+	back.pressed.connect(_back_to_options)
+	list.add_child(back)
+	preview_timer.one_shot = true
+	preview_timer.timeout.connect(_stop_preview)
+	add_child(preview_timer)
+
+
+func _label(text: String, px: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font",Metro.font())
+	label.add_theme_font_size_override("font_size",px)
+	label.add_theme_color_override("font_color",tint)
+	return label
+
+
+func _add_channel(list: VBoxContainer, key: String):
+	var tint: Color = Metro.ROUTE[sliders.size()%Metro.ROUTE.size()]
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 72
+	row.add_theme_constant_override("separation",20)
+	list.add_child(row)
+	var label := _label("     "+MIX[key],25,Metro.WHITE)
+	label.custom_minimum_size.x = 328
+	label.draw.connect(func(): Metro.stop(label,Vector2(14,label.size.y*.5),tint,10))
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.name = key
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.scrollable = false
+	slider.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Native slider input provides drag capture, keyboard steps and endpoint clamping.
+	slider.size_flags_vertical = Control.SIZE_FILL
+	var thumb := ImageTexture.create_from_image(Image.create(32,32,false,Image.FORMAT_RGBA8))
+	for icon in ["grabber","grabber_highlight"]: slider.add_theme_icon_override(icon,thumb)
+	for style in ["slider","grabber_area","grabber_area_highlight","focus"]:
+		slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+	row.add_child(slider)
+	sliders[key] = slider
+	var value := _label("",26,tint)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.custom_minimum_size.x = 106
+	row.add_child(value)
+	levels[key] = value
+	slider.draw.connect(_rail.bind(slider,tint))
+	slider.value_changed.connect(_adjust.bind(key))
+	slider.drag_ended.connect(func(_changed): _commit())
+	slider.focus_entered.connect(slider.queue_redraw)
+	slider.focus_exited.connect(slider.queue_redraw)
+
+
+func _rail(slider: HSlider,tint: Color):
+	var start := Vector2(16,slider.size.y*.5)
+	var end := Vector2(slider.size.x-16,start.y)
+	var at := start.lerp(end,slider.ratio)
+	slider.draw_line(start,end,Color("482c48"),12)
+	slider.draw_line(start,at,tint,12)
+	for i in 11:
+		var point := start.lerp(end,i*.1)
+		slider.draw_line(point-Vector2(0,6),point+Vector2(0,6),Metro.INK,2)
+	if slider.has_focus(): slider.draw_circle(at,21,Color(tint,.28))
+	Metro.stop(slider,at,Color.WHITE if slider.has_focus() else tint,15)
+
+
+func open_sound():
+	$Panel.hide()
+	for key in MIX:
+		var level: int = Settings.get(key)
+		sliders[key].set_value_no_signal(level)
+		levels[key].text = "%d%%" % level
+	sound.show()
+	sliders.master_volume.grab_focus()
+	MenuAudio.play("open")
+
+
+func _adjust(level: float,key: String):
+	levels[key].text = "%d%%" % int(level)
+	Settings.adjusting_sound = true
+	Settings.set(key,int(level))
+	Settings.adjusting_sound = false
+	pending = key
+	_stop_preview()
+	# Keyboard edits have no drag_ended signal.
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _commit()
+
+
+func _commit():
+	if pending=="": return
+	var key := pending
+	pending = ""
+	Settings.save()
+	var level: int = Settings.get(key)
+	match key:
+		"run_volume","boss_volume":
+			var clips: Dictionary = load("res://art/audio/run_music.res").clips
+			_preview(clips.stage0 if key=="run_volume" else clips.prism,level,linear_to_db(.36))
+		"city_volume": _preview(load("res://art/audio/city.res").clips.courier,level,-10.)
+		"player_volume": _preview(preload("res://art/audio/player.res").clips.highscore,level,-3.)
+		"enemy_volume": _preview(EnemyAudio.BANK.clips.rat_shock,level,-4.5)
+		"menu_volume": MenuAudio.preview_volume()
+
+
+func _stop_preview():
+	preview_timer.stop()
+	$Preview.stop()
+
+
+func _back_to_options():
+	_commit()
+	_stop_preview()
+	sound.hide()
+	$Panel.show()
+	%SoundButton.grab_focus()
+	MenuAudio.play("back")
+
+
+func _preview(clip: AudioStream, level: int, gain: float) -> void:
 	$Preview.stop()
 	if level > 0:
-		$Preview.stream = sound
+		$Preview.stream = clip
 		$Preview.volume_db = linear_to_db(level*.01) + gain
 		$Preview.play()
+		preview_timer.start(2.0)
 
 
 func open() -> void:
 	MenuAudio.play("open")
 	visible = true
+	$Panel.show()
+	sound.hide()
 	_refresh()
 	fullscreen_button.grab_focus()
 
 
 func close() -> void:
-	$Preview.stop()
+	_commit()
+	_stop_preview()
+	sound.hide()
 	MenuAudio.play("back")
 	visible = false
 	closed.emit()
@@ -70,7 +210,8 @@ func close() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
-		close()
+		if sound.visible: _back_to_options()
+		else: close()
 		get_viewport().set_input_as_handled()
 
 
@@ -91,9 +232,3 @@ func _refresh() -> void:
 	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	fullscreen_button.text = "FULLSCREEN:  " + ("ON" if full else "OFF")
 	shake_button.text = "SCREEN SHAKE:  " + ("ON" if Settings.screen_shake else "OFF")
-	%CityButton.text = "CITY AMBIENCE:  %d%%" % Settings.city_volume
-	%RunButton.text = "RUN MUSIC:  %d%%" % Settings.run_volume
-	%MenuButton.text = "MENU SFX:  %d%%" % Settings.menu_volume
-	%EnemyButton.text = "ENEMY SFX:  %d%%" % Settings.enemy_volume
-	%EffectsButton.text = "PLAYER SFX:  %d%%" % Settings.player_volume
-	%MusicButton.text = "MENU MUSIC:  " + ("ON" if Settings.menu_music else "OFF")

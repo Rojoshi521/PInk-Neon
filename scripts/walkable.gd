@@ -170,6 +170,27 @@ func edge_near(world_point: Vector2) -> Vector2:
 	return to_global(best)
 
 
+# The exposed line the feet are crossing, in world coordinates. Clip lines
+# also matter for terrain that extends past the boundary of its cell.
+func rail_at(from: Vector2, toward: Vector2) -> PackedVector2Array:
+	var start := to_local(from)
+	var end := to_local(toward)
+	var nearest := INF
+	var rail := PackedVector2Array()
+	for polygon in [outline, clip_to] if modular else [outline]:
+		if Geometry2D.is_point_in_polygon(end, polygon): continue
+		for i in polygon.size():
+			var a: Vector2 = polygon[i-1]
+			var b: Vector2 = polygon[i]
+			var contact = Geometry2D.segment_intersects_segment(start,end,a,b)
+			if contact==null: continue
+			var dist := start.distance_squared_to(contact)
+			if dist<nearest:
+				nearest = dist
+				rail = PackedVector2Array([to_global(a),to_global(b),to_global(contact)])
+	return rail
+
+
 func edge_height(world_point: Vector2) -> float:
 	if on_landing(world_point):
 		return height

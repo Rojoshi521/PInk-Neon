@@ -41,7 +41,7 @@ func pose(actor: Node, dt: float) -> void:
 	var raised := _shoulder(-1)+_project(-side*25+forward*lerpf(-28,78,release))
 	raised.y -= 2+15*sin(PI*release)
 	throw_hand = _rest(-1).lerp(raised,toss)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -100,7 +100,9 @@ func _panel() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"run",&"fall",&"cast",&"toss",&"throw_hand"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_leg(1,true)
 	_leg(-1,false)

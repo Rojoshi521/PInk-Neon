@@ -47,6 +47,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Keep speed in base units when a ricochet copies it to a new shot.
+	delta *= Run.Pace.PROJECTILE
 	if is_instance_valid(seeking) and not seeking.dead:
 		var offset: Vector2 = seeking.global_position - global_position - Vector2(0,height)
 		if offset.length() > 1:
@@ -66,10 +68,11 @@ func _physics_process(delta: float) -> void:
 			if not echo.dead:
 				scale_factor = minf(scale_factor,echo.kit.bullet_speed_at(global_position+Vector2.DOWN*height))
 		delta *= scale_factor
-	# The last collision check must stop at the player's range limit.
-	var distance := speed * delta
-	if not enemy:
-		distance = minf(distance, max_distance - _traveled)
+	# Keep both teams' range independent of the length of the final tick.
+	var distance := minf(speed * delta, max_distance - _traveled)
+	if distance<=0.:
+		if _traveled>=max_distance: queue_free()
+		return
 	var step := direction * distance
 	var ground := global_position + Vector2(0.0, height)
 	# a Hardlight Dome stops enemy shots coming in from outside

@@ -71,8 +71,12 @@ static func tile_pos(i: float, j: float) -> Vector2:
 	return Vector2((i - j) * 128.0, (i + j) * 64.0)
 
 
+var unlocks := preload("res://scripts/run/synergy_unlock.gd").new()
+
+
 func _ready() -> void:
 	add_to_group("run_director")
+	add_child(unlocks)
 	add_child(music)
 	add_child(preload("res://scripts/run/city_ambience.gd").new())
 	z_index = -7
@@ -351,6 +355,7 @@ func chest_opened() -> void:
 
 func _on_chips_picked(ids: Array, target: int) -> void:
 	Run.add_chips(ids, target)
+	await unlocks.present()
 	Run.round_num += 1
 	if _chest:
 		_chest.vanish()

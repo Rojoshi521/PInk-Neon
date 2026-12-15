@@ -64,7 +64,7 @@ static func freeze(foe: Node, duration: float) -> void:
 
 
 static func crescent(player: Node, dir: Vector2) -> void:
-	var fx = _make(player.get_parent(), "crescent", .36)
+	var fx = _make(player.get_parent(), "crescent", .36 / Run.Pace.PROJECTILE)
 	fx.direction = dir
 	fx.elevation = player.height
 	fx.origin = player.global_position

@@ -39,7 +39,4 @@ func _physics_process(delta: float) -> void:
 			if rec != null and rec.colour == light.colour and now - rec.time < repeat_time:
 				continue
 			_last[key] = {"time": now, "colour": light.colour}
-			var landed = who.light_hit(light.colour, light)
-			# teleported into another light: don't let that one hit straight away
-			if landed is Node and landed.is_in_group("light_fixture"):
-				_last["%d:%d" % [who.get_instance_id(), landed.get_instance_id()]] = {"time": now, "colour": landed.colour}
+			who.light_hit(light.colour, light)

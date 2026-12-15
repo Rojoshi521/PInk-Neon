@@ -195,18 +195,10 @@ func _use_ability(m: float):
 	_say("RAPID FIRE","purple")
 
 
-func light_hit(colour: String, light: Node) -> Variant:
-	# Do not immediately teleport again upon landing in the converted zone.
-	if colour == "green" and hue == "green" and radiance > 7.:
-		return null
-	return super.light_hit(colour,light)
-
-
 func _reveal():
 	pulse_origin = global_position-Vector2.DOWN*height
 	pulse = .75
 	radiance = 8.
-	var nearby := []
 	for lamp in get_tree().get_nodes_in_group("light_fixture"):
 		if not lamp.has_method("force_colour") or not lamp.is_lit() or lamp.is_broken() or lamp.is_friendly():
 			continue
@@ -214,25 +206,7 @@ func _reveal():
 			continue
 		if ((lamp.zone_center()-global_position)/ISO).length() <= RADIUS:
 			lamp.force_colour(hue,8.)
-			nearby.append(lamp)
-	if hue != "green":
-		light_hit(hue,null)
-		return
-	var nav := get_world_2d().navigation_map
-	if NavigationServer2D.map_get_iteration_id(nav) == 0:
-		return
-	nearby.shuffle()
-	for lamp in nearby:
-		var spot := NavigationServer2D.map_get_closest_point(nav,lamp.zone_center())
-		if spot.distance_to(lamp.zone_center()) < 100. and spot.distance_to(global_position)>80.:
-			_flash(global_position)
-			global_position = spot
-			on_piece = null
-			_update_height()
-			_flash(spot)
-			empowered = false
-			buffs.erase("light")
-			break
+	light_hit(hue,null)
 
 
 func _update_animation(delta: float):

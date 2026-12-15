@@ -47,9 +47,18 @@ func _run():
 					var bonus = card.get_child(-1)
 					assert(bonus.position.x+bonus.size.x<card.size.x and bonus.position.y+bonus.size.y<card.size.y)
 					assert(card.find_children("*","Label",true,false).any(func(l): return l.text==row.spectrum.text[k]))
-					assert(card.find_children("*","Label",true,false).any(func(l): return l.text=="%d CHIPS" % root.get_node("Run").Synergies.TIERS[k]))
+					assert(card.find_children("*","Label",true,false).any(func(l): return l.text=="%d POINTS" % root.get_node("Run").Synergies.TIERS[k]))
 			elif not body is RichTextLabel or body.text.is_empty() or "{n}" in body.text:
 				push_error("Bad entry "+str(g.entries[j].id))
+			if i==0:
+				var rider = g.entries[j]
+				var hero = root.get_node("Run").CHARACTERS[rider.id]
+				assert(body.text.contains("BASE ATTACK") and body.text.contains("HOW TO PLAY"))
+				assert(body.text.count("First pink chip")==hero.passives.size())
+				for passive_id in hero.passives:
+					assert(body.text.contains(passive_id.capitalize().to_upper()))
+				for line in g.Data.Riders.attack_lines(rider.id):
+					assert(ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x <= 1008,rider.name)
 			if i==6:
 				assert(g.entries.size()==6 and body.text.contains("boss rounds"))
 				assert(not body.get_v_scroll_bar().visible, g.entries[j].name)

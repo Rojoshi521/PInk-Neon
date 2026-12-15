@@ -98,7 +98,7 @@ func _start_move(kind: String) -> void:
 		_aim = (player.global_position - global_position).normalized()
 	else:
 		_pending_buffs = []
-		_ability_cd = ability_cooldown + _move_len   # (set now: a green buff can teleport him mid-move)
+		_ability_cd = ability_cooldown + _move_len
 
 
 func _do_move(delta: float) -> void:
@@ -126,8 +126,6 @@ func _do_move(delta: float) -> void:
 			sprite.pulse(LIGHT_COLORS[colour])
 			light_hit(colour, null)
 			_next_buff_t += buff_gap
-			if _move == "":
-				return               # a green buff teleported him and ended the move
 	if _move_t >= _move_len:
 		if _move == "attack":
 			_attack_cd = attack_cooldown
@@ -182,12 +180,6 @@ func _use_ability(_m: float) -> void:
 	if player and player.get("dead") != true:
 		_see_player_at()
 		_set_state(State.CHASE)
-
-
-# A green light can teleport him mid-move: the move ends.
-func _teleport(from_light: Node) -> Node:
-	_move = ""
-	return super._teleport(from_light)
 
 
 func _come_back() -> void:

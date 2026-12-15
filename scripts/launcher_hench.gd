@@ -135,7 +135,7 @@ func _do_move(delta: float) -> void:
 		var k := _move_t / maxf(_move_len, 0.01)
 		if k >= roll_move_from and k <= roll_move_to:
 			var speed := roll_distance / (_move_len * (roll_move_to - roll_move_from))
-			velocity = _roll_dir * speed
+			velocity = _roll_dir * speed * Pace.MOVEMENT
 			_keep_off_ledges(delta)
 			move_and_slide()
 			_update_height()
@@ -195,11 +195,6 @@ func _use_ability(_m: float) -> void:
 			_start_roll(player.global_position - global_position)
 		else:
 			_roll_cd = 0.0
-
-
-func _teleport(from_light: Node) -> Node:
-	_move = ""
-	return super._teleport(from_light)
 
 
 func _come_back() -> void:

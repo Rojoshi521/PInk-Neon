@@ -5,6 +5,25 @@ extends Node
 signal menu_music_changed
 
 var loading := false
+var adjusting_sound := false
+var master_volume := 100:
+	set(value):
+		master_volume = clampi(value,0,100)
+		AudioServer.set_bus_mute(0,master_volume==0)
+		AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,master_volume*.01)))
+		save()
+
+var music_volume := 100:
+	set(value):
+		music_volume = clampi(value,0,100)
+		menu_music_changed.emit()
+		save()
+
+var boss_volume := 75:
+	set(value):
+		boss_volume = clampi(value,0,100)
+		save()
+
 var city_volume := 75:
 	set(value):
 		city_volume = clampi(value,0,100)
@@ -30,11 +49,12 @@ var player_volume := 75:
 		player_volume = clampi(value,0,100)
 		save()
 
-var menu_music := true:
+# Keep the existing on/off API for menu callers and older save files.
+var menu_music: bool:
+	get: return music_volume>0
 	set(value):
-		menu_music = value
-		menu_music_changed.emit()
-		save()
+		if not value: music_volume = 0
+		elif music_volume==0: music_volume = 100
 
 const SAVE_PATH := "user://settings.cfg"
 
@@ -45,28 +65,37 @@ var screen_shake := true:
 
 
 func _ready() -> void:
+	load_settings(SAVE_PATH)
+
+
+func load_settings(path: String) -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
+	if cfg.load(path) == OK:
 		loading = true
 		city_volume = cfg.get_value("audio","city_volume",75)
 		run_volume = cfg.get_value("audio","run_volume",75)
 		menu_volume = cfg.get_value("audio","menu_volume",75)
 		enemy_volume = cfg.get_value("audio","enemy_volume",75)
 		player_volume = cfg.get_value("audio","player_volume",75)
-		menu_music = cfg.get_value("audio", "menu_music", true)
+		master_volume = cfg.get_value("audio","master_volume",100)
+		music_volume = cfg.get_value("audio","music_volume",100 if cfg.get_value("audio","menu_music",true) else 0)
+		boss_volume = cfg.get_value("audio","boss_volume",run_volume)
 		screen_shake = cfg.get_value("game", "screen_shake", true)
 		loading = false
 
 
-func save() -> void:
-	if loading:
+func save(path := SAVE_PATH) -> void:
+	if loading or adjusting_sound:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("game", "screen_shake", screen_shake)
 	cfg.set_value("audio", "menu_music", menu_music)
+	cfg.set_value("audio","master_volume",master_volume)
+	cfg.set_value("audio","music_volume",music_volume)
+	cfg.set_value("audio","boss_volume",boss_volume)
 	cfg.set_value("audio","city_volume",city_volume)
 	cfg.set_value("audio","run_volume",run_volume)
 	cfg.set_value("audio","menu_volume",menu_volume)
 	cfg.set_value("audio","enemy_volume",enemy_volume)
 	cfg.set_value("audio","player_volume",player_volume)
-	cfg.save(SAVE_PATH)
+	if cfg.save(path)!=OK: push_warning("Could not save settings")

@@ -71,7 +71,7 @@ func pose(actor: Node, dt: float) -> void:
 	neck = hips + Vector2(0,-TORSO_LENGTH).rotated(lean) + Vector2(0,1.8*sin(clock*3.2) + fall*32)
 	coat = (run*.74 + gait*.16 + dip*.86 + .055*sin(clock*3.2-.6))
 	_arm_pose()
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 	sparks.queue_redraw()
 
 
@@ -163,7 +163,9 @@ func _draw_sidearm() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"aim",&"kick",&"fall",&"run",&"coat",&"hand",&"elbow",&"barrel"]
+
+func _draw_pose() -> void:
 	_tail(-1)
 	_tail(1)
 	if view < 3:

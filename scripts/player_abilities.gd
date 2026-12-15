@@ -263,6 +263,7 @@ func use(i: int) -> void:
 		if target.is_empty():
 			player._say("NO LANDING", "orange")
 			return
+	player.motion.cast(id,ChipDB.COLORS[a.color])
 	Run.augments_used += 1
 	charges[i] -= 1
 	if cd_left[i] <= 0.0:
@@ -353,6 +354,7 @@ func try_overdrive() -> void:
 	for i in Run.augment_limit():
 		charges[i] = max_charges(i)
 		cd_left[i] = 0.0
+	player.motion.cast("overdrive",LIGHT_TINT.purple)
 	player.sfx.cast("overdrive")
 	player._say("NEURAL OVERDRIVE", "purple")
 
@@ -433,6 +435,7 @@ func _activate(id: String, eff: float, target) -> void:
 	player.sfx.cast(id,eff < 1.0)
 	var p = player
 	var info := _info()
+	info["source"] = id
 	match id:
 		# ---- pink
 		"blackout":
@@ -444,9 +447,7 @@ func _activate(id: String, eff: float, target) -> void:
 					l.switch_off(8.0 * dur() * eff)
 			for n in get_tree().get_nodes_in_group("npc"):
 				if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r:
-					n.buffs.clear()
-					n.shield = 0.0
-					n.empowered = false
+					n.clear_light_buffs()
 			Explosion.blast(_world(), p.global_position, r * 0.5, 0.0, Color(0.6, 0.2, 0.9), {})
 			p._say("BLACKOUT", "pink")
 		"refraction":
@@ -646,9 +647,11 @@ func _activate(id: String, eff: float, target) -> void:
 ## Kinetic Slam lands: the shockwave (called by the player when he touches down).
 func slam_landed(at: Vector2, dmg: float, r: float) -> void:
 	player.invulnerable = maxf(player.invulnerable, 0.35)
+	player.motion.cast("landing",LIGHT_TINT.orange)
 	player.sfx.cast("landing")
 	CastFX.play(_world(), "kinetic_slam", at, r)
 	var info := _info()
+	info["source"] = "kinetic_slam"
 	info["stagger"] = 0.6
 	info["knockback"] = 420.0
 	Explosion.blast(_world(), at, r, dmg, Color(1.0, 0.6, 0.2), info)
@@ -692,6 +695,7 @@ func _blink(landing: Array) -> void:
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
 	CastFX.play(_world(), "exit", p.global_position - Vector2(0,p.height))
 	p.global_position = spot
+	p.reset_physics_interpolation()
 	p.on_piece = landing[1]
 	p._update_height()
 	CastFX.play(_world(), "blink", spot - Vector2(0,p.height))
@@ -791,6 +795,7 @@ func use_equipment() -> void:
 		if target == null:
 			player._say("NO TARGET", "red")
 			return
+	player.motion.cast(id,ChipDB.COLORS[e.color],true)
 	player.sfx.cast(id)
 	Run.augments_used += 1
 	charges[EQ] -= 1
@@ -933,6 +938,7 @@ func _beacon_return() -> void:
 	var p = player
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
 	p.global_position = _beacon.global_position
+	p.reset_physics_interpolation()
 	p.velocity = Vector2.ZERO
 	p.on_piece = _beacon.surface if is_instance_valid(_beacon.surface) else null
 	p._update_height()

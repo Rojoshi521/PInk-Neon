@@ -3,6 +3,7 @@ extends Node2D
 ## up, and a thin coloured ring at his feet for each other buff (they spin, the last seconds blink).
 
 const COLORS := {
+	"light_mutation": Color("68ff91"),
 	"encore": Color("ffda68"),
 	"speed": Color(1.0, 0.6, 0.15),
 	"gun": Color(1.0, 0.15, 0.15),
@@ -26,7 +27,7 @@ func _draw() -> void:
 	var buffs: Dictionary = player.buffs
 	# rings at his feet
 	var k := 0
-	for kind in ["encore", "speed", "gun", "cooldown", "light"]:
+	for kind in COLORS:
 		if not buffs.has(kind):
 			continue
 		var left: float = buffs[kind]

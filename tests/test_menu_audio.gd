@@ -36,24 +36,25 @@ func _run():
 	await process_frame
 	var panel = menu.options_panel
 	assert(panel.get_node("Panel").get_rect().end.y <= 1080)
-	var run_music = panel.get_node("%RunButton")
-	prefs.run_volume = 100
-	run_music.pressed.emit()
-	assert(prefs.run_volume == 0 and run_music.text.ends_with("0%"))
-	run_music.pressed.emit()
-	assert(prefs.run_volume == 25 and run_music.text.ends_with("25%"))
-	var city = panel.get_node("%CityButton")
-	prefs.city_volume = 100
-	city.pressed.emit()
+	panel.open_sound()
+	var run_music = panel.sliders.run_volume
+	run_music.value = 100
+	run_music.value = 0
+	assert(prefs.run_volume == 0 and panel.levels.run_volume.text=="0%")
+	run_music.value = 25
+	assert(prefs.run_volume == 25 and panel.levels.run_volume.text=="25%")
+	var city = panel.sliders.city_volume
+	city.value = 100
+	city.value = 0
 	assert(prefs.city_volume == 0 and not panel.get_node("Preview").playing)
-	city.pressed.emit()
+	city.value = 25
 	assert(prefs.city_volume == 25 and panel.get_node("Preview").playing)
-	var volume = panel.get_node("%MenuButton")
-	volume.pressed.emit()
+	var volume = panel.sliders.menu_volume
+	volume.value = 0
 	assert(prefs.menu_volume == 0)
 	sound.play("reward")
 	assert(not sound.next_cue.has("reward"))
-	volume.pressed.emit()
+	volume.value = 25
 	assert(prefs.menu_volume == 25)
 	panel.close()
 	menu.queue_free()

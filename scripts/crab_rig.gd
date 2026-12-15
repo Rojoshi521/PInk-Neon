@@ -36,7 +36,7 @@ func pose(actor: Node, dt: float) -> void:
 	aim = actor.aim if charge>0 else forward*Vector2(mirror,1)
 	end = actor.beam_end-actor.sprite.position-Vector2.DOWN*actor.height
 	touching = actor.touching
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float, index: int) -> void:
@@ -89,7 +89,9 @@ func _turret() -> void:
 			draw_line(end+dir*4,end+dir*(12+4*sin(i+clock*30)),Color("ffd8ad"),2,true)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"center",&"snap",&"wind",&"fall",&"charge",&"end"]
+
+func _draw_pose() -> void:
 	for i in 3:
 		_leg(1,i)
 	if view>0:

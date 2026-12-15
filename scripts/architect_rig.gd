@@ -5,11 +5,14 @@ static var plates := {}
 var sheet: Image
 var parts := {}
 var time := 0.
+var outgoing := {}
+var settle := 0.
 var stance := "arrival"
 var progress := 0.
 var split := false
 var look := 0.
 var burst := 0.
+var core_angle := 0.
 
 func _rect(x:int,y:int,w:int,h:int,c:int):
 	sheet.fill_rect(Rect2i(x,y,w,h),PALETTE[c])
@@ -115,12 +118,18 @@ func _ready():
 
 func pose(action: String, ratio: float, phase_two: bool, direction: float, delta: float):
 	time += delta
+	if stance!=action:
+		outgoing.clear()
+		settle = 0. if action=="defeat" else .16
+		for piece in parts.values():
+			outgoing[piece] = piece.transform
+	settle = maxf(0.,settle-delta)
 	stance = action
 	progress = clampf(ratio,0.,1.)
 	split = phase_two
-	look = lerpf(look,clampf(direction,-1.,1.),minf(1.,delta*8))
+	look = lerpf(look,clampf(direction,-1.,1.),1.-exp(-8.*delta))
 	burst = maxf(0.,burst-delta*4.)
-	var hover := roundf(3.*sin(time*2.7))
+	var hover := 3.*sin(time*2.7)
 	var opening := 1.-smoothstep(0.,.88,progress) if action=="arrival" else 0.
 	var collapse := progress if action=="defeat" else 0.
 	var expose := sin(progress*PI) if action=="rebuild" else 0.
@@ -142,7 +151,9 @@ func pose(action: String, ratio: float, phase_two: bool, direction: float, delta
 	parts.mask0.position = Vector2(look*4,-102+lift-expose*7)
 	parts.mask0.rotation = look*.09
 	parts.core0.position = Vector2(0,-60+lift)
-	parts.core0.rotation = time*(1.2+spread*1.8+expose*6)
+	# Integrate spin so a new phase cannot retroactively rotate the whole core.
+	core_angle = fposmod(core_angle+delta*(1.2+spread*1.8+expose*6.),TAU)
+	parts.core0.rotation = core_angle
 	parts.core0.scale = Vector2.ONE*(.9+.1*sin(time*5)+expose*.55+burst*.35)
 	for i in 4:
 		var s := i%2*2-1
@@ -171,7 +182,10 @@ func pose(action: String, ratio: float, phase_two: bool, direction: float, delta
 		hand.position = Vector2(s*end.x,end.y).lerp(Vector2(0,-60),opening)
 		hand.rotation = s*(.45 if i<2 else 1.94)+s*burst*.63
 	for part in parts.values():
-		part.position = part.position.round()
+		if settle>0.:
+			var t := 1.-settle/.16
+			var progress_part := preload("res://scripts/pose_blend.gd").ease_pose(t if part.name.begins_with("palm") else t/.8)
+			part.transform = outgoing[part].interpolate_with(part.transform,progress_part)
 		if collapse>0:
 			part.position += (part.position-Vector2(0,-62))*collapse*2.+Vector2.DOWN*collapse*collapse*80.
 			part.rotation += signf(part.position.x)*collapse*2.

@@ -46,14 +46,16 @@ func pose(actor, dt: float):
 	var axis := Vector2(.88,.37).lerp(Vector2(aim.x,aim.y*.55),brace)
 	grip -= axis*recoil*5.
 	muzzle = grip+axis*78+Vector2(0,fall*21+heat*18)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func origin() -> Vector2:
 	return muzzle*Vector2(mirror,1)
 
 
-func _draw():
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"spin",&"wind",&"brace",&"heat",&"fall",&"recoil",&"hip",&"neck",&"grip",&"muzzle"]
+
+func _draw_pose() -> void:
 	var step := sin(stride)*gait
 	var rear := view >= 3
 	if rear:

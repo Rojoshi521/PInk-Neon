@@ -94,6 +94,7 @@ func draw_weapon(w: String) -> void:
 	if hero != "protagonist" or w.is_empty():
 		return
 	if last_weapon != "" and last_weapon != w:
+		p.motion.signature()
 		p.sfx.cue("quickdraw")
 		quickdraw = 3. if Run.skill("flash_draw") else 2.
 		primed = true
@@ -174,7 +175,7 @@ func resolve_hit(foe: Node, damage: float, info: Dictionary) -> float:
 			if Run.skill("backup_film"):
 				p.ammo.rifle = mini(p.mag_size("rifle"),p.ammo.rifle+2)
 			if Run.skill("light_leak"):
-				_blast.call_deferred(foe.global_position,175.,25.,Color("ffb634"))
+				_blast.call_deferred(foe.global_position,175.,25.,Color("ffb634"),"light_leak")
 	return damage
 
 
@@ -192,7 +193,7 @@ func _combo(foe: Node, w: String) -> void:
 			var power := Run.passive_value("hot_swap") * Run.mult("dmg")
 			_blast(foe.global_position,radius,power,Color("#ff348a"))
 			if Run.skill("aftershock"):
-				get_tree().create_timer(.4,false,true).timeout.connect(_blast.bind(foe.global_position,radius,power*.5,Color("#ff348a")))
+				get_tree().create_timer(.4,false,true).timeout.connect(_blast.bind(foe.global_position,radius,power*.5,Color("#ff348a"),"aftershock"))
 			if Run.skill("live_ammo"):
 				load_rounds(3)
 			if Run.skill("blast_guard"):
@@ -201,9 +202,9 @@ func _combo(foe: Node, w: String) -> void:
 	marks[key] = {"weapon": w, "remaining": 6. if Run.skill("long_fuse") else 3.}
 
 
-func _blast(at: Vector2, radius: float, power: float, tint: Color) -> void:
+func _blast(at: Vector2, radius: float, power: float, tint: Color, source := "hot_swap") -> void:
 	if is_inside_tree() and not p.dead:
-		Explosion.blast(p.get_parent(),at,radius,power,tint,{"player":true,"kind":"hot_swap" if hero == "protagonist" else "echo"})
+		Explosion.blast(p.get_parent(),at,radius,power,tint,{"player":true,"kind":"hot_swap" if hero == "protagonist" else "echo","source":source})
 
 
 func _echo(target: WeakRef, damage: float, info: Dictionary) -> void:
@@ -239,6 +240,7 @@ func frame_targets(delta: float) -> void:
 	if flash_cd > 0 or ready.size() < Run.passive_value("freeze_frame"):
 		return
 	flash_cd = Run.flash_cooldown(Run.copies("passive_1"))
+	p.motion.signature()
 	p.sfx.cue("freeze_frame")
 	FX.flash(p)
 	if Run.skill("ice_pack"):
@@ -269,6 +271,7 @@ func _framed(foe: Node, cone: Dictionary, bodies: Array[RID]) -> bool:
 func dodge(incoming: Vector2) -> void:
 	if hero != "volt" or step_used or incoming.is_zero_approx():
 		return
+	p.motion.signature()
 	p.sfx.cue("perfect_step")
 	step_used = true
 	var dir := -incoming.normalized()

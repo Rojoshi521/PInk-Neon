@@ -119,6 +119,14 @@ for(const [id,[mode,f,d,pattern]] of Object.entries(patches)){
   },.64,.052+.09*d,mode==='veil'?.34:.17);
 }
 // Audition reel: each rider gets a four-second section.
+// A glassy double ping above the attack mix. Keep the tail short for bursts.
+cue('critical_hit',()=>{
+  strike(0,1568,.69,.073);
+  tone(0,.075,760,255,.44,.8);
+  tone(.009,.08,1020,1175,.32,.24);
+  tone(.045,.152,1775,1760,.32,.28,3.8);
+  tone(.045,.094,3550,3520,.085);
+},.64,.024,.08);
 const demo=new Float64Array(rate*24);
 function put(id,at,g=1,pitch=1){
   const samples=bank[id];

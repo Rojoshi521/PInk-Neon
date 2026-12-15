@@ -205,11 +205,6 @@ func _end_move() -> void:
 	_half_pending = false
 
 
-func _teleport(from_light: Node) -> Node:
-	_end_move()
-	return super._teleport(from_light)
-
-
 func _come_back() -> void:
 	_end_move()
 	_seen_once = false

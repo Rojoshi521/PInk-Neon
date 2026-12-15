@@ -55,6 +55,14 @@ func _physics_process(delta: float) -> void:
 	if _last_hp >= 0.0 and hp < _last_hp:
 		damage_taken += _last_hp - hp
 	_last_hp = hp
+	if director.unlocks.visible:
+		_release_all()
+		director.unlocks.action.pressed.emit()
+		return
+	if is_instance_valid(director.picker) and director.picker.get_script()==director.PrestigeMenu:
+		_release_all()
+		if not director.picker.closing: director.picker.choose(rng.randi_range(0,2))
+		return
 	# pickers pause the game: choose at random
 	if director.picker != null and is_instance_valid(director.picker):
 		_release_all()

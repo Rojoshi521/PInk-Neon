@@ -38,10 +38,6 @@ func stagger(seconds: float, _push := Vector2.ZERO) -> void:
 	super.stagger(seconds,Vector2.ZERO)
 
 
-func _teleport(_light: Node) -> Node:
-	return null
-
-
 func _use_ability(_m: float) -> void:
 	pass
 

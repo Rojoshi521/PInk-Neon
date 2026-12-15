@@ -14,6 +14,8 @@ var gun := ""
 var ammo := {}
 var mags := {}
 var reload_left := 0.
+var reload_duration := 0.
+@onready var motion := preload("res://scripts/rider_motion.gd").new()
 var trio := preload("res://scripts/run/net_trio.gd").new()
 var kit := preload("res://scripts/run/net_abilities.gd").new()
 var sfx
@@ -86,6 +88,11 @@ func _ready():
 	trio.build = build
 	add_child(trio)
 	trio.reset()
+	sprite.add_child(motion)
+	motion.use_parent_material = true
+	motion.scale = Vector2.ONE*2.
+	motion.configure(hero,sprite.sprite_frames)
+	trio.signature_triggered.connect(motion.signature)
 	kills = build.trio_kills
 	if build.skill("nightfall"): shadow = 2.
 	if hero=="highscore" and rival.is_empty():
@@ -274,6 +281,7 @@ func _shoot():
 	var damage: float = stats.damage*build.damage()*(1.+surge_amt)*((1.+_damage_boost) if buffs.has("gun") else 1.)
 	if quick>0 and gun=="rifle" and build.skill("fast_cycle"): fire_timer /= 1.25
 	if shadow>0 and build.skill("night_blade"): fire_timer /= 1.2
+	motion.fire(fire_timer,stats.recoil)
 	if quick>0: damage *= 1.+build.passive_value("quickdraw")*.01
 	var chance: float = rider.crit_chance+build.add("crit")
 	var guaranteed := (primed and build.skill("snap_shot")) or (shadow>0 and build.skill("ambush"))
@@ -337,7 +345,8 @@ func _shoot():
 			quick = 3. if build.skill("flash_draw") else 2.
 			cue("quickdraw")
 	if not trio.specialized() and ammo[gun]<=0:
-		reload_left = (rider.pistol_reload if gun=="pistol" else rider.rifle_reload)/build.mult("reload")/(1.+surge_amt)
+		reload_duration = (rider.pistol_reload if gun=="pistol" else rider.rifle_reload)/build.mult("reload")/(1.+surge_amt)
+		reload_left = reload_duration
 
 func launch_shot(point: Vector2, base: float, data: Dictionary, muzzle := Vector2(0,-100), homing := false):
 	var b := Shot.new()
@@ -503,6 +512,9 @@ func _update_animation(delta: float):
 	_update_hit_feedback(delta)
 	hit_material.set_shader_parameter("phase",build.clock+index*3.71)
 	sprite.modulate.a = .17 if shadow>0 else (.55 if invuln>0 else .9)
+	var direction := Vector2.DOWN.rotated(-["s","se","e","ne","n","nw","w","sw"].find(facing)*PI/4.)
+	var reload_t := 1.-reload_left/reload_duration if reload_left>0 and reload_duration>0 else -1.
+	motion.step(self,delta,"dash" if dash_left>0 else "walk",direction,reload_t)
 	var moving := velocity.length()>5.
 	var aim := "aim_"+gun
 	var poses := [aim+"_walk" if moving else aim,aim,"walk" if moving else "idle","idle"]
@@ -530,7 +542,6 @@ func _draw():
 	if hero=="photographer" and fire_timer<.32 and reload_left<=0:
 		draw_dashed_line(Vector2(0,-100-height),to_local(player.global_position)-Vector2(0,100+player.height),Color("ffb634"),3,16)
 	if reload_left>0:
-		var reload_duration: float = rider.pistol_reload if gun=="pistol" else rider.rifle_reload
 		draw_rect(Rect2(-41,-height-175,82.*(1.-reload_left/reload_duration),5),Color.GOLD)
 	if hero=="hotwire" and fire_timer<.23:
 		draw_arc(Vector2(0,-100-height),weapon_range(),muzzle_dir.angle()-deg_to_rad(current_spread),muzzle_dir.angle()+deg_to_rad(current_spread),32,Color(1,.22,.24,.7),3)

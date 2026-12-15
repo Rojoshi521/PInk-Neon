@@ -63,7 +63,7 @@ func _run():
 			run.character = hero
 			run.trio_kills = 10
 			host.spawn()
-		assert(d.alive.size()==3)
+		assert(d.alive.size()==1)
 		var e = d.alive[0]
 		var b = e.build
 		for echo in d.alive:
@@ -109,6 +109,7 @@ func _run():
 				var barrier = e.trio.barrier
 				e._start_dash()
 				assert(e.trio.barrier==barrier-1.)
+				assert(is_equal_approx(e.trio.companion_damage(),8.*b.mult("dmg")))
 				e.trio._sting(0,p)
 				assert(field.get_child(-1).pierce==1)
 				e.trio.mark(p,10.,{"stinger":true,"kind":"companion"})
@@ -119,7 +120,7 @@ func _run():
 				assert(e.trio.heat==4 and e.trio.swings==2)
 				e.trio.attack(Vector2.LEFT)
 				assert(e.trio.heat==6 and e.trio.swings==0 and e.shield==5.)
-				assert(d.alive[1].trio.heat==4)
+				assert(p.trio.heat==4)
 			"highscore":
 				e.trio.combo = 10
 				e._shoot()
@@ -128,10 +129,10 @@ func _run():
 				assert(e.trio.combo==5)
 				e.dash_charges = 0
 				e._go_down()
-				assert(e.continued and not run.extra_life_used and not d.alive[1].continued)
+				assert(e.continued and not run.extra_life_used)
 				assert(e.invuln==4. and e.shield==30. and e.trio.combo==10)
 				assert(e.trio.energy==e.trio.capacity() and e.dash_charges==e.max_dash_charges())
-		assert(run.trio_kills==kills and d.alive[1].build.trio_kills==kills)
+		assert(run.trio_kills==kills)
 		assert(p.abilities.charges==charges)
 		assert(run.reset_skills(hero)==27)
 		assert(b.skills.learned[hero].size()==27 and run.skills.learned[hero].is_empty())

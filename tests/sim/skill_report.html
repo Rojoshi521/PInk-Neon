@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>Pink Neon · 96 playtests</title>
+<style>
+*{box-sizing:border-box}body{background:#090b15;color:#f7f4ff;margin:0 auto;max-width:1270px;padding:3vw;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}header{border-top:4px solid #ff509e;padding-top:18px}
+small,label,th,.eyebrow{font:700 12px/1.6 monospace;letter-spacing:1px;text-transform:uppercase;color:#b1b8d2}
+.eyebrow{color:#ff66ae;letter-spacing:3px}h1{font-size:clamp(32px,4vw,62px);margin:6px 0;letter-spacing:-.05em;line-height:1.1}p{color:#bec5da;margin:10px 0 20px;max-width:900px}
+h2{font-size:21px;margin:0;letter-spacing:-.4px}section{margin:36px 0} .row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+#kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-top:20px}
+article{background:#15192a;padding:15px;border:1px solid #2b324a;border-radius:8px}b{display:block;font-size:27px;letter-spacing:-1px}
+button,select{cursor:pointer;background:#15192a;color:#fff;border:1px solid #393f5e;border-radius:6px;padding:9px 12px;font:inherit}button:hover,select:hover,button:focus-visible{border-color:#ff76b8}
+.scroll{overflow:auto}table{border-spacing:0;width:100%;white-space:nowrap;text-align:right}td,th{padding:11px 10px;border-bottom:1px solid #252a41}th:first-child,td:first-child{text-align:left}#matrix{border-spacing:5px}#matrix td{padding:0;border:0}#matrix td:first-child{padding-right:12px;font-weight:700}#matrix button{width:100%;font-weight:700;min-width:110px;font-size:18px;border-color:transparent}#matrix button:hover,#matrix button.selected{border-color:white}#matrix th{text-align:center}#matrix th:first-child{text-align:left}
+#ledger{max-height:560px;border:1px solid #292e44;border-radius:8px}#ledger th{background:#191d30;position:sticky;top:0}#ledger tr:hover{background:#191d30}#ledger td{font-size:14px}
+#status{color:#86eee6}summary{cursor:pointer;color:#90ece9;font-weight:700}details{padding:15px 0;border-top:1px solid #343750}#reset{color:#ff91c5}
+</style>
+<header><div class="eyebrow">Pink Neon &nbsp; / &nbsp; Combat lab</div><h1>96 runs through the city</h1>
+<p>Six riders, four bot skill levels and four matched starts per pairing. Each attempt began on round 1 with no permanent upgrades. Each cell has just four attempts. Review stalls before drawing balance conclusions.</p></header>
+<section><div class="row"><h2>Compare riders</h2><label>Metric &nbsp;<select id="metric"></select></label></div>
+<div class="scroll"><table id="matrix"></table></div>
+<p id="note"></p></section>
+<section><div class="row"><h2>Run breakdown</h2><div class="row"><select aria-label="Character" id="hero"></select><select aria-label="Skill" id="level"></select><button id="reset">Reset</button></div></div>
+<div id="kpi"></div><p id="early"></p><p id="status"></p>
+<div class="scroll" id="ledger"><table><thead><tr><th>Rider</th><th>Skill</th><th>Seed</th><th>Result</th><th>Cleared</th><th>Kills</th><th>First 3</th><th>Combat</th><th>Damage</th><th>DPS</th><th>HP lost</th><th>Casts</th><th>Dashes</th><th>Synergies</th><th>Last hit or pause</th><th>Gear</th><th>First augment</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Scroll across for the final hit and starting kit. Runs are ordered by character, skill and seed.</p></section>
+<p id="limits"></p><details open><summary>How to read these results</summary>
+<p>Cleared counts completed waves. Dying in round 10 means nine clears. Boss clears occur at rounds 10, 20 and 30. Combat time uses the in-game clock. First 3 shows combat time through the first three rounds for bots that began round 4. DPS divides recorded damage by combat seconds, including time spent locating enemies. HP lost counts damage after shields and can exceed starting health through healing. Casts combine successful equipment and augment activations. Synergies count announcements, including any reactivations.</p>
+<p>Stalls are reported separately after 90 seconds without enemy health progress in combat or 60 seconds between fights. A timeout is the simulator's 25-minute limit. Summary averages include all attempts. Counts of boss clears use the whole selection as their denominator.</p></details>
+<details><summary>How the bots played</summary>
+<p>Seeds 6100–6103 match the starting map, augment and equipment across skill levels for each rider. Later enemies, events, offers and routes can diverge. Each Parasite error found in the first batch triggered a replay of the affected attempt after correcting the missing sprite fallback. Only the replay is counted. The game runs headless at 60 physics ticks per simulated second. Bots use normal health, shields, cooldowns and movement. They skip optional stations, hidden areas, permanent upgrades and chip focus. Each character rotates through three gadgets, repeating the first on the fourth seed, and starts with four different eligible augments across the four runs.</p>
+<p>Beginner updates decisions every 350 ms with wider aim error and occasional missed attacks. Average acts every 200 ms and dashes away at close range. Advanced acts every 100 ms and adds predictive aim, bullet avoidance, targeted chip picks and mobility timing. Expert acts every 50 ms with tighter aim, faster ability checks and stronger chip preferences. These are scripted behaviors. The labels have not been calibrated against human players. There is no dedicated boss pattern learning.</p></details>
+<script>
+const data=/*DATA*/
+const $=id=>document.getElementById(id)
+const colors={Gunslinger:'#ff70ad',Snapshot:'#ffb361',Ronin:'#74ec98',Swarm:'#68bbff',Hotwire:'#ff7676',Highscore:'#c296ff'}
+const skills=['Beginner','Average','Advanced','Expert']
+const metrics={cleared:'Rounds cleared',kills:'Kills',dps:'Combat DPS',damage:'Damage dealt',combat_s:'Combat seconds',hp_lost:'HP lost',casts:'Casts',synergies:'Synergy unlocks',dashes:'Dashes',wins:'Wins',deaths:'Deaths',stalls:'Stalls',timeouts:'Timeouts',r10:'Rampage clears',r20:'DJ Prism clears'}
+const sum=(a,k)=>a.reduce((n,r)=>n+r[k],0)
+const outcomes={wins:'won',stalls:'stalled',timeouts:'timeout',deaths:'died'}
+const countMetric=k=>k in outcomes||k==='r10'||k==='r20'
+const value=(a,k)=>k in outcomes?a.filter(x=>x.result===outcomes[k]).length:k==='r10'||k==='r20'?a.filter(x=>x.cleared>=Number(k.slice(1))).length:sum(a,k)/a.length
+const fmt=(x,d=0)=>x.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d})
+const time=x=>Math.floor(Math.round(x)/60)+'m '+String(Math.round(x)%60).padStart(2,'0')+'s'
+const option=(id,obj)=>Object.entries(obj).forEach(([v,t])=>$(id).add(new Option(t,v)))
+option('metric',metrics)
+option('hero',{'':'All riders',...Object.fromEntries(Object.keys(colors).map(x=>[x,x]))})
+option('level',{'':'All levels',...Object.fromEntries(skills.map(x=>[x,x]))})
+const filter=(h,s)=>data.filter(r=>(!h||r.character===h)&&(!s||r.skill===s))
+function render(){
+ const k=$('metric').value,h=$('hero').value,s=$('level').value,selected=filter(h,s)
+ const names=Object.keys(colors)
+ const peak=Math.max(1,...names.flatMap(n=>skills.map(t=>value(filter(n,t),k))))
+ let table='<thead><tr><th>Character</th>'+skills.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'
+ for(const n of names){
+ table+='<tr><td style="color:'+colors[n]+'">'+n+'</td>'
+ for(const t of skills){
+ const v=value(filter(n,t),k)
+ table+='<td><button data-name="'+n+'" data-tier="'+t+'" class="'+(h===n&&s===t?'selected':'')+'" style="background:rgba(50,200,204,'+(.07+.42*v/peak)+')">'+fmt(v,countMetric(k)?0:2)+'</button></td>'
+ }
+ table+='</tr>'
+ }
+ $('matrix').innerHTML=table+'</tbody>'
+ $('note').textContent=(countMetric(k)?'Count out of four runs.':'Mean of four runs per cell.')+' Brighter cells show larger values. Select a cell to inspect the four runs.'
+ const n=selected.length
+ const cards={'Attempts':n,'Mean clears':fmt(value(selected,'cleared'),2),'Best clear':Math.max(...selected.map(x=>x.cleared)),'Total kills':fmt(sum(selected,'kills')),'Combat time':time(sum(selected,'combat_s')),'Pooled DPS':fmt(sum(selected,'damage')/sum(selected,'combat_s'),1)}
+ $('kpi').innerHTML=Object.entries(cards).map(([key,v])=>'<article><small>'+key+'</small><b>'+v+'</b></article>').join('')
+ $('status').textContent=['won','died','stalled','timeout'].map(t=>selected.filter(r=>r.result===t).length+' '+t).join('  ·  ')+'    |    Boss clears    '+[10,20,30].map(i=>'R'+i+'    '+selected.filter(r=>r.cleared>=i).length+'/'+n).join('  ·  ')
+ $('rows').innerHTML=selected.map(r=>'<tr><td style="color:'+colors[r.character]+'">'+r.character+'</td>'+[r.skill,r.seed,r.result,r.cleared,r.kills,r.first_three_s?time(r.first_three_s):"—",time(r.combat_s),fmt(r.damage),fmt(r.dps,1),fmt(r.hp_lost),r.casts,r.dashes,r.synergies,r.killer||r.interruption||'—',r.equipment,r.starter].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')
+ const times=selected.map(r=>r.first_three_s).filter(Number.isFinite).sort((a,b)=>a-b)
+ const m=times.length
+ $('early').textContent=(m?('First three rounds · median '+fmt((times[Math.floor(m/2)]+times[Math.floor((m-1)/2)])/2,1)+'s of combat across '+m+' starts that reached round 4. '):'')+selected.filter(x=>x.cleared>=5).length+' of '+n+' cleared round 5.'
+ const halted=selected.filter(x=>x.interruption)
+ $('limits').textContent=halted.length?halted.length+' of '+n+' stopped before death or victory. '+halted.filter(x=>x.interruption==='Combat').length+' stopped in combat. Progress in these runs is a lower bound.':'All selected runs ended in death or victory.'
+ $('ledger').scrollTop=0
+}
+function select(h,s){$('hero').value=h;$('level').value=s;render()}
+$('matrix').onclick=e=>{if(e.target.dataset.name)select(e.target.dataset.name,e.target.dataset.tier)}
+$('reset').onclick=()=>select('','')
+for(const id of ['hero','level','metric'])$(id).onchange=render
+render()
+</script></html>

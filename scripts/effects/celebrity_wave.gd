@@ -30,7 +30,7 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 	else:
 		var previous := distance
-		distance = minf(REACH,distance+delta*Run.enemy_time*SPEED)
+		distance = minf(REACH,distance+delta*Run.enemy_time*SPEED*Run.Pace.PROJECTILE)
 		if not connected and is_instance_valid(target) and target.get("dead") != true:
 			var offset := target.global_position-global_position
 			var along := offset.dot(axis)

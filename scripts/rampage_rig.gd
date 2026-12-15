@@ -43,14 +43,16 @@ func _process(dt: float) -> void:
 		play_action("idle",facing)
 	gait = move_toward(gait, float(action in ["walk","overdrive"]),dt*7)
 	stride += dt * (14 if action == "overdrive" else 7) * gait
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,action+facing)
 
 
 func _pulse(start: float, peak: float, release: float, end: float) -> float:
 	return smoothstep(start,peak,elapsed)*(1-smoothstep(release,end,elapsed))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"elapsed"]
+
+func _draw_pose() -> void:
 	_orient(self)
 	fall = smoothstep(.12,.78,elapsed) if action == "defeat" else 0.
 	boost = _pulse(0,.28,1.73,2) if action == "overdrive" else 0.
@@ -60,7 +62,7 @@ func _draw() -> void:
 	var thrust := _pulse(1.05,1.24,1.4,2.04) if action == "punch" else 0.
 	var guard := _pulse(0,.27,2,2.4) if action == "shield" else 0.
 	var rise := sin(clock*3)*3 + absf(sin(stride))*gait*11 + 15*wind - 32*impact - 12*boost
-	chest = Vector2(0,-159-rise+83*fall)+_project(forward)*(impact*37+boost*28+thrust*40-charge*14)
+	chest = Vector2(0,-159-rise+83*fall)+_weight_shift(action,elapsed,11.)+_project(forward)*(impact*37+boost*28+thrust*40-charge*14)
 	draw_set_transform(Vector2.ZERO,0,Vector2(1,.31))
 	draw_circle(Vector2.ZERO,113,Color(0,0,0,.42))
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)

@@ -1,6 +1,8 @@
 extends Node2D
 ## Combat state for the three specialist kits. The run owns kill milestones
 ## and the single continue so neither resets on a new floor.
+signal signature_triggered
+
 const Bullet = preload("res://scripts/effects/bullet.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
 const BLUE := Color("#38dfff")
@@ -183,6 +185,7 @@ func block() -> bool:
 		flights.clear()
 	if build.skill("hive_burst"):
 		_burst(global_position,320,40,BLUE,"honeycomb")
+	signature_triggered.emit()
 	p.sfx.cue("honeycomb")
 	p._say("HONEYCOMB", "blue")
 	return true
@@ -203,6 +206,7 @@ func revive() -> bool:
 		combo = maxi(10,combo)
 	if build.skill("game_over"):
 		_burst(global_position,520,100,PURPLE,"revive")
+	signature_triggered.emit()
 	p.sfx.cue("extra_life")
 	p._say("1 UP", "purple")
 	return true
@@ -342,6 +346,9 @@ func _orbit(i: int) -> Vector2:
 	var t := clock * 2.4 + TAU * i / maxi(1, bees())
 	return Vector2(120*cos(t), -150 - p.height + 50*sin(t))
 
+func companion_damage() -> float:
+	return (8. if build.skill("venom_sac") else 5.)*build.mult("dmg")
+
 func _sting(i: int, target: Node) -> void:
 	var b := Bullet.new()
 	var pos := _orbit(i)
@@ -350,7 +357,7 @@ func _sting(i: int, target: Node) -> void:
 	b.speed = 1600
 	b.max_distance = 1300
 	b.color = BLUE
-	b.damage = (13 if build.skill("venom_sac") else 8) * build.mult("dmg")
+	b.damage = companion_damage()
 	b.pierce = int(build.skill("twin_sting"))
 	b.info = {"player":true, "kind":"companion", "stinger":true}
 	b.seeking = target
@@ -382,6 +389,7 @@ func _discharge(damage: float) -> void:
 	if hero == "hotwire" and not p.dead:
 		if build.skill("feedback"):
 			p.restore_shield(5)
+		signature_triggered.emit()
 		p.sfx.cue("short_circuit")
 		Explosion.blast(p.get_parent(),global_position,459 if build.skill("wide_arc") else 340,damage,
 				RED,{"player":true,"kind":"short_circuit"})
@@ -419,12 +427,48 @@ func sweep(dir: Vector2, damage: float, info: Dictionary) -> void:
 				healed = true
 			target.hit(damage, target.global_position - Vector2(0,100+p.height), offset.normalized(), info.duplicate())
 
+# The paired arms trail the leading claw. Forward reach is capped at the
+# actual sweep radius, with a short retract at the end of each swing.
+func _clamp_arc(chest: Vector2, t: float, half: float, radius: float) -> void:
+	var sweep_sign := 1. if swings % 2 else -1.
+	var metal := Color("241429")
+	var fade := 1.-smoothstep(.65,1.,t)
+	draw_arc(chest,radius,angle-half,angle+half,40,Color(RED,.45*fade),5,true)
+	for arm in [-1,1]:
+		var progress := smoothstep(0.,.86,t-.08*arm)
+		var tip := angle+lerpf(-half,half,progress)*sweep_sign
+		var axis := Vector2.from_angle(tip)
+		var normal := axis.orthogonal()
+		var extend := (.62+.38*smoothstep(0.,.2,t))*(1.-.72*smoothstep(.76,1.,t))
+		var dist := (radius-49.)*extend*(.89 if arm<0 else 1.)
+		var wrist := chest+axis*dist
+		var socket: Vector2 = chest+Vector2(0,15)+Vector2.from_angle(angle)*32.+normal*arm*9.
+		var elbow: Vector2 = socket.lerp(wrist,.47)+normal*arm*(32.+24.*sin(PI*t))
+		var pts := PackedVector2Array([socket,elbow,wrist])
+		draw_polyline(pts,metal,19.,true)
+		draw_polyline(pts,Color("97233a"),12.,true)
+		draw_polyline(pts,RED,4.,true)
+		for joint in [socket,elbow,wrist]:
+			draw_circle(joint,15.,metal)
+			draw_circle(joint,10.,RED)
+			draw_circle(joint,5.,Color("ffe7a8"))
+		for jaw in [-1,1]:
+			var gap: float = jaw*(25.-17.*sin(PI*progress))
+			var claw := PackedVector2Array([wrist,wrist+axis*16.+normal*gap*1.35,wrist+axis*43.+normal*gap*.5])
+			draw_polyline(claw,metal,17.,true)
+			draw_polyline(claw,RED,10.,true)
+			draw_polyline(claw,Color.WHITE,3.,true)
+		var tail := tip-sweep_sign*minf(.46,progress*2.*half)
+		draw_arc(chest,dist+39.,minf(tail,tip),maxf(tail,tip),12,Color(RED,fade),8.,true)
+
+
 func _draw() -> void:
 	if p.dead:
 		return
 	var chest := Vector2(0, -110 - p.height)
 	match hero:
 		"swarm":
+			var artist = p.motion.illustration if "motion" in p and p.motion else null
 			if barrier <= 0:
 				draw_arc(chest, 133, clock, clock+TAU, 6, Color(BLUE,.7), 5, true)
 			for foe in pollen:
@@ -434,10 +478,16 @@ func _draw() -> void:
 			for bee in returning:
 				var start := to_local(bee.at) + Vector2.from_angle(bee.age*22)*34
 				var pos := start.lerp(chest, smoothstep(.18,.5,bee.age))
+				if artist and artist.has_method("draw_bee"):
+					artist.draw_bee(self,pos,22.,signf(chest.x-pos.x),clock*24.)
+					continue
 				draw_circle(pos, 7, BLUE)
 				draw_circle(pos, 4, Color.GOLD)
 			for i in bees():
 				var at := _orbit(i)
+				if artist and artist.has_method("draw_bee"):
+					artist.draw_bee(self,at,47.,-1. if at.x>0 else 1.,clock*24.+i)
+					continue
 				for side in [-1,1]:
 					draw_circle(at+Vector2(10*side,-12+4*sin(clock*45)),9,BLUE)
 				draw_circle(at,16,Color("#101732"))
@@ -447,14 +497,11 @@ func _draw() -> void:
 			if attack_time > 0 and p.weapon() != "":
 				var t := 1.0 - attack_time / .16
 				var half := deg_to_rad(p.current_spread)
-				var tip := angle + lerpf(-half, half, t) * (1 if swings % 2 else -1)
-				var r: float = p.weapon_range()
-				draw_arc(chest, r, angle-half, angle+half, 36, Color(RED,1-t),12,true)
-				for side in [-1,1]:
-					var end := chest + Vector2.from_angle(tip) * (r-40)
-					draw_line(chest,end,Color("#22132a"),20)
-					draw_line(chest,end,RED,10)
-					draw_arc(end,35,tip+side*.6,tip+side*PI,12,Color.WHITE,8,true)
+				var artist = p.motion.illustration if "motion" in p and p.motion else null
+				if artist and artist.has_method("draw_swing"):
+					artist.draw_swing(self,chest,t,angle,half,p.weapon_range(),swings)
+				else:
+					_clamp_arc(chest,t,half,p.weapon_range())
 		"highscore":
 			# A small cabinet mascot floats above the shoulder during a streak.
 			if combo > 0:

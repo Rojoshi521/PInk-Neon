@@ -5,6 +5,7 @@ extends Node2D
 const Bullet = preload("res://scripts/effects/bullet.gd")
 
 var texture: Texture2D
+var pose: Node2D
 var flip := false
 var sprite_offset := Vector2.ZERO
 var sprite_scale := Vector2.ONE
@@ -17,6 +18,11 @@ var _shot := 0.2
 
 
 func _ready() -> void:
+	if pose:
+		pose.scale = sprite_scale*2.
+		pose.modulate = Color(1.0, 0.6, 0.25, 0.65)
+		add_child(pose)
+		return
 	var s := Sprite2D.new()
 	s.texture = texture
 	s.flip_h = flip

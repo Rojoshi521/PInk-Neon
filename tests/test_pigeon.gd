@@ -59,7 +59,7 @@ func _run():
 	var start = n.position
 	n._use_ability(1)
 	n._chase(.01)
-	n._chase(1.76)
+	n._chase(n.TAKEOFF+n.PASS_TIME+.05)
 	n._update_animation(.01)
 	check(n.lift>140 and n.position.x>p.position.x and n.collision_layer==0,"Fly over")
 	var bombs = get_nodes_in_group("enemy_grenade")
@@ -74,7 +74,7 @@ func _run():
 		b._process(.11)
 		b._process(.12)
 	check(is_equal_approx(hp-p.health-p.shield,22),"Only one blast in range")
-	n._chase(1.6)
+	n._chase(n.RETURN_TIME+.05)
 	n._update_animation(.01)
 	check(n.position==start and n.lift==0 and n.collision_layer==1 and n.action=="","Lands")
 	n._use_ability(1)
@@ -90,7 +90,7 @@ func _run():
 		p.height = 65 if mode=="elevation" else 0
 		if mode=="escape":
 			p.position.y+=100
-		b._process(1.01)
+		b._process(b.flight_time+b.fuse+.02)
 		check(hp==p.health+p.shield,"Avoid "+mode)
 	print("Pigeon checks finished with %d failures" % failed)
 	quit(1 if failed else 0)

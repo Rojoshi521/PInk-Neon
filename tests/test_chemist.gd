@@ -48,6 +48,8 @@ func _run():
 	hero.shield = 0
 	var hp: float = hero.health
 	glob._physics_process(.8)
+	check(hero.health == hp,"Glob still airborne at the old impact time")
+	glob._physics_process(.2)
 	check(hero.health < hp,"Impact")
 	hp = hero.health
 	glob._physics_process(.5)

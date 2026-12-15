@@ -16,6 +16,7 @@ func _key(code):
 func _run():
 	var run = root.get_node("Run")
 	root.get_node("MenuAudio").silent_simulation = true
+	run.new_run("swarm","orange")
 	run.loadout_done = true
 	run.augments = ["spectral_pulse","blink","hardlight_dome","rupture"]
 	run.equipment = "sentry_turret"
@@ -28,6 +29,7 @@ func _run():
 	_key(KEY_TAB)
 	await process_frame
 	assert(paused and inv.cards.size() == 8)
+	assert(inv.panel.get_children().any(func(c): return c is Label and c.text=="FOCUS  /  ORANGE"))
 	assert(player.abilities.damage_for("sentry_turret") == 13.5)
 	for b in inv.cards:
 		b.mouse_entered.emit()
@@ -44,12 +46,32 @@ func _run():
 	run.add_chips(["gunsmith","gunsmith","gunsmith","glass_cannon"])
 	run.install_gold("overkill")
 	_key(KEY_TAB)
+	_key(KEY_K)
+	await process_frame
+	var book = inv.synergies
+	assert(paused and not inv.panel.visible and book.tabs.size()==book.Data.Categories.size())
+	assert(book.entries[book.index].id==run.character)
+	assert(book.detail.get_child(-1).text.contains("homing stingers"))
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://tests/results/run_mechanics.png")
+	_key(KEY_RIGHT)
+	assert(book.category==1)
+	_key(KEY_LEFT)
+	book._filter("Perfect Step")
+	assert(book.entries.size()==1 and book.entries[0].id=="volt")
+	_key(KEY_ESCAPE)
+	assert(paused and inv.panel.visible)
+	for button in inv.panel.get_children():
+		if button is Button and button.text.contains("MECHANICS"):
+			button.pressed.emit()
+	assert(inv.synergies and inv.synergies.category==0)
 	_key(KEY_H)
 	await process_frame
 	assert(paused and inv.synergies and not inv.panel.visible)
 	var guide = inv.synergies
 	assert(guide.entries[guide.index].id=="red" and run.count("red")==5)
-	assert(guide.detail.find_children("*","Label",true,false).any(func(l): return l.text=="1 more for Advanced"))
+	assert(guide.detail.find_children("*","Label",true,false).any(func(l): return l.text=="2 more for Major"))
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://tests/results/live_synergies.png")

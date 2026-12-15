@@ -114,7 +114,9 @@ func _run():
 		if ball:
 			check(ball.direction.is_equal_approx(Vector2.RIGHT),"Locked straight aim")
 			check(ball.global_position.distance_to(n.sprite.to_global(n.sprite.mouth))<3,"Mouth origin")
-		for i in 85:
+		# A missed shot must finish its full, slower flight before the next case.
+		for i in ceili(n.bullet_range*Engine.physics_ticks_per_second/(n.bullet_speed*.8))+2:
+			if not is_instance_valid(ball): break
 			await physics_frame
 		check(is_equal_approx(hp-p.health-p.shield,21 if mode=="hit" else 0),"Impact "+mode)
 		check(n.position.x==140,"Stationary shot")

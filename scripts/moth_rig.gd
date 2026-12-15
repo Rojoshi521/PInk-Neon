@@ -27,7 +27,7 @@ func pose(actor: Node, dt: float) -> void:
 	center = Vector2(0,-67+sin(clock*5)*5+flap*2)
 	lean = forward.x*(.14+gait*.35-charge*.28+dive*1.93)
 	trail = (actor.launch-actor.mark-Vector2.DOWN*185).normalized()
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _wing(s: float) -> void:
@@ -49,7 +49,9 @@ func _wing(s: float) -> void:
 	_part(Rect2(151,634,577,363),Vector2(541,260),root,angle,Vector2(width*.145,.158),tint)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"center",&"lean",&"charge",&"dive",&"flap",&"trail"]
+
+func _draw_pose() -> void:
 	if dive>0:
 		for i in [-1,0,1]:
 			var pos: Vector2 = center+trail.orthogonal()*i*15

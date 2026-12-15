@@ -70,10 +70,10 @@ func _run() -> void:
 	guard.anim_action = "run"
 	guard.velocity = Vector2.RIGHT * 250
 	guard._update_animation(0.0)
-	guard.sprite.frame = 7
+	guard.sprite.set_frame_and_progress(7,.375)
 	guard.facing = "e"
 	guard._update_animation(0.0)
-	_check(guard.sprite.frame == 7, "Stride reset during turn")
+	_check(guard.sprite.frame == 7 and is_equal_approx(guard.sprite.frame_progress,.375), "Stride reset during turn")
 	guard.hit(1, Vector2.ZERO, Vector2.ZERO)
 	guard._update_animation(0.01)
 	_check(guard.sprite.animation == "hurt_e", "Hit did not trigger a flinch")
@@ -112,7 +112,7 @@ func _gallery(src: AnimatedSprite2D) -> void:
 	bg.size = vp.size
 	vp.add_child(bg)
 	var special: String = {"throw":"Throw", "roll":"Roll"}.get(actions[4], "Advance")
-	var samples := [0, 1, 0, 0, 14 if special == "Throw" else 9, 2, 2, 9]
+	var samples := [0, 3, 0, 0, 42 if special == "Throw" else 27, 4, 4, 18]
 	for col in 8:
 		_label(vp, DIRS[col].to_upper(), 214 + 206 * col, 12)
 	for row in actions.size():

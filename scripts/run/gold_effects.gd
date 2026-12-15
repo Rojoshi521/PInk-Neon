@@ -18,7 +18,7 @@ var target := Vector2.ZERO
 
 func _ghost(source: Node2D, at: Vector2, seconds: float, ally := false) -> Sprite2D:
 	var image := Sprite2D.new()
-	if source is AnimatedSprite2D:
+	if source is AnimatedSprite2D and source.sprite_frames:
 		image.texture = source.sprite_frames.get_frame_texture(source.animation,source.frame)
 		image.scale = source.scale
 		image.flip_h = source.flip_h
@@ -187,7 +187,7 @@ func tick(delta: float) -> void:
 			continue
 		image.modulate.a = .64*minf(1,echo.life*2.)
 		if echo.ally:
-			image.global_position = image.global_position.move_toward(p.global_position+Vector2(140,-100-p.height),delta*335)
+			image.global_position = image.global_position.move_toward(p.global_position+Vector2(140,-100-p.height),delta*335*Run.Pace.MOVEMENT)
 			echo.cd -= delta
 			if echo.cd <= 0:
 				echo.cd = .75

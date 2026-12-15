@@ -7,7 +7,7 @@ const Offer = preload("res://scripts/run/offer_picker.gd")
 const DATA := {
 	"sakura":["The Sakura Grid",Color("ff70c8"),"roof","sakura","Activate three pink streetlights","Defeat the elites under shifting lights","Three pink chips and +1 rank to every passive"],
 	"meat":["The Meatworks",Color("ff4759"),"yard","factory","Find the freight elevator during Blood Moon","Clear three increasingly fast melee waves","Choose an offensive legendary chip"],
-	"net":["The Deep Net",Color("47caff"),"landmarks","server","Hack the hidden terminal","Defeat three echoes wielding your weapons, augments and equipment","Make three copies of an owned non-legendary chip"],
+	"net":["The Deep Net",Color("47caff"),"landmarks","server","Hack the hidden terminal","Defeat one echo wielding your weapons, augments and equipment","Make three copies of an owned non-legendary chip"],
 	"club":["Club Zero",Color("c073ff"),"district","club","Collect a purple VIP card","Dodge the lasers for 32 beats","Choose a free upgraded augment"],
 	"growth":["The Overgrowth",Color("64ff95"),"alley","plant","Open the hatch under the overgrown building","Avoid toxic pools and defeat regenerating enemies","+25% maximum health this run"],
 	"sky":["The Skyway",Color("ffab52"),"roof","tickets","Reach the rooftop transit station","Hit four checkpoints in order within 25s","+1 dash charge and +15% movement speed"],
@@ -34,13 +34,14 @@ func offer(piece, event: String, requested := "") -> Dictionary:
 	var base: float = piece.get_meta("piece").get("base_level",0)*CB.Elevation.STEP
 	var spots: Array = d.secrets._spots(piece,base).filter(func(s):
 		return not d.secrets.rooms.any(func(r): return r.markers.any(func(m): return m.global_position.distance_to(s[0])<180)))
-	if spots.is_empty():
-		return {}
 	var roof = null
 	for deck in get_tree().get_nodes_in_group("elevation"):
 		if piece.is_ancestor_of(deck) and not deck.district and deck.height>base and deck.height_at(deck.global_position)>=deck.height-1 and not deck.route_to_ground().is_empty():
 			roof = [deck.global_position,deck.height]
 			break
+	# Sky gates use the connected roof itself, even when no ground slot
+	# is available after adding cover. Other districts need a floor marker.
+	if spots.is_empty() and roof==null: return {}
 	var pool := ["growth"]
 	if not Run.chips.is_empty(): pool.append("net")
 	if spots.size()>=4:
@@ -53,6 +54,7 @@ func offer(piece, event: String, requested := "") -> Dictionary:
 		pool.append("meat")
 	if prism_down and Run.count("corrupted")>=3:
 		pool.append("zero")
+	if spots.is_empty(): pool = ["sky"]
 	for gate in gates:
 		pool.erase(gate.id)
 	if pool.is_empty():
@@ -145,7 +147,7 @@ func spawn():
 	match active:
 		"sakura": roster = ["shinobi","surge","mercenary","shinobi"]
 		"meat": roster = [["ruffian","ruffian"],["brute","rusher","ruffian"],["brute","rusher","rusher","brute"]][wave]
-		"net": roster = ["echo","echo","echo"]
+		"net": roster = ["echo"]
 		"growth": roster = ["chemist","wretch","wretch","toad"]
 		"zero":
 			var boss = preload("res://scenes/characters/architect.tscn").instantiate()
@@ -249,8 +251,8 @@ func reward(id: String) -> String:
 				picker.subtitle = "Installing "+Offer.info("augment",aug).name+" with a free upgrade"
 				add_child(picker)
 				var old = await picker.picked
-				Run.augments[Run.augments.find(old)] = aug
-			else: Run.augments.append(aug)
+				Run.equip_augment(Run.augments.find(old), aug)
+			else: Run.equip_augment(Run.augments.size(), aug)
 			Run.upgraded_augments[aug] = true
 			actor.abilities.sync_augments()
 			picker = null

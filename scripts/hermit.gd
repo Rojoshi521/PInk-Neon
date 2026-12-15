@@ -95,8 +95,8 @@ func _charge(delta: float) -> void:
 		_begin("recover")
 		return
 	# Delta already includes enemy time and stasis. Stop on contact instead of sliding.
-	velocity = _direction*charge_speed
-	var distance := minf(_remaining,charge_speed*delta)
+	velocity = _direction*charge_speed*Pace.MOVEMENT
+	var distance := minf(_remaining,velocity.length()*delta)
 	var step := _direction*distance
 	if distance <= 0:
 		return
@@ -122,11 +122,6 @@ func _use_ability(_m: float) -> void:
 		_see_player_at()
 		_set_state(State.CHASE)
 		_rage_cd = 0
-
-
-func _teleport(light: Node) -> Node:
-	_begin("")
-	return super._teleport(light)
 
 
 func _go_down() -> void:

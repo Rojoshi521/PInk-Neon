@@ -23,6 +23,7 @@ var _boom_t := -1.0
 
 
 func _ready() -> void:
+	flight_time /= Run.Pace.PROJECTILE # Leave the fuse and burning time alone.
 	z_index = 25
 	z_as_relative = false
 	global_position = Vector2.ZERO

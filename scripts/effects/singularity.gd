@@ -31,7 +31,7 @@ func _process(delta: float) -> void:
 				b.direction = b.direction.lerp(tb.normalized(), 0.2).normalized()
 	else:
 		Explosion.blast(get_parent(), global_position, radius, damage, Color(0.3, 0.6, 1.0),
-			{"player": true, "ability": true, "kind": "ability", "stagger": 0.6, "knockback": 120.0})
+			{"player": true, "ability": true, "kind": "ability", "source": "singularity", "stagger": 0.6, "knockback": 120.0})
 		queue_free()
 		return
 	queue_redraw()

@@ -4,15 +4,17 @@ extends CharacterBody2D
 ## Anything marked @export shows up in Godot's Inspector panel when you click
 ## the Player node, so you can tweak these numbers without touching code.
 
+const Pace = preload("res://scripts/pace.gd")
+
 @export_group("Movement")
-@export var walk_speed: float = 150.0    ## Pixels per second.
-@export var sprint_speed: float = 320.0  ## While holding Space after a dash.
-@export var crouch_speed: float = 70.0   ## While holding Alt.
+@export var walk_speed: float = 150.0 * Pace.MOVEMENT    ## Pixels per second.
+@export var sprint_speed: float = 320.0 * Pace.MOVEMENT  ## While holding Space after a dash.
+@export var crouch_speed: float = 70.0 * Pace.MOVEMENT   ## While holding Alt.
 @export var acceleration: float = 2200.0 ## How quickly he gets up to speed.
 @export var friction: float = 2600.0     ## How quickly he stops when you let go.
 
 @export_group("Dash")
-@export var dash_speed: float = 800.0
+@export var dash_speed: float = 800.0 * Pace.MOVEMENT
 @export var dash_time: float = 0.16      ## How long one dash lasts, in seconds.
 @export var dash_cooldown: float = 0.6   ## Seconds before you can dash again.
 @export var dash_trail: bool = true      ## Leave fading afterimages behind while dashing.
@@ -21,14 +23,6 @@ extends CharacterBody2D
 ## With no weapon out: on = face the mouse, off = face the way you walk.
 ## With a weapon out he always faces the mouse (that's where he's aiming).
 @export var face_mouse_when_unarmed: bool = false
-
-@export_group("Fake Motion")
-## Single-pose art (run, crouch, aim) has no animation frames, so these add a bounce
-## while moving to make it feel alive. Height in pixels on screen.
-@export var run_bounce: float = 10.0
-@export var crouch_bob: float = 3.0
-@export var aim_bob: float = 4.0
-@export var run_squash: float = 0.04     ## How much he squashes/stretches when sprinting.
 
 @export_group("Animation")
 ## The movement speed the walk animation was drawn for. Walking faster or slower
@@ -173,10 +167,8 @@ var dash_timer := 0.0
 var dash_cooldown_timer := 0.0
 var dash_direction := Vector2.ZERO
 var trail_timer := 0.0
-var bob_time := 0.0
-var bob_y := 0.0
+
 var fire_timer := 0.0
-var recoil_offset := Vector2.ZERO   # how far the sprite is currently knocked back by recoil
 var aiming_down := false            # holding right click with a gun out
 var base_spread := 6.0              # spread from aiming or not (glides between the two)
 var bloom := 0.0                    # extra spread from shooting rapidly
@@ -294,9 +286,12 @@ var debuff_lengths := {}
 var debuff_strength := {}           # name -> how strong (after protection)
 var warded := false                 # a pink light: the next light debuff is weaker
 var aim_override = null             # tests: aim here instead of at the mouse
-var _ledge_push := 0.0              # how long he's been pushing against the edge of stairs/a landing
+var _rail_time := 0.
+var _rail_start := Vector2.ZERO
+var _rail_end := Vector2.ZERO
 
 @onready var sprite: AnimatedSprite2D = $Sprite
+@onready var motion := preload("res://scripts/rider_motion.gd").new()
 @onready var base_scale: Vector2 = sprite.scale
 
 
@@ -332,6 +327,10 @@ func _ready() -> void:
 	hit_material = ShaderMaterial.new()
 	hit_material.shader = preload("res://scripts/shaders/rider.gdshader")
 	sprite.material = hit_material
+	sprite.add_child(motion)
+	motion.use_parent_material = true
+	motion.scale = Vector2.ONE*2.
+	motion.self_modulate = Color(brightness,brightness,brightness)
 	add_child(mastery_aura)
 	Run.mastery.changed.connect(_wear)
 	sprite.self_modulate = Color(brightness, brightness, brightness)
@@ -340,6 +339,7 @@ func _ready() -> void:
 	add_child(sfx)
 	add_child(gold_fx)
 	add_child(trio)
+	trio.signature_triggered.connect(motion.signature)
 	Run.character_changed.connect(_apply_character)
 	_apply_character()
 	var cone := AimCone.new()
@@ -395,9 +395,10 @@ func _apply_character() -> void:
 		if not trio.specialized():
 			ammo[w] = previous.get(w, mag_size(w))
 	var frames: SpriteFrames = load(character.frames)
+	motion.configure(Run.character,frames)
 	if sprite.sprite_frames != frames:
 		sprite.sprite_frames = frames
-		update_animation(0.0)
+	update_animation(0.0)
 	if not sprite.is_playing():
 		sprite.play()
 
@@ -420,6 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if step != 0:
 		weapon_index = posmod(weapon_index + step, weapon_slots.size())
 		reload_timer = 0.0
+		motion.shot = 0.
 		passives.draw_weapon(weapon())
 
 
@@ -444,6 +446,7 @@ func _physics_process(delta: float) -> void:
 	aiming_down = Input.is_action_pressed("aim") and weapon() != "" and not crouching
 	var sprinting := Input.is_action_pressed("sprint") and input_dir != Vector2.ZERO and not crouching and not aiming_down
 
+	motion.brake(input_dir,velocity,sprint_speed)
 	_update_run(delta, crouching)
 	if _vaulting:
 		update_facing(screen_input)
@@ -495,10 +498,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			state = "idle"
 
+	if on_piece!=null and Input.is_action_just_pressed("vault") and screen_input!=Vector2.ZERO and state!="dash" and thrust_time<=0.:
+		var toward := screen_input.normalized()
+		if not _can_step(toward*18.):
+			_hop_down(toward)
 	_keep_off_ledges(delta)
+	var before := global_position
 	move_and_slide()
 	_unwedge(delta, input_dir)
-	_update_height()
+	_update_height(before)
 	update_facing(screen_input)
 	update_shooting(delta)
 	update_animation(delta)
@@ -548,32 +556,42 @@ func _unwedge(delta: float, input_dir: Vector2) -> void:
 
 
 func _keep_off_ledges(delta: float) -> void:
-	# Ramps and stairs rise gradually; a sudden jump in height is a ledge or the side of a
-	# platform, so he can't step there (try sliding along it instead).
-	var step := velocity * delta
-	if step.length() < 0.01 or _can_step(step):
-		_ledge_push = 0.0
+	if _rail_time>0.:
+		_rail_time = maxf(0.,_rail_time-delta)
+		queue_redraw()
+	var step := velocity*delta
+	if step.is_zero_approx() or _can_step(step):
 		return
-	var wanted := step
-	if _can_step(Vector2(step.x, 0.0)):
-		velocity.y = 0.0
-	elif _can_step(Vector2(0.0, step.y)):
-		velocity.x = 0.0
+	if on_piece!=null:
+		# Slide parallel to the actual isometric rim. Dropping a screen
+		# axis here makes diagonal edges alternate between stop and go.
+		var rail: PackedVector2Array = on_piece.rail_at(global_position,global_position+step+step.normalized()*6.)
+		if not rail.is_empty():
+			_show_rail(rail)
+			var tangent := rail[0].direction_to(rail[1])
+			var slide := velocity.project(tangent)
+			velocity = slide if slide.length_squared()>1. and _can_step(slide*delta) else Vector2.ZERO
+			return
+	if step.x!=0. and _can_step(Vector2(step.x,0.)):
+		velocity.y = 0.
+	elif step.y!=0. and _can_step(Vector2(0.,step.y)):
+		velocity.x = 0.
 	else:
 		velocity = Vector2.ZERO
-	# Up on stairs/a landing and pushing against its edge for a moment: hop down off it
-	# (so you can never get stuck up there).
-	if on_piece != null and velocity.length() < 20.0:
-		_ledge_push += delta
-		if _ledge_push > 0.45:
-			_hop_down(wanted.normalized())
-	else:
-		_ledge_push = 0.0
+
+
+# A short light strip at the contact point, with no physics body or ray mask.
+func _show_rail(rail: PackedVector2Array) -> void:
+	_rail_start = rail[2]+(rail[0]-rail[2]).limit_length(68.)
+	_rail_end = rail[2]+(rail[1]-rail[2]).limit_length(68.)
+	_rail_start.y -= on_piece.edge_height(_rail_start)
+	_rail_end.y -= on_piece.edge_height(_rail_end)
+	_rail_time = .24
+	queue_redraw()
 
 
 ## Drop off the edge of the stairs/landing onto clear ground just past it, in direction 'dir'.
 func _hop_down(dir: Vector2) -> void:
-	_ledge_push = 0.0
 	if dir == Vector2.ZERO:
 		return
 	var space := get_world_2d().direct_space_state
@@ -608,14 +626,32 @@ func _can_step(step: Vector2) -> bool:
 	var h: float = next[0]
 	if on_piece == null and next[1] != null and (next[1].district or next[1].district_lift > 0):
 		return false
-	if on_piece != null and on_piece.modular and next[1] == null:
-		return on_piece.edge_height(on_piece.edge_near(ahead)) <= 8.0
+	if on_piece!=null:
+		return _safe_exit(next,ahead)
 	# steep stairs climb fast; a ledge or platform side is a much bigger jump than that
 	return absf(h - height) <= 12.0 + 8.0 * (step.length() + 6.0)
 
 
-func _update_height() -> void:
+# A ramp foot is an exit. Speed must never increase the permitted drop.
+func _safe_exit(next: Array, spot: Vector2) -> bool:
+	var other = next[1]
+	if other==on_piece: return true
+	if other!=null and on_piece.modular and other.modular:
+		return on_piece.connections.has(other)
+	var lip: Vector2 = on_piece.edge_near(spot)
+	var rise: float = on_piece.edge_height(lip)
+	if other==null: return rise<=8.
+	return absf(rise-other.edge_height(other.edge_near(lip)))<=8.
+
+
+func _update_height(before := Vector2.INF) -> void:
 	var r := Walkable.level_height(get_tree(), global_position, on_piece)
+	# A wall, moving body or collision recovery can redirect move_and_slide
+	# after the prediction. Keep the last supported position in that case.
+	if before!=Vector2.INF and on_piece!=null and not _safe_exit(r,global_position):
+		global_position = before
+		velocity = Vector2.ZERO
+		return
 	var new_height: float = r[0]
 	on_piece = r[1]
 	# On a piece: draw him over it (it's under or behind him). On the ground, the walls under
@@ -644,8 +680,6 @@ func update_shooting(delta: float) -> void:
 	fire_timer = remaining if remaining > 0.000001 else 0.0
 	if trio.specialized():
 		trio.recover(delta)
-	# Recoil springs back quickly.
-	recoil_offset = recoil_offset.lerp(Vector2.ZERO, 1.0 - exp(-22.0 * delta))
 	if weapon() == "":
 		return
 	var stats: Dictionary = weapon_stats[weapon()]
@@ -729,34 +763,9 @@ func muzzle_position() -> Vector2:
 	return local + sprite.position
 
 
-func fire(stats: Dictionary) -> void:
-	if trio.specialized() and not trio.ready_to_attack():
-		return
-	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
-			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
-	var w := weapon()
-	if trio.specialized():
-		fire_timer /= trio.rate()
-		if trio.hero == "hotwire":
-			fire_timer /= 1.0 + Run.add("reload") * .5
-	if passives.quickdraw > 0 and w == "rifle" and Run.skill("fast_cycle"):
-		fire_timer /= 1.25
-	if passives.shadow > 0 and Run.skill("night_blade"):
-		fire_timer /= 1.2
-	sfx.attack(Run.character,w,trio.heat,fire_timer)
-	var full_mag: bool = not trio.specialized() and ammo[w] == mag_size(w)
-	var shot_mult := trio.spend() if trio.specialized() else _magazine_shot(w)
-	if Run.skill("last_call") and ammo[w] == 0:
-		shot_mult *= 2.
-	if "gambler" in Run.gold:
-		shot_mult *= randf_range(.25,4.)
-	var sure_hit := (passives.primed and Run.skill("snap_shot")) or (full_mag and Run.skill("twin_aces")) or (passives.still >= 1. and Run.skill("still_life")) or (passives.shadow > 0 and Run.skill("ambush"))
-	_fire_slow = 0.25
-	# Gunshots are loud: henchmen nearby come to look.
-	get_tree().call_group("npc", "heard_gunshot", global_position)
-	var muzzle := muzzle_position()
-	var muzzle_global := global_position + muzzle
-
+# Shared by firing and the cone. Direction and distance are measured on
+# the floor, while rate converts flight distance back to sprite height.
+func shot_path(muzzle: Vector2) -> Dictionary:
 	# Aim at the mouse. Bullets fly over the floor (see bullet.gd): work out the floor spot
 	# under what the mouse points at and how high up it is, and let the bullet climb or drop
 	# toward it - so you can shoot down from stairs and landings (or up at someone on them).
@@ -784,6 +793,42 @@ func fire(stats: Dictionary) -> void:
 	var dir := to_target.normalized()
 	if to_target.length() < 40.0:
 		dir = facing_vector()
+	return {"direction":dir, "distance":to_target.length(), "floor":start_floor,
+		"rate":(target_height - start_height) / maxf(to_target.length(),60.)}
+
+
+func fire(stats: Dictionary) -> void:
+	if trio.specialized() and not trio.ready_to_attack():
+		return
+	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
+			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
+	var w := weapon()
+	if trio.specialized():
+		fire_timer /= trio.rate()
+		if trio.hero == "hotwire":
+			fire_timer /= 1.0 + Run.add("reload") * .5
+	if passives.quickdraw > 0 and w == "rifle" and Run.skill("fast_cycle"):
+		fire_timer /= 1.25
+	if passives.shadow > 0 and Run.skill("night_blade"):
+		fire_timer /= 1.2
+	motion.fire(fire_timer,stats.recoil)
+	sfx.attack(Run.character,w,trio.heat,fire_timer)
+	var full_mag: bool = not trio.specialized() and ammo[w] == mag_size(w)
+	var shot_mult := trio.spend() if trio.specialized() else _magazine_shot(w)
+	if Run.skill("last_call") and ammo[w] == 0:
+		shot_mult *= 2.
+	if "gambler" in Run.gold:
+		shot_mult *= randf_range(.25,4.)
+	var sure_hit := (passives.primed and Run.skill("snap_shot")) or (full_mag and Run.skill("twin_aces")) or (passives.still >= 1. and Run.skill("still_life")) or (passives.shadow > 0 and Run.skill("ambush"))
+	_fire_slow = 0.25
+	# Gunshots are loud: henchmen nearby come to look.
+	get_tree().call_group("npc", "heard_gunshot", global_position)
+	var muzzle := muzzle_position()
+	var muzzle_global := global_position + muzzle
+
+	var path := shot_path(muzzle)
+	var dir: Vector2 = path.direction
+	var start_height := -muzzle.y
 	var aim_dir := dir
 	if trio.specialized():
 		trio.attack(dir)
@@ -794,7 +839,7 @@ func fire(stats: Dictionary) -> void:
 		dir = dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
 	bloom = minf(bloom + stats.bloom, stats.max_bloom)
 
-	var rate := (target_height - start_height) / maxf(to_target.length(), 60.0)
+	var rate: float = path.rate
 	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate, sure_hit)
 	gold_fx.attack(dir,stats.damage*Run.mult("dmg")*shot_mult*weapon_damage_mult())
 	if (passives.primed and Run.skill("showdown")) or (trio.combo >= 5 and Run.skill("multiball")):
@@ -806,7 +851,6 @@ func fire(stats: Dictionary) -> void:
 		var extra := dir if trio.specialized() else aim_dir.rotated(deg_to_rad(randf_range(-current_spread, current_spread)))
 		_spawn_bullet(extra, stats, shot_mult, muzzle_global, start_height, rate)
 	if trio.specialized():
-		recoil_offset = -dir * stats.recoil
 		return
 	if ammo[w] <= 0:
 		start_reload()
@@ -817,8 +861,8 @@ func fire(stats: Dictionary) -> void:
 	flash.rotation = dir.angle()
 	flash.z_index = -1 if facing in FLASH_BEHIND else 1
 	add_child(flash)
+	motion.attach_flash(flash,(muzzle-sprite.position)/(base_scale*motion.scale))
 
-	recoil_offset = -dir * stats.recoil
 	if screen_shake and Settings.screen_shake:
 		var cam := get_viewport().get_camera_2d()
 		if cam != null and cam.has_method("shake"):
@@ -859,6 +903,7 @@ func start_dash(input_dir: Vector2) -> void:
 	if Run.skill("pit_stop"):
 		trio.cooling = 2.*Run.mult("mag")
 	dash_timer = dash_time
+	motion.dash_restart = true
 	dash_charges -= 1
 	if dash_charge_timer <= 0.0:
 		dash_charge_timer = dash_cooldown_length()
@@ -873,9 +918,12 @@ func start_dash(input_dir: Vector2) -> void:
 		_say("PHANTOM MODE", "orange")
 	if phantom_time > 0.0:
 		var ai = preload("res://scripts/effects/armed_afterimage.gd").new()
-		ai.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
-		ai.flip = sprite.flip_h
-		ai.sprite_offset = sprite.offset
+		if motion.illustration:
+			ai.pose = motion.dash_ghost()
+		else:
+			ai.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+			ai.flip = sprite.flip_h
+			ai.sprite_offset = sprite.offset
 		ai.sprite_scale = sprite.scale
 		get_parent().add_child(ai)
 		ai.global_position = global_position
@@ -1025,33 +1073,11 @@ func update_animation(delta: float) -> void:
 		if same_kind:
 			sprite.set_frame_and_progress(frame % sprite.sprite_frames.get_frame_count(anim), progress)
 
-	# Single-pose art gets a bounce while moving so it doesn't look like sliding.
-	var single_pose := sprite.sprite_frames.get_frame_count(anim) == 1
-	var bounce := 0.0
-	if moving and single_pose and state != "dash":
-		if anim.begins_with("run"):
-			bounce = run_bounce
-		elif anim.begins_with("crouch"):
-			bounce = crouch_bob
-		elif anim.begins_with("aim"):
-			bounce = aim_bob
-		else:
-			bounce = 6.0
-	if bounce > 0.0:
-		# Faster movement = quicker steps.
-		bob_time += delta * velocity.length() / 18.0
-		var step := absf(sin(bob_time))
-		bob_y = -step * bounce
-		var squash := run_squash * (step * 2.0 - 1.0) if anim.begins_with("run") else 0.0
-		sprite.scale = base_scale * Vector2(1.0 - squash, 1.0 + squash)
-	else:
-		bob_time = 0.0
-		bob_y = move_toward(bob_y, 0.0, 60.0 * delta)
-		sprite.scale = base_scale
+	motion.advance(self,delta)
 	var shake := Vector2.ZERO
 	if shake_timer > 0.0:
 		shake = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * (shake_timer / hit_shake_time)
-	sprite.position = Vector2(0.0, bob_y - height - _vault_lift) + recoil_offset + shake
+	sprite.position = Vector2(0.0, -height - _vault_lift) + shake
 	mastery_aura.position = sprite.position
 	mastery_aura.modulate.a = sprite.modulate.a
 
@@ -1063,16 +1089,12 @@ func update_trail(delta: float) -> void:
 	if trail_timer > 0.0:
 		return
 	trail_timer = 0.03
-	# A frozen copy of the current sprite that fades out where he was.
-	var ghost := Sprite2D.new()
-	ghost.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
-	ghost.flip_h = sprite.flip_h
-	ghost.offset = sprite.offset
-	ghost.scale = sprite.scale
+	var ghost := motion.dash_ghost()
 	ghost.texture_filter = sprite.texture_filter
-	ghost.global_position = sprite.global_position
 	ghost.modulate = Run.mastery.trail(Run.character,Run.mastery.worn(Run.character,1),Time.get_ticks_msec()*.001)
+	ghost.modulate.a *= .62
 	get_parent().add_child(ghost)
+	ghost.global_transform = motion.global_transform
 	get_parent().move_child(ghost, get_index()) # draw behind the player
 	var tween := ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.25)
@@ -1483,6 +1505,16 @@ func _update_hurt(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _rail_time>0. and on_piece!=null:
+		var fade := smoothstep(0.,.19,_rail_time)
+		var a := to_local(_rail_start)
+		var b := to_local(_rail_end)
+		var lift := Vector2.UP*23.
+		for foot in [a,b]:
+			draw_line(foot,foot+lift,Color(.05,.06,.12,fade),6.,true)
+			draw_line(foot,foot+lift,Color(.65,.85,.98,fade),2.,true)
+		draw_line(a+lift,b+lift,Color(.1,.82,1.,.26*fade),10.,true)
+		draw_line(a+lift,b+lift,Color(.42,.97,1.,fade),3.,true)
 	# A soft oval shadow under his feet (on the ramp/platform when he's up on one).
 	draw_set_transform(Vector2(0.0, -height), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 34.0, Color(0, 0, 0, 0.45))
@@ -1791,7 +1823,7 @@ func _do_vault(spot: Vector2) -> void:
 	velocity = Vector2.ZERO
 	var mask := collision_mask
 	collision_mask = 0
-	var t := 0.4
+	var t := 0.4 / Pace.MOVEMENT
 	var tw := create_tween()
 	tw.tween_property(self, "global_position", spot, t).set_trans(Tween.TRANS_SINE)
 	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * 55.0, 0.0, 1.0, t)
@@ -1856,6 +1888,7 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 
 ## One of his shots was a critical hit.
 func on_crit(npc: Node = null) -> void:
+	sfx.cue("critical_hit",.095)
 	if Run.has("feedback_loop") and abilities:
 		abilities.reduce_all(Run.power("feedback_loop"))
 	if Run.has("transfusion") and randf() < 0.25:
@@ -1994,8 +2027,7 @@ func _start_sovereign() -> void:
 	for n in get_tree().get_nodes_in_group("npc"):
 		if n.get("dead") != true and n.global_position.distance_to(global_position) < 750.0:
 			n.weak_timer = 8.0
-			n.buffs.clear()
-			n.shield = 0.0
+			n.clear_light_buffs()
 	_say("SPECTRUM OVERDRIVE", "pink")
 
 
@@ -2079,7 +2111,7 @@ func _update_augment_effects(delta: float) -> void:
 			f.dps = 16.0 * Run.mult("ability_dmg")
 			f.duration = 2.0
 			f.color = Color(1.0, 0.55, 0.15)
-			f.info = {"player": true, "ability": true, "kind": "ability"}
+			f.info = {"player": true, "ability": true, "kind": "ability", "source": "velocity"}
 			get_parent().add_child(f)
 			f.global_position = global_position
 	# Deja Vu: remember where he was
@@ -2125,6 +2157,7 @@ func rewind(seconds: float) -> void:
 	var s: Dictionary = _history[maxi(0, _history.size() - 1 - back)]
 	Explosion.blast(get_parent(), global_position, 70.0, 0.0, Color(0.8, 0.4, 1.0), {})
 	global_position = s.pos
+	reset_physics_interpolation()
 	preload("res://scripts/effects/cast_fx.gd").play(get_parent(), "deja_vu", global_position)
 	on_piece = null
 	_update_height()
@@ -2194,6 +2227,7 @@ func slam_to(spot: Vector2, damage: float, radius: float, ab: Node, t := 0.5, li
 	velocity = Vector2.ZERO
 	collision_mask = 0
 	var tw := create_tween()
+	t /= Pace.MOVEMENT
 	tw.tween_property(self, "global_position", target, t).set_trans(Tween.TRANS_SINE)
 	var rise: float = (landing.height_at(target) if landing != null else 0.0) - height
 	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * lift + rise * k, 0.0, 1.0, t)

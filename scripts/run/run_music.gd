@@ -15,7 +15,7 @@ var finished := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if silent_simulation or Settings.run_volume == 0:
+	if silent_simulation or (Settings.run_volume == 0 and Settings.boss_volume == 0):
 		set_process(false)
 		return
 	bank = load("res://art/audio/run_music.res")
@@ -67,19 +67,20 @@ func _process(delta: float) -> void:
 	stage = Clock.stage(int(Run.combat_seconds),Run.round_num)
 	var player = get_tree().get_first_node_in_group("player")
 	var ended: bool = finished or (player != null and player.dead)
-	var mix_level := .36 * Settings.run_volume * .01
+	var mix_level := .36 * .01
 	if ended:
 		mix_level = 0.
 	elif get_tree().paused or not fighting:
 		mix_level *= .37
-	var base := mix_level if theme.is_empty() else 0.
+	var base := mix_level*Settings.run_volume if theme.is_empty() else 0.
 	for i in layers.size():
 		var target := base if i <= stage else 0.
 		# Bring new parts forward over a few beats, duck quickly for menus.
 		var rise := BEAT * 2. if i > 0 else .36
 		_fade(layers[i],target,delta,rise)
 	if boss.playing:
-		_fade(boss,mix_level * BOSS_GAIN.get(theme,0.),delta,.12)
+		var volume := Settings.run_volume if theme=="district" else Settings.boss_volume
+		_fade(boss,mix_level * volume * BOSS_GAIN.get(theme,0.),delta,.12)
 		if theme.is_empty() and boss.volume_db <= -76:
 			boss.stop()
 

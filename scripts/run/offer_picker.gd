@@ -24,12 +24,14 @@ var _cards: Array = []
 var _t := 0.0
 
 
-## n different random ids of that kind, leaving out the ones in `skip`.
-static func roll(of_kind: String, n: int, skip: Array = []) -> Array:
+## Draw only from this rider's kit. Late swaps may have just one option.
+static func roll(of_kind: String, n: int, skip: Array = [], replacing := false) -> Array:
+	var ids: Array = AugDB.BY_RIDER[Run.character] if of_kind=="augment" else EqDB.STARTERS[Run.character]
 	var pool := []
-	for a in (AugDB.AUGMENTS if of_kind == "augment" else EqDB.EQUIPMENT):
-		if not skip.has(a.id):
-			pool.append(a.id)
+	for id in ids:
+		if id in skip: continue
+		if id in AugDB.NEEDS_ANOTHER and skip.size()<=int(replacing): continue
+		pool.append(id)
 	pool.shuffle()
 	return pool.slice(0, n)
 

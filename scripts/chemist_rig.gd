@@ -48,7 +48,7 @@ func pose(actor: Node, dt: float) -> void:
 	head_at = neck+Vector2(6*forward.x,-23).rotated(lean)+Vector2(0,spent*9-inhale*5+spit*5)
 	var head: Rect2 = HEAD[view]
 	mouth = (head_at+((FACE[view]-head.size*.5)*.281).rotated(lean*.78))*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float) -> void:
@@ -137,7 +137,9 @@ func _torso() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"mouth",&"head_at",&"lean",&"fall",&"pressure",&"dosing",&"spit",&"spent"]
+
+func _draw_pose() -> void:
 	if colors.is_empty():
 		return
 	if view < 3:

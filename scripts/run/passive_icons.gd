@@ -6,7 +6,7 @@ const LABELS := {
 	"pollination": ["Pollination", "Stingers mark foes for +15% damage.\nOn death, marks spread to 3 nearby foes."],
 	"overclock": ["Overclock", "Gain 5% attack speed per swing, up to\n10 stacks. Resets after 2s without attacking."],
 	"scrap_metal": ["Scrap Metal", "Restore 10 shield every 5 kills."],
-	"short_circuit": ["Short Circuit", "Every fourth swing pulses for 40 damage\naround you."],
+	"short_circuit": ["Short Circuit", "Every fourth swing pulses for 26 damage\naround you."],
 	"combo_counter": ["Combo Counter", "Gain 2% damage per kill, up to 50%.\nTaking damage breaks the combo."],
 	"power_up": ["Power Up", "Every 10 kills drops a temporary speed,\nfire rate or damage boost. Lasts 6s."],
 	"extra_life": ["Extra Life", "Once per run, revive with 25% health\nand 2s of invulnerability."],

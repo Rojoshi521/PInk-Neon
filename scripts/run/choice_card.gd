@@ -141,11 +141,11 @@ func _paint() -> void:
 		if kind == "chip":
 			_text(font, _synergy(), edge - 30, 17, accent)
 		else:
-			_text(font, "%s     /     %ds COOLDOWN" % [key_label, int(data.cd)], edge - 30, 18, accent)
+			_text(font, "%s   /   %ds CD   /   +1 %s" % [key_label, int(data.cd), String(data.color).to_upper()], edge - 30, 18, accent)
 
 
 func _synergy() -> String:
-	var n: int = Run.count(data.color) + maxi(1, rewards_of_color)
+	var n: int = Run.synergy_points(data.color) + maxi(1, rewards_of_color)
 	for t in Synergy.TIERS.size():
 		if n == Synergy.TIERS[t]:
 			return "%s   /   %s" % [Synergy.TIER_NAMES[t], Synergy.SYNERGIES[data.color].tiers[t]]

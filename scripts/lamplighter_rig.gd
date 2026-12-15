@@ -41,7 +41,7 @@ func pose(actor: Node, dt: float) -> void:
 	neck = hips+Vector2(0,-TORSO_LENGTH).rotated(lean)+Vector2(0,1.6*sin(clock*3.1))
 	for i in 2:
 		lamps[i] = _shoulder(i)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float) -> void:
@@ -144,7 +144,9 @@ func _lantern() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"aim",&"raise",&"panels",&"fall"]
+
+func _draw_pose() -> void:
 	_tail(-1)
 	_tail(1)
 	if view > 0:

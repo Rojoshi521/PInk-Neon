@@ -39,7 +39,7 @@ func _initialize() -> void:
 	# This guard stops to aim. His non-looping throw sets the move duration.
 	var clips := CLIPS.duplicate()
 	clips.erase("advance")
-	clips["throw"] = [24, 14.0, false]
+	clips["throw"] = [72, 42.0, false]
 	_bake(ART + "h3_frames.res", "aim_sniper", clips)
 
 
@@ -134,8 +134,8 @@ func _throw_arm(belt: Vector2, lean: float, side: int, t: float, load_up: float,
 	a = sign_arc*lerpf(a, TAU, settle)
 	b = sign_arc*lerpf(b, TAU-0.32, settle)
 	effect = _draw_arm(shoulder, side, front, a, b)
-	# Last held pose before the default 72% release point (frame 17 of 0..23).
-	if roundi(t*23) <= 17:
+	# Match the simulation's last held sample at the 72% release.
+	if sample_index <= floori(.72*sample_count):
 		_rim(effect, 18)
 		_rim(effect, 14, Vector2(1555,RIG+110))
 		_rim(effect + Vector2(-5,-5), 5, Vector2(222,RIG+239))

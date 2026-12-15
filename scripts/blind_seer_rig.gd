@@ -29,10 +29,12 @@ func pose(actor, delta: float):
 	cast_color = Color("ff398d") if actor.dead else actor.LIGHT_COLORS[actor.hue]
 	glow = maxf(rise,maxf(fall,minf(1.,actor.radiance)*.65))
 	command = actor.gesture
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
-func _draw():
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"rise",&"focus",&"reach",&"fall",&"glow",&"command"]
+
+func _draw_pose() -> void:
 	var breath := sin(clock*3.)
 	var hip := Vector2(0,-HIP_HEIGHT-absf(cos(stride))*3*gait-rise*23+fall*41)
 	var neck := hip+Vector2(0,-TORSO_LENGTH+breath*1.4+reach*6+fall*20)+_project(forward)*(reach*11+gait*5)

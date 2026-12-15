@@ -38,7 +38,7 @@ func pose(actor: Node, dt: float) -> void:
 	hips = Vector2(0,-HIP_HEIGHT+7+gait*(2+3*cos(stride*2))+venom*12+fall*34)
 	lean = forward.x*(.57+run*.18-wind*.35+swipe*.22+rush*.43)-fall*1.4
 	neck = hips+Vector2(0,-TORSO_LENGTH).rotated(lean)+Vector2(0,2*sin(clock*4)+fall*25)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float, far: bool) -> void:
@@ -86,7 +86,9 @@ func _arm(s: float, far: bool) -> void:
 			draw_arc(at,17+i*6,-1.3 if mirror>0 else 1.84,1.3 if mirror>0 else 4.44,16,Color(1,.62,.79,swipe),3,true)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"run",&"fall",&"swipe",&"wind",&"venom",&"rush"]
+
+func _draw_pose() -> void:
 	_leg(1,true)
 	_leg(-1,false)
 	var near := lead if view==0 or view==4 else -1.0

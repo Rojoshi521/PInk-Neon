@@ -53,6 +53,20 @@ func _run():
 	p.set_physics_process(false)
 	p.sfx.silent_simulation = false
 	p.aim_override = p.position + Vector2(900,-110)
+	var target = load("res://scenes/characters/guard_h1.tscn").instantiate()
+	world.add_child(target)
+	target.set_physics_process(false)
+	target.shield = 10.
+	target.hit(10.,Vector2.ZERO,Vector2.RIGHT,{"player":true,"crit":true})
+	target.hit(5.,Vector2.ZERO,Vector2.RIGHT,{"player":true})
+	assert(not p.sfx.last_frame.has("critical_hit"))
+	for i in 3:
+		target.hit(5.,Vector2.ZERO,Vector2.RIGHT,{"player":true,"crit":true})
+	var crit_voice = p.sfx.pools[1].filter(func(voice): return voice.stream==clips.critical_hit)
+	assert(crit_voice.size()==1 and crit_voice[0].playing,"Simultaneous crits should chime once")
+	var crits = world.get_children().filter(func(child): return "critical" in child and child.critical)
+	assert(crits.size()==3 and crits[0].color==Color("ff389f"))
+	target.free()
 	for hero in run.CHARACTERS:
 		run.character = hero
 		for weapon in run.CHARACTERS[hero].weapons:
@@ -75,16 +89,18 @@ func _run():
 	prefs.player_volume = 0
 	var before = sound.next_voice.duplicate()
 	sound.cast("blink")
+	sound.cue("critical_hit")
 	assert(before == sound.next_voice)
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	prefs.menu_music = false
 	root.add_child(menu)
 	menu.choose("options")
-	var button = menu.options_panel.get_node("%EffectsButton")
-	for expected in [25,50,75,100,0]:
-		button.pressed.emit()
+	menu.options_panel.open_sound()
+	var slider = menu.options_panel.sliders.player_volume
+	for expected in [13,52,75,100,0]:
+		slider.value = expected
 		assert(prefs.player_volume == expected)
-		assert(button.text.ends_with(str(expected)+"%"))
+		assert(menu.options_panel.levels.player_volume.text==str(expected)+"%")
 	menu.queue_free()
 	sound.queue_free()
 	await create_timer(.4).timeout

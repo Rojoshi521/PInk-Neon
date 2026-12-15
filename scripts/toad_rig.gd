@@ -37,7 +37,7 @@ func pose(actor: Node, dt: float) -> void:
 	radius = actor.RADIUS
 	var bob := -17*hop+fall*26+sin(clock*3)*1.7+open*4-swell*6
 	center = Vector2(0,-53+bob)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(front: bool, s: float) -> void:
@@ -72,7 +72,9 @@ func _tongue(mouth: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"center",&"hop",&"fall",&"open",&"swell",&"tip",&"radius"]
+
+func _draw_pose() -> void:
 	var mouth := center+_project(forward*46)+Vector2(0,-16)
 	if view>=3:
 		_tongue(mouth)

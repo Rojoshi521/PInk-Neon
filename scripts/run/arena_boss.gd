@@ -2,6 +2,7 @@ extends "res://scripts/npc_wander.gd"
 ## Uses the ordinary NPC hit, status, navigation and elimination paths.
 ## The rig and damage windows share one clock, including Freeze Frame.
 const Arenas = preload("res://scripts/map/boss_cells.gd")
+const RGB = preload("res://scripts/rgb01_rig.gd")
 const Prism = preload("res://scripts/prism_rig.gd")
 const ROTATIONS := {
 	"rampage":["slam","shield","punch","overdrive","slam","punch"],
@@ -19,10 +20,10 @@ const ISO := Vector2(1.,.48)
 const BEATS := {
 	"slam":["rampage_crush",.72,0,1], "punch":["rampage_hit",1.18,0,1],
 	"bite":["rgb01_snap",.32,0,1], "dive":["rgb01_dive_pass",.36,1.2,3],
-	"mortar":["rgb01_impact",1.05,.29,3], "nest":["rgb01_crystal",1.,.07,5],
+	"mortar":["rgb01_impact",RGB.MORTAR_IMPACT,.29,3], "nest":["rgb01_crystal",1.,.07,5],
 	"meltdown":["rgb01_roar",.55,.70,4], "breath":["rgb01_roar",2.,.67,3],
 	"bass":["prism_kick",.58,.63,3], "spotlight":["prism_flash",3.5,0,1],
-	"lasers":["prism_ray",.8,.6,9], "mirror":["prism_volley",.39,1.36,3],
+	"lasers":["prism_ray",.8,.6,9], "mirror":["prism_volley",.39,Prism.VOLLEY,3],
 	"pulse":["prism_volley",.39,0,1]
 }
 var sound_index := 0
@@ -62,7 +63,6 @@ func setup(id: String, room: Node2D) -> void:
 	rig = Arenas.RIGS[id].instantiate()
 	rig.name = "Sprite"
 	add_child(rig)
-	rig.set_process(false)
 	var feet := CollisionShape2D.new()
 	feet.name = "FeetCollision"
 	feet.shape = CircleShape2D.new()
@@ -87,6 +87,9 @@ func setup(id: String, room: Node2D) -> void:
 
 
 func _ready() -> void:
+	# A rig added before the arena enters the tree enables its idle callback
+	# on entry. Advance it only from the same tick as the damage windows.
+	rig.set_process(false)
 	super._ready()
 	_set_state(State.CHASE)
 	facing = "s"
@@ -100,7 +103,7 @@ func _update_animation(delta: float) -> void:
 
 
 func light_hit(_colour: String, _light: Node) -> Variant:
-	# Bosses have their own abilities. A green lamp must never teleport one to the city.
+	# Bosses have their own abilities. Ordinary light buffs do not apply.
 	return null
 
 
@@ -207,8 +210,8 @@ func _attack_tick(offset: Vector2) -> void:
 			sound_index += 1
 			EnemyAudio.play(self,beat[0],EnemyAudio.Lane.BOSS,.04)
 	# Lock the direction at the start of each crystal windup, before the pulse fires.
-	if rig.action == "mirror" and int(t / 1.36) > mirror_volley:
-		mirror_volley = int(t / 1.36)
+	if rig.action == "mirror" and int(t / Prism.VOLLEY) > mirror_volley:
+		mirror_volley = int(t / Prism.VOLLEY)
 		_face(offset)
 		aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
 		rig.facing = facing
@@ -240,7 +243,7 @@ func _attack_tick(offset: Vector2) -> void:
 				aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
 				rig.facing = facing
 			elif beat > .36 and beat < .91:
-				velocity = aim*ISO*920*_speed_mult()
+				velocity = aim*ISO*920*Pace.MOVEMENT*_speed_mult()
 				_keep_off_ledges(get_physics_process_delta_time())
 				move_and_slide()
 				_update_height()
@@ -277,7 +280,7 @@ func _hazards(p: Vector2,t: float) -> void:
 					player.light_hit(hue,null)
 		"mortar":
 			for i in 3:
-				if t > 1.05+i*.29 and p.distance_to(aim.rotated((i-1)*.46)*306) < 81:
+				if t > RGB.MORTAR_IMPACT+i*.29 and p.distance_to(aim.rotated((i-1)*.46)*306) < 81:
 					_strike(i,12,"explosive")
 		"nest":
 			for i in 5:
@@ -285,7 +288,7 @@ func _hazards(p: Vector2,t: float) -> void:
 					_strike(i,10,"explosive")
 		"bass":
 			for i in 3:
-				var phase := (t-.58-i*.63)/.76
+				var phase := (t-.58-i*.63)/Prism.BASS_TRAVEL
 				if phase > 0 and phase < 1 and absf(distance-phase*Prism.BASS_RADIUS) < 36 and not _above_wave(20):
 					_strike(i,16 if i==2 else 10,"explosive",360 if i==2 else 260)
 		"lasers":
@@ -305,12 +308,12 @@ func _hazards(p: Vector2,t: float) -> void:
 			if t > .55 and absi(x)<=5 and absi(y)<=5 and posmod(x+y-int(t*4),4)==0:
 				_strike(int(t),9,"beam")
 		"vinyl":
-			var phase := (t-.29)/1.37
+			var phase := (t-.29)/Prism.VINYL_FLIGHT
 			var center := aim*(30+385*sin(PI*phase))-aim.orthogonal()*84
 			if phase > 0 and phase < 1 and p.distance_to(center) < 83:
 				_strike(int(phase*2),12,"bullet")
 		"pulse","mirror":
-			var phase := fmod(t,1.36)-.39
+			var phase := fmod(t,Prism.VOLLEY)-.39
 			if phase <= 0:
 				return
 			var origins := [Vector2.ZERO]
@@ -318,6 +321,6 @@ func _hazards(p: Vector2,t: float) -> void:
 				origins.append(echo.position/ISO)
 			for origin in origins:
 				for i in 3:
-					var point: Vector2 = origin+aim.orthogonal()*70+aim*35+aim.rotated((i-1)*.48)*phase*437
+					var point: Vector2 = origin+aim.orthogonal()*70+aim*35+aim.rotated((i-1)*.48)*phase*Prism.PULSE_SPEED
 					if p.distance_to(point) < 64:
-						_strike(int(t/1.36),11 if origin==Vector2.ZERO else 6,"bullet")
+						_strike(int(t/Prism.VOLLEY),11 if origin==Vector2.ZERO else 6,"bullet")

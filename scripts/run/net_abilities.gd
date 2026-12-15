@@ -233,7 +233,7 @@ func cast(id: String, factor := 1.):
 		"execution":
 			if here.distance_to(actor.global_position)<420*e.build.mult("ability_range"): hurt(damage*(2. if actor.health<actor.max_health*.2 else 1.),"melee")
 		"sentry_turret","medical_station","interference_drone": _effect(id,15.,here,400.)
-		"seeker_drone": _effect(id,4.,here,105.)
+		"seeker_drone": _effect(id,4./Run.Pace.PROJECTILE,here,105.)
 		"rail_cannon": _effect(id,6.,here,110.)
 		"thruster_pack": _effect(id,5.,here)
 		"extraction_beacon": _effect(id,5.,here,100)
@@ -294,7 +294,7 @@ func _tick_effect(id: String,delta: float):
 				b.global_position.y += origin.y
 				b.direction = f.at.direction_to(actor.global_position)
 		"seeker_drone":
-			f.at = f.at.move_toward(actor.global_position,delta*420)
+			f.at = f.at.move_toward(actor.global_position,delta*420*Run.Pace.PROJECTILE)
 			if dist<100 or f.left<=0:
 				pulse(f.at,200*area(),ability_damage(id),Color.RED)
 				f.left = 0

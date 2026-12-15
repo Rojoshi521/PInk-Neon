@@ -47,7 +47,7 @@ func pose(actor: Node, dt: float) -> void:
 	var shoulder := _shoulder(-1)
 	elbow = shoulder+Vector2(0,25-aim*21)+dir*(5+aim*23+gait*cos(stride)*14-kick*8-power*12)
 	hand = elbow+Vector2(0,34-aim*38)+dir*(5+aim*34+gait*cos(stride)*10)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -85,7 +85,9 @@ func _arm(s: float, far: bool) -> void:
 		_bone(Bolt.ARM,Vector2(61,25),Vector2(70,267),elbow,hand,.24,tint)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"power",&"recall",&"hips",&"neck",&"lean",&"aim",&"kick",&"fall",&"run",&"hand",&"elbow"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_leg(1,true)
 	_leg(-1,false)

@@ -18,6 +18,7 @@ var current: Button
 var cards := []
 var skills_open := false
 var synergies: Control
+var direct_synergies := false
 
 
 func _ready() -> void:
@@ -31,15 +32,21 @@ func _input(event: InputEvent) -> void:
 		return
 	var tab: bool = event.is_action_pressed("loadout_view") or event.keycode == KEY_TAB
 	var skills: bool = event.keycode == KEY_P or event.physical_keycode == KEY_P
+	var mechanics: bool = event.keycode == KEY_K or event.physical_keycode == KEY_K
 	if synergies:
 		if tab:
 			close()
 		elif event.is_action_pressed("synergies") and not synergies.search.has_focus():
-			_hide_synergies()
+			if synergies.category == synergies.Data.SYNERGY_TAB:
+				_hide_synergies()
+			else:
+				synergies.show_synergies()
 		else:
 			return
 	elif backdrop and event.is_action_pressed("synergies"):
-		_show_synergies()
+		_show_guide(true)
+	elif backdrop and mechanics:
+		_show_guide()
 	elif backdrop and event.keycode==KEY_G and Run.character in Run.ghost_riders:
 		if Run.character in Run.ghost_off: Run.ghost_off.erase(Run.character)
 		else: Run.ghost_off.append(Run.character)
@@ -52,35 +59,50 @@ func _input(event: InputEvent) -> void:
 		_show_skills()
 	elif backdrop and (tab or event.keycode == KEY_ESCAPE):
 		close()
-	elif (tab or skills) and not get_tree().paused and not abilities.player.dead:
+	elif (tab or skills or event.is_action_pressed("synergies")) and not get_tree().paused and not abilities.player.dead:
 		var director := get_tree().get_first_node_in_group("run_director")
 		if director and "phase" in director and not director.phase in [director.Phase.FIGHT,director.Phase.CHEST]:
 			return
 		open()
 		if skills:
 			_show_skills(true)
+		elif event.is_action_pressed("synergies"):
+			direct_synergies = true
+			_show_guide(true)
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 
-func _show_synergies():
+func _show_guide(start_synergies := false):
 	if not backdrop or synergies or skills_open:
 		return
 	MenuAudio.play("open")
 	synergies = load("res://scripts/run/mechanics_guide.gd").new()
 	synergies.live = true
+	synergies.start_synergies = start_synergies
 	synergies.closed.connect(_hide_synergies)
 	panel.hide()
 	backdrop.add_child(synergies)
 
 
 func _hide_synergies():
+	if direct_synergies:
+		close()
+		return
 	MenuAudio.play("back")
 	synergies.hide()
 	synergies.queue_free()
 	synergies = null
 	panel.show()
+
+
+func _show_prestiges():
+	if skills_open or not backdrop: return
+	var gallery := preload("res://scripts/run/prestige_menu.gd").new()
+	gallery.hero = Run.character
+	gallery.live = true
+	backdrop.add_child(gallery)
 
 
 func _show_mastery():
@@ -121,6 +143,7 @@ func close() -> void:
 	backdrop.hide()
 	backdrop.queue_free()
 	backdrop = null
+	direct_synergies = false
 	synergies = null
 	current = null
 	cards.clear()
@@ -167,6 +190,18 @@ func _label(parent: Control, value: String, at: Vector2, width: float, font_size
 	return label
 
 
+func _header_button(caption: String, x: int, width: int, color: int, action: Callable) -> void:
+	var button := Button.new()
+	button.text = "  "+caption
+	button.position = Vector2(x,22)
+	button.size = Vector2(width,54)
+	button.focus_mode = Control.FOCUS_NONE
+	Metro.button(button,color,14)
+	MenuAudio.watch(button)
+	button.pressed.connect(action)
+	panel.add_child(button)
+
+
 func open() -> void:
 	if backdrop or get_tree().paused:
 		return
@@ -192,35 +227,20 @@ func open() -> void:
 	passives.size = Vector2(1172,216)
 	panel.add_child(passives)
 	passives.show_hero(Run.character,true)
-	_label(panel,"RUN LOADOUT",Vector2(34,22),420,31,WHITE)
-	var locker := Button.new()
-	locker.text = "L  MASTERY  %02d" % Run.mastery.rank(Run.character)
-	locker.position = Vector2(300,22)
-	locker.size = Vector2(211,54)
-	locker.focus_mode = Control.FOCUS_NONE
-	Metro.button(locker,3,15)
-	MenuAudio.watch(locker)
-	locker.pressed.connect(_show_mastery)
-	panel.add_child(locker)
+	_label(panel,"LOADOUT",Vector2(34,27),170,28,WHITE)
+	_header_button("L MASTERY %02d" % Run.mastery.rank(Run.character),205,182,3,_show_mastery)
+	_header_button("K  MECHANICS",397,178,0,_show_guide)
+	_header_button("H  SYNERGIES",585,178,2,_show_guide.bind(true))
+	_header_button("P SKILLS / %d PT" % Run.skills.available(Run.character),773,222,1,_show_skills)
+	var gallery_button := Button.new()
+	gallery_button.text = "  PRESTIGES" if Run.prestige=="" else "  "+Run.PrestigeDB.FORMS[Run.prestige][0].to_upper()
+	gallery_button.position = Vector2(444,87)
+	gallery_button.size = Vector2(195,36)
+	Metro.button(gallery_button,3,13)
+	MenuAudio.watch(gallery_button)
+	gallery_button.pressed.connect(_show_prestiges)
+	panel.add_child(gallery_button)
 	_label(panel,"ROUND %02d   /   PAUSED" % Run.round_num,Vector2(651,94),200,15,MINT)
-	var synergy_button := Button.new()
-	synergy_button.text = "H  SYNERGIES"
-	synergy_button.position = Vector2(528,22)
-	synergy_button.size = Vector2(204,54)
-	synergy_button.focus_mode = Control.FOCUS_NONE
-	Metro.button(synergy_button,2,16)
-	MenuAudio.watch(synergy_button)
-	synergy_button.pressed.connect(_show_synergies)
-	panel.add_child(synergy_button)
-	var button := Button.new()
-	button.text = "P  SKILLS  /  %d PT" % Run.skills.available(Run.character)
-	button.position = Vector2(750,22)
-	button.size = Vector2(245,54)
-	button.focus_mode = Control.FOCUS_NONE
-	Metro.button(button,1,16)
-	MenuAudio.watch(button)
-	button.pressed.connect(_show_skills)
-	panel.add_child(button)
 	_label(panel,"TAB  /  ESC     Resume",Vector2(1010,32),220,17,DIM)
 	if Run.character in Run.ghost_riders:
 		_label(panel,"G   Toggle Ghostline",Vector2(1010,56),210,16,MINT)
@@ -244,7 +264,10 @@ func open() -> void:
 		for i in Run.Gold.CAP:
 			_gold_slot(i)
 	_label(panel,"MICROCHIPS    /    %d INSTALLED" % Run.chips.size(),Vector2(62,343+offset),530,18,PINK)
-	_label(panel,"Hover to inspect",Vector2(686,345+offset),165,16,DIM)
+	if Run.chip_focus:
+		_label(panel,"FOCUS  /  "+Run.chip_focus.to_upper(),Vector2(564,343+offset),280,18,Run.ChipDB.ink(Run.chip_focus))
+	else:
+		_label(panel,"Hover to inspect",Vector2(686,345+offset),165,16,DIM)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(34,383+offset)
 	scroll.size = Vector2(810,292-offset)

@@ -40,7 +40,7 @@ func pose(actor: Node, dt: float) -> void:
 				target.y -= 75
 	fall = move_toward(fall,1 if actor.dead else 0,dt*3)
 	bob = 1.5*sin(clock*4)-5*gait*absf(sin(stride))+fall*22
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(end: float, s: float) -> void:
@@ -87,7 +87,9 @@ func _discharge() -> void:
 		draw_circle(dest,21*bolt,Color(.45,1,1,.6*bolt))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"bob",&"lunge",&"gape",&"power",&"bolt",&"fall"]
+
+func _draw_pose() -> void:
 	_tail()
 	_leg(-1,1)
 	_leg(1,1)

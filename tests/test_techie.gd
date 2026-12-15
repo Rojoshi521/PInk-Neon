@@ -52,14 +52,14 @@ func _run():
 	if pair.size() == 2:
 		for drone in pair:
 			drone.set_process(false)
-			drone._process(.6)
+			drone._process(.8)
 		check(pair[0].floor_position().distance_to(pair[1].floor_position()) > 80,"Drones split")
 		p.invulnerable = 0
 		p.position.y += 120
 		pair[0]._process(1)
 		check((p.health + p.shield) == hp,"Dodge after lock")
 		p.position.y -= 120
-		pair[1]._process(1)
+		pair[1]._process(1.2)
 		check(is_equal_approx(hp-(p.health + p.shield),8.0),"Drone damage")
 	n._chase(1)
 	n._use_ability(1)

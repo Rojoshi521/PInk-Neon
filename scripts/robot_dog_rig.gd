@@ -20,7 +20,7 @@ func pose(actor: Node, dt: float) -> void:
 	gait = move_toward(gait,1 if actor.velocity.length() > 1 else 0,dt*15)
 	stride += dt*gait*24
 	flash = .5+.5*sin(clock*38) if actor.armed else 0
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _piece(points: Array, pivot: Vector2, turn: float, bob: float) -> void:
@@ -35,7 +35,9 @@ func _piece(points: Array, pivot: Vector2, turn: float, bob: float) -> void:
 	draw_polygon(vertices,PackedColorArray([Color.WHITE.lerp(Color(2,.42,.38),flash)]),uv,sheet)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"flash"]
+
+func _draw_pose() -> void:
 	var bob := -absf(sin(stride))*gait*6+flash*3
 	_piece(BODY,Vector2(1350,838),gait*.055*sin(stride),bob)
 	_piece(HIND,Vector2(1278,848),gait*.48*cos(stride),bob)

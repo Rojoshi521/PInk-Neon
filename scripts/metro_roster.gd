@@ -4,6 +4,8 @@ const Metro = preload("res://scripts/metro_ui.gd")
 # Left to right seat order, in the 1920x1080 menu canvas.
 const SEATS := ["swarm","photographer","protagonist","volt","hotwire","highscore"]
 const EDGES := [42,320,486,687,861,1074,1316]
+var focus_panel := preload("res://scripts/run/chip_focus.gd").new()
+var training_button := Button.new()
 var locker_button := Button.new()
 var skill_button := Button.new()
 var chosen := ""
@@ -13,6 +15,16 @@ var preview := preload("res://scripts/run/passive_strip.gd").new()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(focus_panel)
+	focus_panel.position = Vector2(1398,736)
+	focus_panel.hide()
+	add_child(training_button)
+	training_button.position = Vector2(365,956)
+	training_button.size = Vector2(630,62)
+	training_button.focus_mode = Control.FOCUS_NONE
+	training_button.visible = false
+	Metro.button(training_button,1,21)
+	MenuAudio.watch(training_button)
 	add_child(locker_button)
 	locker_button.position = Vector2(42,956)
 	locker_button.size = Vector2(300,62)
@@ -28,8 +40,8 @@ func _ready() -> void:
 	Metro.button(skill_button,1,18)
 	MenuAudio.watch(skill_button)
 	add_child(preview)
-	preview.position = Vector2(48,52)
-	preview.size = Vector2(1264,226)
+	preview.position = Vector2(48,27)
+	preview.size = Vector2(1264,367)
 	preview.show_hero("")
 
 
@@ -47,6 +59,8 @@ func focus_seat(id: String, confirm := false) -> void:
 		return
 	hover = id
 	if confirm:
+		if chosen!=id: focus_panel.select("",false)
+		focus_panel.visible = not id.is_empty()
 		chosen = id
 		refresh_points()
 		MenuAudio.play("hero_"+id)
@@ -57,6 +71,9 @@ func focus_seat(id: String, confirm := false) -> void:
 
 
 func refresh_points() -> void:
+	training_button.visible = chosen != ""
+	if chosen:
+		training_button.text = "T  TRAINING  /  "+Run.CHARACTERS[chosen].name.to_upper()
 	locker_button.visible = chosen != ""
 	locker_button.text = "L  MASTERY  /  %02d" % Run.mastery.rank(chosen)
 	skill_button.visible = chosen != ""
@@ -86,9 +103,7 @@ func _draw() -> void:
 			var tip := Vector2(rect.get_center().x,rect.position.y-24)
 			draw_colored_polygon([tip,tip+Vector2(-14,16),tip+Vector2(14,16)],col)
 	var hint := "SELECT A RIDER    /    CLICK OR PRESS 1-6"
+	if chosen: return
 	var tint := Color("ff8ec4")
-	if chosen:
-		tint = Run.CHARACTERS[chosen].accent.lightened(.28)
-		hint = "%s SELECTED    /    START GAME" % Run.CHARACTERS[chosen].name.to_upper()
 	Metro.frame(self,Rect2(365,960,630,54),9)
 	draw_string(font,Vector2(365,994),hint,HORIZONTAL_ALIGNMENT_CENTER,630,22,tint)

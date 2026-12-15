@@ -101,11 +101,6 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	super.stagger(seconds,push)
 
 
-func _teleport(light: Node) -> Node:
-	_begin("")
-	return super._teleport(light)
-
-
 func _go_down() -> void:
 	_begin("")
 	super._go_down()

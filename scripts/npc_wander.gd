@@ -14,6 +14,7 @@ extends CharacterBody2D
 ## back after a few seconds (handy while testing).
 
 const Nameplate = preload("res://scripts/nameplate.gd")
+const Pace = preload("res://scripts/pace.gd")
 const DamageNumber = preload("res://scripts/effects/damage_number.gd")
 const Bullet = preload("res://scripts/effects/bullet.gd")
 const MuzzleFlash = preload("res://scripts/effects/muzzle_flash.gd")
@@ -46,7 +47,7 @@ const ART_FEET := Vector2(240, 550)
 @export var hearing_range: float = 140.0       ## They notice you this close even from behind.
 @export var gunshot_hearing: float = 700.0     ## Gunshots this close make them come and look.
 @export var reaction_time: float = 0.45        ## Pause after spotting you (the "!") before they move.
-@export var chase_speed: float = 260.0         ## Running after you. (Your sprint is 320.)
+@export var chase_speed: float = 260.0         ## Running after you. (Base sprint is 288.)
 @export var aim_range: float = 340.0           ## Closer than this they pull the pistol.
 @export var aim_walk_speed: float = 85.0
 @export var keep_distance: float = 230.0       ## They stop and aim from about this far.
@@ -86,7 +87,9 @@ const ART_FEET := Vector2(240, 550)
 @export var light_shield: float = 30.0         ## Blue: a shield that soaks this much damage.
 @export var ability_shots: int = 4             ## Purple ability (Rush): they sense where you are, charge, and fire this many quick shots.
 @export var ability_rush_time: float = 1.5     ## Seconds they charge at double speed.
-## Green: they teleport into another light somewhere on the map.
+@export var light_mutation_health := 0.25
+@export var light_mutation_time := 8.0
+@export var light_mutation_resist := 0.5
 
 @export_group("Getting Hit")
 @export var hit_blink_time: float = 0.12       ## How long they blink red when shot.
@@ -129,6 +132,18 @@ shader_type canvas_item;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
 uniform float flash_amount = 0.0;
 uniform bool artist_colors = false;
+// Guard mesh joints are relative to the soles. Plant both feet while
+// the knees compress, shoulders turn and the outside hand drops into aim.
+uniform vec3 transfer = vec3(0.0);
+void vertex() {
+	if (transfer.z > 0.0) {
+		float h = max(0.0, -VERTEX.y);
+		float torso = smoothstep(35.0, 240.0, h);
+		float arm = smoothstep(68.0, 170.0, abs(VERTEX.x)) * smoothstep(110.0, 245.0, h);
+		VERTEX.x += transfer.x * torso * h * 0.052;
+		VERTEX.y += transfer.z * torso * 13.0 + transfer.y * arm * 23.0;
+	}
+}
 void fragment() {
 	// COLOR includes the texture. Older sprites were shaded with a second sample.
 	vec4 c = artist_colors ? COLOR : texture(TEXTURE, UV) * COLOR;
@@ -217,6 +232,16 @@ func _ready() -> void:
 	aura.player = self
 	add_child(aura)
 	_update_height()
+
+
+var _render_tick := -1
+
+func _process(_delta: float) -> void:
+	# A high refresh display can present multiple frames per enemy tick.
+	var tick := Engine.get_physics_frames()
+	if tick==_render_tick and frozen_time<=0 and sprite.has_method("_draw_pose"):
+		sprite.queue_redraw()
+	_render_tick = tick
 
 
 func _physics_process(delta: float) -> void:
@@ -584,6 +609,7 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		dir = next - global_position
 		if dir.length() < 1.0:
 			dir = goal - global_position
+	speed *= Pace.MOVEMENT
 	velocity = dir.normalized() * speed * _speed_mult()
 	_keep_off_ledges(delta)
 	var before := global_position
@@ -683,6 +709,27 @@ func _face(dir: Vector2) -> void:
 
 # ---------------------------------------------------------------- looks
 
+var guard_action := ""
+var guard_time := 0.
+
+
+func _guard_transfer(action: String, delta: float) -> void:
+	if guard_action!=action:
+		if guard_action!="" and action!="down":
+			guard_time = .12
+		elif action=="down":
+			guard_time = 0.
+			hit_material.set_shader_parameter("transfer",Vector3.ZERO)
+		guard_action = action
+	if guard_time<=0.: return
+	guard_time = maxf(0.,guard_time-delta)
+	var bend := sin(PI*guard_time/.12)
+	var heading := Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.).x
+	var aiming := action in [aim_anim,aim_walk_anim]
+	var lean := 1. if action=="run" else -.65
+	hit_material.set_shader_parameter("transfer",Vector3(heading*lean*bend,bend if aiming else 0.,bend))
+
+
 func _update_animation(delta: float) -> void:
 	var action := anim_action
 	if velocity.length() < 1.0 and action in ["walk", "run", aim_walk_anim]:
@@ -691,15 +738,21 @@ func _update_animation(delta: float) -> void:
 		action = "down"
 	elif action != "roll" and shake_timer > 0.0 and recoil_offset.is_zero_approx() and sprite.sprite_frames.has_animation("hurt_" + facing):
 		action = "hurt_aim" if action in [aim_anim, aim_walk_anim] and sprite.sprite_frames.has_animation("hurt_aim_" + facing) else "hurt"
+	_guard_transfer(action,delta)
 	var anim := action + "_" + facing
 	if not sprite.sprite_frames.has_animation(anim):
 		anim = "idle_" + facing
 	if sprite.animation != anim:
-		var same_kind := String(sprite.animation).rsplit("_", true, 1)[0] == action and sprite.sprite_frames.get_frame_count(anim) > 1
-		var frame := sprite.frame
+		var previous := String(sprite.animation).rsplit("_",true,1)[0]
+		var steps := ["walk","run",aim_walk_anim]
+		var keep_phase := previous==action or (previous in steps and action in steps)
+		var phase := 0.
+		if keep_phase and sprite.sprite_frames.has_animation(sprite.animation):
+			phase = (sprite.frame+sprite.frame_progress)/maxi(1,sprite.sprite_frames.get_frame_count(sprite.animation))
 		sprite.play(anim)
-		if same_kind:
-			sprite.frame = frame % sprite.sprite_frames.get_frame_count(anim)
+		if keep_phase:
+			var sample := phase*sprite.sprite_frames.get_frame_count(anim)
+			sprite.set_frame_and_progress(floori(sample),fmod(sample,1.))
 	var match_speed := walk_anim_match_speed
 	if action == "run":
 		match_speed = run_anim_match_speed
@@ -716,6 +769,15 @@ func _update_animation(delta: float) -> void:
 
 
 func _update_hit_feedback(delta: float) -> void:
+	if "pose_blend" in sprite and not sprite.has_method("play_action"):
+		var pose_id := anim_action
+		if "action" in self and self.get("action")!="":
+			pose_id = str(self.get("action"))
+		elif "_move" in self and self.get("_move")!="":
+			pose_id = str(self.get("_move"))
+		elif "swing" in self and self.get("swing")>0.:
+			pose_id = "swing"
+		sprite.pose_blend.transition("down" if dead else pose_id,delta)
 	# Getting shot: blink red for an instant and shake.
 	blink_timer = maxf(blink_timer - delta, 0.0)
 	hit_material.set_shader_parameter("flash_amount", hit_blink_strength if blink_timer > 0.0 else 0.0)
@@ -735,8 +797,7 @@ const LIGHT_COLORS := {
 }
 
 
-## Called by scripts/light_effects.gd when they stand in a coloured light. Returns the light they
-## teleported into (green), so that one doesn't hit them straight away.
+## Called on entry and repeated exposure to a light.
 func light_hit(colour: String, light: Node) -> Variant:
 	if dead or frozen_time > 0:
 		return null
@@ -767,7 +828,7 @@ func light_hit(colour: String, light: Node) -> Variant:
 		"purple":
 			_use_ability(m)
 		"green":
-			return _teleport(light)
+			_mutate(m)
 	return null
 
 
@@ -786,52 +847,62 @@ func _use_ability(m: float) -> void:
 	_burst_timer = 0.25
 
 
-## Green: vanish and come out in another light somewhere on the map.
-func _teleport(from_light: Node) -> Node:
-	var lights := []
-	var nav_map0 := get_world_2d().navigation_map
-	for l in get_tree().get_nodes_in_group("light_fixture"):
-		# only lights in the open part of the map (not a locked area)
-		if l.get("mount_lift") != null and l.mount_lift > 0:
-			continue
-		var c: Vector2 = l.zone_center()
-		if NavigationServer2D.map_get_closest_point(nav_map0, c).distance_to(c) > 120.0:
-			continue
-		if l != from_light and l.is_lit() and l.global_position.distance_to(global_position) > 600.0:
-			lights.append(l)
-	if lights.is_empty():
-		return null
-	var to: Node = lights.pick_random()
-	# a walkable spot inside that light (its middle may be the light itself, e.g. a betty)
-	var nav_map := get_world_2d().navigation_map
-	var spot := NavigationServer2D.map_get_closest_point(nav_map, to.zone_center())
-	for p in to.zone_points():
-		var s := NavigationServer2D.map_get_closest_point(nav_map, p)
-		if to.covers(s):
-			spot = s
-			break
-	EnemyAudio.play(self,"teleport")
-	_flash(global_position)
-	global_position = spot
-	on_piece = null
-	_update_height()
-	velocity = Vector2.ZERO
-	_stop()
-	_flash(spot)
-	_say("TELEPORT", "green")
-	if state == State.CHASE or state == State.ALERT:
-		_set_state(State.SEARCH)       # lost track of you after the jump
-	return to
+# Preserve health percentage through both transitions. Lamp pulses only
+# refresh the timer, so overlapping pools cannot keep healing an enemy.
+var _normal_health := 0.0
+var _normal_scale := Vector2.ONE
+var _normal_plate := 0.0
+
+
+func _mutate(strength: float) -> void:
+	if not buffs.has("light_mutation"):
+		_normal_health = max_health
+		_normal_scale = sprite.scale
+		_normal_plate = nameplate_height
+		sprite.scale *= 1.2
+		nameplate_height *= 1.2
+		nameplate.position.y -= nameplate_height - _normal_plate
+		_flash(global_position - Vector2.DOWN * height)
+		_say("MUTATION", "green")
+	buffs["light_mutation"] = light_mutation_time
+	# A pink charge can strengthen an existing mutation, never stack it.
+	var boosted := _normal_health * (1.0 + light_mutation_health * strength)
+	if boosted > max_health:
+		_set_mutation_health(boosted)
+
+
+func _set_mutation_health(limit: float) -> void:
+	health = clampf(health / max_health, 0.0, 1.0) * limit
+	max_health = limit
+	nameplate.max_health = max_health
+	nameplate.health = health
+
+
+func _end_mutation() -> void:
+	if _normal_health <= 0.0:
+		return
+	_set_mutation_health(_normal_health)
+	_normal_health = 0.0
+	sprite.scale = _normal_scale
+	nameplate.position.y += nameplate_height - _normal_plate
+	nameplate_height = _normal_plate
+
+
+func clear_light_buffs() -> void:
+	_end_mutation()
+	buffs.clear()
+	shield = 0.0
+	empowered = false
 
 
 func _flash(at: Vector2) -> void:
-	var f := TeleportFlash.new()
+	var f := GreenFlash.new()
 	get_parent().add_child(f)
 	f.global_position = at
 
 
 func _say(text: String, colour: String) -> void:
-	FloatText.show_at(get_parent(), global_position + Vector2(0, -nameplate_height - 30), text, LIGHT_COLORS.get(colour, Color.WHITE), 18)
+	FloatText.show_at(get_parent(), global_position + Vector2(0, -height - nameplate_height - 30), text, LIGHT_COLORS.get(colour, Color.WHITE), 18)
 
 
 func _speed_mult() -> float:
@@ -852,6 +923,8 @@ func _update_light_buffs(delta: float) -> void:
 		buffs[kind] -= delta
 		if buffs[kind] <= 0.0:
 			buffs.erase(kind)
+			if kind == "light_mutation":
+				_end_mutation()
 	_rush_timer = maxf(_rush_timer - delta, 0.0)
 	# Rush burst: quick shots whenever they can see you
 	if _burst_left > 0 and not dead:
@@ -864,8 +937,8 @@ func _update_light_buffs(delta: float) -> void:
 			_burst_timer = 0.15
 
 
-## A quick green ring where a henchman teleports out of / into.
-class TeleportFlash extends Node2D:
+## A green pulse for mutations and summoned guards.
+class GreenFlash extends Node2D:
 	var _t := 0.0
 
 	func _process(delta: float) -> void:
@@ -941,9 +1014,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	var number := DamageNumber.new()
 	number.amount = int(round(damage))
 	if info.get("crit", false):
-		number.color = Color(1.0, 1.0, 0.35)
-		number.scale_up = 1.4
-		number.suffix = "!"
+		number.critical = true
 	elif info.get("ability", false):
 		number.color = Color(0.85, 0.55, 1.0)
 	get_parent().add_child(number)
@@ -995,7 +1066,7 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	if dead:
 		return
 	stagger_timer = maxf(stagger_timer, seconds if seconds > 0.0 else 0.2)
-	_knock = push
+	_knock = push * (1.0 - light_mutation_resist) if buffs.has("light_mutation") else push
 
 
 func _resume_frames() -> void:
@@ -1031,12 +1102,11 @@ func _come_back() -> void:
 	infect_timer = 0.0
 	deathmark_timer = 0.0
 	global_position = home
+	reset_physics_interpolation()
 	on_piece = null
 	_update_height()
+	clear_light_buffs()
 	health = max_health
-	buffs.clear()
-	shield = 0.0
-	empowered = false
 	_burst_left = 0
 	_rush_timer = 0.0
 	nameplate.health = health

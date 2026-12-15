@@ -268,11 +268,6 @@ func _use_ability(_m: float) -> void:
 		_set_state(State.CHASE)
 
 
-func _teleport(from_light: Node) -> Node:
-	_move = ""
-	return super._teleport(from_light)
-
-
 func _come_back() -> void:
 	_move = ""
 	super._come_back()

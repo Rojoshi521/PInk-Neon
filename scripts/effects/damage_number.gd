@@ -1,39 +1,96 @@
 extends Node2D
-## A number that pops up where a hit landed, floats up and fades away.
-
+## Shared arcade numerals. Each hex row holds seven pixels, top to bottom.
+## The last glyph is the narrow exclamation mark for critical hits.
+const GLYPHS := [
+	[0x3e,0x7f,0x63,0x63,0x63,0x63,0x63,0x7f,0x3e],
+	[0x0c,0x1c,0x3c,0x0c,0x0c,0x0c,0x0c,0x3f,0x3f],
+	[0x7e,0x7f,0x03,0x0f,0x3e,0x78,0x60,0x7f,0x7f],
+	[0x7e,0x7f,0x03,0x1e,0x1e,0x03,0x03,0x7f,0x7e],
+	[0x63,0x63,0x63,0x63,0x7f,0x3f,0x03,0x03,0x03],
+	[0x7f,0x7f,0x60,0x7e,0x7f,0x03,0x03,0x7f,0x7e],
+	[0x1f,0x3f,0x60,0x7e,0x7f,0x63,0x63,0x7f,0x3e],
+	[0x7f,0x7f,0x03,0x06,0x0c,0x18,0x18,0x30,0x30],
+	[0x3e,0x7f,0x63,0x3e,0x3e,0x63,0x63,0x7f,0x3e],
+	[0x3e,0x7f,0x63,0x63,0x7f,0x3f,0x03,0x7e,0x7c],
+	[0x70,0x70,0x70,0x70,0x60,0x60,0x00,0x60,0x60],
+]
+const CELL := Vector2(36,39)
+const PINK := Color("ff389f")
+static var atlas: ImageTexture
 var amount := 0
-var color := Color(1.0, 0.85, 0.3)
-var life := 0.8
-var scale_up := 1.0      ## bigger number (critical hits)
-var suffix := ""        ## e.g. "!" on a critical hit
-
-var _age := 0.0
+var color := Color("ffd954")
+var life := .8
+var scale_up := 1.
+var critical := false
+var _age := 0.
 var _drift := Vector2.ZERO
+var _digits := PackedInt32Array()
+var _width := 0.
+
+
+# Bake the outlines separately so adjacent digits never cover one another.
+static func _build_atlas() -> ImageTexture:
+	var image := Image.create(int(CELL.x)*GLYPHS.size(),int(CELL.y)*2,false,Image.FORMAT_RGBA8)
+	for i in GLYPHS.size():
+		for y in 9:
+			for x in 7:
+				if not (GLYPHS[i][y] & (64 >> x)): continue
+				var px := i*36+4+x*3+roundi((8-y)*.65)
+				var py := 4+y*3
+				image.fill_rect(Rect2i(px-3,py-3,9,12),Color("100b20"))
+				var light := 1. if y<6 else .78
+				image.fill_rect(Rect2i(px,39+py,3,3),Color(light,light,light))
+	return ImageTexture.create_from_image(image)
 
 
 func _ready() -> void:
-	z_index = 21
+	if atlas==null: atlas = _build_atlas()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	z_index = 22 if critical else 21
 	z_as_relative = false
-	_drift = Vector2(randf_range(-30, 30), -90)
+	_drift = Vector2(randf_range(-30,30),-138 if critical else -90)
+	for digit in str(maxi(0,amount)):
+		_digits.append(int(digit))
+	_width = _digits.size()*24.-3.
+	if critical:
+		_digits.append(10)
+		_width += 12.
+		color = PINK
+		scale_up = 1.42
+	_update_pop()
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _age >= life:
+	if _age>=life:
 		queue_free()
 		return
-	position += _drift * delta
-	_drift.y += 120.0 * delta # slows its rise
-	queue_redraw()
+	position += _drift*delta
+	_drift.y += 120.*delta
+	modulate.a = 1.-pow(_age/life,2.)
+	_update_pop()
+	if critical and _age-delta<.18: queue_redraw()
+
+
+func _update_pop() -> void:
+	var pop := 1.-smoothstep(0.,.14 if critical else .1,_age)
+	scale = Vector2.ONE*scale_up*.77*(1.+pop*(.48 if critical else .32))
 
 
 func _draw() -> void:
-	var t := _age / life
-	var pop := 1.0 + 0.6 * maxf(0.0, 1.0 - _age / 0.1) # quick "pop" bigger at the start
-	var size := int(22 * pop * scale_up)
-	var text := str(amount) + suffix
-	var font := ThemeDB.fallback_font
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var a := 1.0 - t * t
-	draw_string_outline(font, Vector2(-w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, 0.8 * a))
-	draw_string(font, Vector2(-w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(color, a))
+	var ink := color
+	if critical:
+		var flash := 1.-smoothstep(0.,.13,_age)
+		ink = color.lerp(Color("ffe8f9"),flash*.78)
+		# Brief impact streaks frame the number without obscuring its digits.
+		var t := clampf(_age/.18,0.,1.)
+		if t<1.:
+			for side in [-1.,1.]:
+				for rise in [-1.,1.]:
+					var start := Vector2(side*(_width*.5+8.+t*12.),-15.+rise*6.)
+					draw_line(start,start+Vector2(side*11.,rise*5.)*(1.-t),Color(PINK,1.-t),3.)
+	for layer in 2:
+		for i in _digits.size():
+			var at := Vector2(i*24.-_width*.5-6.,-31.)
+			var uv := Vector2(_digits[i],layer)*CELL
+			draw_texture_rect_region(atlas,Rect2(at,CELL),Rect2(uv,CELL),Color.WHITE if layer==0 else ink)

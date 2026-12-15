@@ -82,10 +82,6 @@ func _on_eliminated() -> void:
 	create_tween().tween_interval(.12).finished.connect(queue_free)
 
 
-func _teleport(_light: Node) -> Node:
-	return null
-
-
 func _use_ability(_m: float) -> void:
 	pass
 

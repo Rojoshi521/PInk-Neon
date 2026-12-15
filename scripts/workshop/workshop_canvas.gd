@@ -648,6 +648,15 @@ func play() -> void:
 	player.get_node("Camera2D").enabled = false
 	player.position = _pos(cell.spot)
 	world.add_child(player)
+	# Spawn on solid decks before the first physics tick can push the
+	# player out of their ground blockers. Suspended spans allow a street start.
+	var highest := -1.
+	for piece in built.get_children():
+		if not piece.is_in_group("walkable") or piece.open_below: continue
+		var rise: float = piece.height_at(player.global_position)
+		if rise>highest:
+			highest = rise
+			player.on_piece = piece
 	player._update_height()
 	built.set_meta("workshop_size", cell.size)
 	stations = load("res://scripts/run/station_hub.gd").new()

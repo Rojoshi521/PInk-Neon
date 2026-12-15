@@ -13,7 +13,7 @@ func _run():
 	var run = root.get_node("Run")
 	run.new_run()
 	run.loadout_done = true
-	run.augments = ["blink"]
+	run.augments = ["bullet_storm"]
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = level.get_node("CellDirector")
 	d.map_seed = 4545
@@ -28,16 +28,22 @@ func _run():
 	for n in range(1,31):
 		for frame in 1000:
 			await process_frame
+			if is_instance_valid(d.picker) and d.picker.get_script() == d.PrestigeMenu:
+				check(paused and run.round_num==10,"Prestige pause after Rampage")
+				if not d.picker.closing: d.picker.choose(0)
+				continue
 			if is_instance_valid(d.picker) and d.picker.get_script() == d.OfferPicker:
-				if n == 11:
-					for id in d.picker.choices:
-						check(d.OfferPicker.AugDB.get_aug(id).color in ["blue","orange","red"],"Rampage loot")
+				var kit = d.OfferPicker.AugDB.BY_RIDER[run.character]
+				check(d.picker.choices.size()==mini(3,kit.size()-run.augments.size()),"Remaining choices at round %d" % n)
+				for id in d.picker.choices:
+					check(id in kit and id not in run.augments,"Rider augment at round %d" % n)
 				d.picker.choose(0)
 			elif is_instance_valid(d.picker) and d.picker.get_script() == d.PiecePicker:
 				d.picker.select_site(d.picker.sites.keys()[0])
 				d.picker.choose(0)
 			elif d.phase == d.Phase.FIGHT:
 				break
+		if n>10: check(run.prestige=="deadeye","Prestige carried into round %d" % n)
 		check(d.music.fighting and d.music.theme == run.Difficulty.BOSSES.get(n,""),"Music for round %d" % n)
 		check(d.phase == d.Phase.FIGHT and not d.alive.is_empty() and run.round_num == n,"Fight %d" % n)
 		if n % 10 == 0 or n in [11,21]:
@@ -135,9 +141,9 @@ func _run():
 func exercise_attacks(boss,actor):
 	var samples := {
 		"rampage":{"slam":[.8,145,0],"punch":[1.3,200,0]},
-		"prism":{"vinyl":[.975,415,84],"pulse":[.79,210,-70],"mirror":[.79,210,-70],
-			"bass":[1.28,428,0],"lasers":[.81,200,-200],"spotlight":[3.6,0,0],"blackout":[1.,0,0]},
-		"rgb01":{"bite":[.4,90,0],"sweep":[.5,95,0],"mortar":[1.4,306,0],
+		"prism":{"vinyl":[1.14625,415,84],"pulse":[.89,210,-70],"mirror":[.89,210,-70],
+			"bass":[1.455,428,0],"lasers":[.81,200,-200],"spotlight":[3.6,0,0],"blackout":[1.,0,0]},
+		"rgb01":{"bite":[.4,90,0],"sweep":[.5,95,0],"mortar":[1.595,306,0],
 			"nest":[1.1,245,81],"dive":[.5,80,0],"breath":[3.,180,0],"meltdown":[1.775,-180,0]}
 	}
 	actor.invulnerable = 0
@@ -158,10 +164,10 @@ func exercise_attacks(boss,actor):
 		boss._cast("mirror")
 		check(boss.HEALTH.prism == 2400., "Prism base health")
 		check(is_equal_approx(boss.cooldown,.45),"Prism cooldown")
-		boss.rig.elapsed = 1.38
+		boss.rig.elapsed = boss.Prism.VOLLEY + .02
 		boss._attack_tick(Vector2.LEFT * 300)
 		check(boss.rig.facing == "w" and boss.aim.is_equal_approx(Vector2.LEFT),"Mirror turns before next pulse")
-		boss.rig.elapsed = 1.81
+		boss.rig.elapsed = boss.Prism.VOLLEY + .45
 		boss._attack_tick(Vector2.RIGHT * 300)
 		check(boss.rig.facing == "w" and boss.aim.is_equal_approx(Vector2.LEFT),"Mirror locks aim during pulse")
 		boss.facing = "e"
@@ -179,16 +185,28 @@ func exercise_attacks(boss,actor):
 		boss.rig.elapsed = 2.4
 		boss._attack_tick(Vector2.ZERO)
 		check(boss.health > boss.max_health*.6 and boss.source._off_time > 0,"Lamp siphon")
+	# RGB-01 applies light effects immediately after a hit, which can heal
+	# the actor. Check health loss from the boss before any such recovery.
+	var losses := []
+	var record_loss := func(amount, _kind, attacker):
+		if attacker==boss and amount>0.: losses.append(amount)
+	actor.health_lost.connect(record_loss)
 	for move in samples[boss.boss_id]:
+		losses.clear()
 		var sample = samples[boss.boss_id][move]
+		# Each sample targets bare health. Random chip rewards can grant
+		# temporary layers or overheal between the scripted encounters.
 		actor.health = actor.max_health
+		actor.shield = 0.
+		actor.reserves.absorb(actor.reserves.total())
+		actor.overheal = 0.
 		actor.velocity = Vector2.ZERO
 		boss._cast(move)
 		if move == "spotlight":
 			boss._attack_tick(Vector2.ZERO)
 		boss.rig.elapsed = sample[0]
 		boss._attack_tick(Vector2(sample[1],sample[2])*boss.rig.scale.x)
-		check(actor.health < actor.max_health,move+" failed to damage")
+		check(not losses.is_empty(),move+" failed to damage")
 		if move == "bass":
 			check(actor.velocity.length() > 250, "Bass knockback")
 		if move == "spotlight":
@@ -203,5 +221,6 @@ func exercise_attacks(boss,actor):
 		if move == "vinyl":
 			var expected: float = 16.8 * root.get_node("Run").enemy_damage_mult() * actor._incoming_mult("bullet")
 			check(is_equal_approx(actor.max_health - actor.health, expected), "Prism damage and timer scaling")
+	actor.health_lost.disconnect(record_loss)
 	actor.health = actor.max_health
 	actor.invulnerable = 99999

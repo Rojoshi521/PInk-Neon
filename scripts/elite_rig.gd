@@ -5,6 +5,7 @@ const HIP_HEIGHT := 63.0
 const TORSO_LENGTH := 43.0
 
 const VIEWS := {"s":0,"se":1,"e":2,"ne":3,"n":4,"nw":3,"w":2,"sw":1}
+var pose_blend := preload("res://scripts/pose_blend.gd").new()
 var sheet: Texture2D
 var clock := 0.0
 var stride := 0.0
@@ -13,6 +14,23 @@ var view := 0
 var mirror := 1.0
 var forward := Vector2.DOWN
 var side := Vector2.RIGHT
+
+
+# Boss torsos lead into a windup, then rock back over planted feet.
+func _weight_shift(move: String, elapsed_time: float, depth: float) -> Vector2:
+	if move=="defeat" or elapsed_time>=.16: return Vector2.ZERO
+	var t := elapsed_time/.16
+	var recover := move in ["idle","walk"]
+	var shift := sin(PI*t)**2*depth*(.62 if recover else 1.)
+	return (Vector2.DOWN+_project(forward)*(.58 if recover else -.64))*shift
+
+
+func _draw() -> void:
+	pose_blend.paint(self,_draw_pose)
+
+
+func _draw_pose() -> void:
+	pass
 
 
 func _orient(actor: Node) -> void:

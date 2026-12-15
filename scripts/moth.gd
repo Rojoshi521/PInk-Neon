@@ -1,7 +1,7 @@
 extends "res://scripts/npc_wander.gd"
 
 const RISE := .92
-const DIVE := .54
+const DIVE := .54 / Pace.MOVEMENT
 const IMPACT := RISE+DIVE
 const RADIUS := 162.0
 const RANGE := 475.0
@@ -120,12 +120,6 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 		queue_redraw()
 	if not diving:
 		super.stagger(seconds,push)
-
-
-func _teleport(light: Node) -> Node:
-	if diving:
-		return null
-	return super._teleport(light)
 
 
 func _draw() -> void:

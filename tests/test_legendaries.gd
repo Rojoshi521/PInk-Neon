@@ -197,6 +197,13 @@ func _run():
 	assert(world.get_children().any(func(n): return n.get_script()==fx.Bullet and n.damage==3.))
 	run.new_run()
 	run.install_gold("parasite")
+	# Some rigged enemies have an AnimatedSprite2D without a frame library.
+	var rig := AnimatedSprite2D.new()
+	rig.sprite_frames = null
+	var fallback = fx._ghost(rig, Vector2.ZERO, 0., true)
+	assert(fallback.texture != null)
+	fallback.queue_free()
+	rig.free()
 	for i in 100:
 		fx.killed(foe)
 		if not fx.echoes.is_empty():

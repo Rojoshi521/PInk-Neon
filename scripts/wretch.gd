@@ -91,7 +91,7 @@ func _dash(delta: float) -> void:
 	if root_timer > 0 or not is_instance_valid(player) or player.dead:
 		_begin("recover")
 		return
-	var travel := minf(distance_left,1050*delta)
+	var travel := minf(distance_left,1050*Pace.MOVEMENT*delta)
 	# Check short segments so a slow frame cannot skip contact or a ledge.
 	while travel > 0:
 		var length := minf(10,travel)
@@ -100,7 +100,7 @@ func _dash(delta: float) -> void:
 		if not _can_step(step) or absf(level[0]-height)>24:
 			_begin("recover")
 			return
-		velocity = axis*1050
+		velocity = axis*1050*Pace.MOVEMENT
 		var collision := move_and_collide(step)
 		_update_height()
 		distance_left -= length
@@ -137,11 +137,6 @@ func _use_ability(_m: float) -> void:
 func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	_begin("")
 	super.stagger(seconds,push)
-
-
-func _teleport(light: Node) -> Node:
-	_begin("")
-	return super._teleport(light)
 
 
 func _go_down() -> void:

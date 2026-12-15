@@ -8,7 +8,14 @@ extends Node
 ##   Run.mult("dmg")           - 1 + all the chips' "dmg" bonuses (1.1 with Gunsmith)
 ##   Run.add("dash_charges")   - just the bonuses added up (1 with Double Step)
 
+const Pace = preload("res://scripts/pace.gd")
 const ChipDB = preload("res://scripts/run/chip_db.gd")
+const AugDB = preload("res://scripts/run/augment_db.gd")
+const EqDB = preload("res://scripts/run/equipment_db.gd")
+const PrestigeDB = preload("res://scripts/run/prestige_db.gd")
+var prestige := ""
+var transcendent := false
+
 const Synergies = preload("res://scripts/run/synergies.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
 const Gold = preload("res://scripts/run/gold_db.gd")
@@ -123,7 +130,7 @@ const CHARACTERS := {
 		"frames": "res://art/volt/neon/player_frames.res"},
 	"swarm": {"name": "Swarm", "accent": Color("#339aff"),
 		"weapons": {
-			"rifle": {"label": "STINGERS", "damage": 16.0, "shots_per_second": 8.0, "range": 1500.0},
+			"rifle": {"label": "STINGERS", "damage": 11.0, "shots_per_second": 8.0, "range": 1500.0},
 		},
 		"passives": ["hive_mind", "honeycomb", "pollination"],
 		"cone": Color("#339aff"),
@@ -132,7 +139,7 @@ const CHARACTERS := {
 	"hotwire": {"name": "Hotwire", "accent": Color("#ff353f"),
 		"shield_bonus": 50.0,
 		"weapons": {
-			"rifle": {"label": "POWER CLAMPS", "damage": 55.0, "shots_per_second": 3.0, "range": 450.0},
+			"rifle": {"label": "POWER CLAMPS", "damage": 36.0, "shots_per_second": 3.0, "range": 450.0},
 		},
 		"passives": ["overclock", "scrap_metal", "short_circuit"],
 		"cone": Color("#ff353f"),
@@ -157,7 +164,7 @@ const PASSIVE_UPGRADES := {
 	"pollination": [15, 20, "Bonus damage to marked foes rises from %s%% to %s%%."],
 	"overclock": [5, 6, "Each swing grants %s%% → %s%% attack speed."],
 	"scrap_metal": [10, 15, "Restore %s → %s shield every 5 kills."],
-	"short_circuit": [40, 55, "Pulse damage increases from %s to %s."],
+	"short_circuit": [26, 36, "Pulse damage increases from %s to %s."],
 	"combo_counter": [2, 3, "Gain %s%% → %s%% damage per kill, capped at 50%%."],
 	"power_up": [6, 8, "Arcade boosts last %s → %s seconds."],
 	"extra_life": [25, 35, "Revive with %s%% → %s%% health."],
@@ -221,10 +228,14 @@ var character := "protagonist":
 			_skill_mods = skills.modifiers(id,CHARACTERS[id].passives)
 			character_changed.emit()
 
+const FOCUS_WEIGHT := 3
+var chip_focus := ""
 var round_num := 1
 var combat_seconds := 0.0
 var chips: Array[String] = []
 var _mods := {}              # stat -> total from all chips
+var _augment_points := {}
+var _gear_color := ""
 var _tiers := {}             # colour -> synergy tier (0-4)
 var _copies := {}            # one entry per ID, in pickup order
 var _powers := {}            # current magnitude of each special effect
@@ -242,23 +253,46 @@ var scrap := 20
 var equipment_level := 1
 var upgraded_augments := {}
 var dashes := 0
+var enemy_time := 1.0
 
 # Neural Augments: the 4 abilities on 1–4. The last loadout is
 # kept between runs so it's already selected next time.
-var augments: Array = ["spectral_pulse", "blink", "hardlight_dome", "rupture"]
-var equipment := "sentry_turret"
-var loadout_done := false          # picked for this run yet?
-var enemy_time := 1.0              # Time Fracture: enemies (and their shots) move at this speed
+var augments: Array = ["spectral_pulse", "blink", "hardlight_dome", "rupture"]:
+	set(value):
+		augments = value
+		if loadout_done:
+			_rebuild()
+var equipment := "sentry_turret":
+	set(value):
+		equipment = value
+		if loadout_done:
+			_rebuild()
+var loadout_done := false:
+	set(value):
+		if loadout_done != value:
+			loadout_done = value
+			_rebuild()
 
 
-func new_run(hero := "") -> void:
+func equip_augment(slot: int, id: String) -> void:
+	if slot == augments.size():
+		augments.append(id)
+	else:
+		augments[slot] = id
+	_rebuild()
+
+
+
+func new_run(hero := "", focus := "") -> void:
 	mastery.save()
+	prestige = ""
+	transcendent = false
+	chip_focus = focus if focus in Synergies.SYNERGIES else ""
 	roster_confirmed = CHARACTERS.has(hero)
 	if roster_confirmed:
 		character = hero
 	round_num = 1
 	combat_seconds = 0.0
-	loadout_done = false
 	enemy_time = 1.0
 	gold.clear()
 	augments_used = 0
@@ -279,7 +313,10 @@ func new_run(hero := "") -> void:
 	equipment_level = 1
 	upgraded_augments.clear()
 	dashes = 0
-	_rebuild()
+	if loadout_done:
+		loadout_done = false
+	else:
+		_rebuild()
 
 
 func has(id: String) -> bool:
@@ -480,6 +517,14 @@ func exchange_chips(give: Array, receive := "", target := 0) -> bool:
 	return true
 
 
+func choose_prestige(id: String, practice := false) -> bool:
+	if (prestige != "" and not practice) or id not in PrestigeDB.PATHS[character]:
+		return false
+	prestige = id
+	_rebuild()
+	return true
+
+
 func skill(id: String) -> bool:
 	return _skill_mods.has("skill_"+id)
 
@@ -510,7 +555,15 @@ func _rebuild() -> void:
 			if col == "corrupted" and Gold.UNLOCK in gold and k in ["spread","move","max_health"] and id != "black_heart":
 				continue
 			_mods[k] = _mods.get(k, 0.0) + float(c.mods[k]) * copies(id)
-	# colour synergies (3 / 6 / 9 / 12 chips of one colour)
+	# Saved selections only contribute once the current loadout is confirmed.
+	_gear_color = ""
+	_augment_points.clear()
+	if loadout_done:
+		_gear_color = EqDB.get_eq(equipment).get("color", "")
+		for id in active_augments():
+			var hue: String = AugDB.get_aug(id).get("color", "")
+			if hue != "":
+				_augment_points[hue] = _augment_points.get(hue, 0) + 1
 	_tiers.clear()
 	for col in Synergies.SYNERGIES:
 		var t := _count_tier(col)
@@ -519,6 +572,11 @@ func _rebuild() -> void:
 			var m: Dictionary = Synergies.SYNERGIES[col].mods[lvl]
 			for k in m:
 				_mods[k] = _mods.get(k, 0.0) + float(m[k])
+	transcendent = prestige != "" and PrestigeDB.attuned(prestige,self)
+	if prestige != "":
+		var bonuses: Dictionary = PrestigeDB.FORMS[prestige][5]
+		for stat in bonuses:
+			_mods[stat] = _mods.get(stat,0.) + bonuses[stat] * (1.25 if transcendent else 1.)
 	chips_changed.emit()
 
 
@@ -527,13 +585,27 @@ func count(color: String) -> int:
 	return _counts.get(color, 0)
 
 
-## Synergy tier for a colour: 0 = none, 1 = Minor (3 chips), 2 = Advanced (6), 3 = Major (9), 4 = Ascension (12).
+func augment_points(color: String) -> int:
+	return _augment_points.get(color, 0)
+
+
+func equipment_points(color: String) -> int:
+	return int(color == _gear_color and color != "")
+
+
+func synergy_points(color: String) -> int:
+	if color not in Synergies.SYNERGIES:
+		return 0
+	return count(color) + augment_points(color) + equipment_points(color)
+
+
+## Synergy tier for a colour: 0 = none, 1 = Minor (3 points), 2 = Advanced (6), 3 = Major (9), 4 = Ascension (12).
 func tier(color: String) -> int:
 	return _tiers.get(color, 0)
 
 
 func _count_tier(color: String) -> int:
-	var n := count(color)
+	var n := synergy_points(color)
 	var t := 0
 	for need in Synergies.TIERS:
 		if n >= need:
@@ -592,8 +664,17 @@ func roll_chips(count: int) -> Array:
 		if c.color == "corrupted":
 			corrupted.append(c.id)
 		else:
-			normal.append(c.id)
+			var tickets := FOCUS_WEIGHT if c.color==chip_focus else 1
+			for ticket in tickets:
+				normal.append(c.id)
 	normal.shuffle()
+	if chip_focus!="":
+		# First ticket wins the ID's place in the draw. Collapse duplicates
+		# before applying the usual preference for different colors.
+		var order := {}
+		for id in normal:
+			order[id] = true
+		normal = order.keys()
 	corrupted.shuffle()
 	var picked := []
 	for i in count:

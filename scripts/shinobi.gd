@@ -2,7 +2,7 @@ extends "res://scripts/npc_wander.gd"
 const Star = preload("res://scripts/effects/shuriken.gd")
 const RELEASE := .36
 const WINDUP := .45
-const FLIGHT := .64
+const FLIGHT := .64 / Pace.MOVEMENT
 const LAND := WINDUP+FLIGHT
 const RADIUS := 98.0
 @export var leap_damage := 28.0
@@ -138,11 +138,6 @@ func _use_ability(_m: float) -> void:
 		_see_player_at()
 		_set_state(State.CHASE)
 		_leap_cd = 0
-
-
-func _teleport(light: Node) -> Node:
-	_cancel()
-	return super._teleport(light)
 
 
 func _go_down() -> void:

@@ -31,7 +31,7 @@ func pose(actor: Node, dt: float) -> void:
 	tilt = forward.x*(.16*gait+.61*flight+.46*kick)-fall*1.4
 	center = Vector2(0,-43+sin(clock*4)*1.5-absf(sin(stride))*gait*4+flight*flap*4+fall*26)
 	vent = (center-_project(forward*32)+Vector2(0,5-kick*9))*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float) -> void:
@@ -53,7 +53,9 @@ func _wing(s: float) -> void:
 		_part(Rect2(295,701,442,265),Vector2(380,73),joint,reach.angle()-PI,Vector2(reach.length()/355,.16),tint)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"center",&"vent",&"flap",&"flight",&"tilt",&"kick",&"fall"]
+
+func _draw_pose() -> void:
 	_leg(1)
 	_leg(-1)
 	var rear := view>=3

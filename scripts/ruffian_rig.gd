@@ -57,7 +57,7 @@ func pose(actor: Node, dt: float) -> void:
 	hand = hand.lerp(gather,power*(1-draw_flask))
 	hand = hand.lerp(shoulder+_project(forward*61-side*7)+Vector2(0,-5),reach)
 	palm = hand*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -100,7 +100,9 @@ func _flask() -> void:
 	_part(Rect2(1228,609,147,399),Vector2(72,197),grip,angle,Vector2(.16,.156))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"palm",&"grip",&"angle",&"sip",&"draw_flask",&"power",&"reach",&"hips",&"neck",&"lean",&"fall",&"run"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_leg(1,true)
 	_leg(-1,false)

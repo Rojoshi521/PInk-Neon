@@ -177,8 +177,6 @@ func _draw() -> void:
 	_draw_ammo(view, font)
 	_draw_chips(font)
 	_draw_ascensions(view, font)
-	if Input.is_action_pressed("synergies"):
-		_draw_synergy_cards(view, font)
 
 	# Down.
 	if player.dead:
@@ -439,7 +437,7 @@ func _draw_ammo(view: Vector2, font: Font) -> void:
 # The chips you've picked, top left (under the debug text).
 func _draw_chips(font: Font) -> void:
 	if Run.chips.is_empty():
-		_text(font, Vector2(24, 98), "TAB   Loadout", 15, Color(1,.8,.92,.82), 3)
+		_draw_synergy_list(font, 98)
 		return
 	var x := 24.0
 	var y := 100.0
@@ -486,7 +484,7 @@ func _draw_chips(font: Font) -> void:
 func _draw_synergy_list(font: Font, y: float) -> void:
 	var x := 24.0
 	for col in SYN_ORDER:
-		var n: int = Run.count(col)
+		var n: int = Run.synergy_points(col)
 		if n == 0:
 			continue
 		var t: int = Run.tier(col)
@@ -502,7 +500,7 @@ func _draw_synergy_list(font: Font, y: float) -> void:
 	_text(font, Vector2(x, y + 4), "TAB  Loadout     H  Synergies", 12, Color(1, 0.8, 0.9, 0.6), 3)
 
 
-# Ascension powers (12 chips of one colour): their charge or time left, above the abilities.
+# Ascension powers (12 points of one colour): their charge or time left, above the abilities.
 func _draw_ascensions(view: Vector2, font: Font) -> void:
 	var rows := []
 	var p = player
@@ -537,31 +535,3 @@ func _draw_ascensions(view: Vector2, font: Font) -> void:
 		var label: String = r[0] + ("  ACTIVE" if active else "  -  " + r[4])
 		_text(font, Vector2(x, y - 4), label, 13, c, 3)
 		y += 26.0
-
-
-# Hold H: the six synergy cards, with how far you are on each.
-func _draw_synergy_cards(view: Vector2, font: Font) -> void:
-	draw_rect(Rect2(Vector2.ZERO, view), Color(0.02, 0.0, 0.04, 0.85))
-	var gap := 10.0
-	var w := (view.x - 40.0 - gap * 5.0) / 6.0
-	var h := w * 746.0 / 528.0
-	if h > view.y - 120.0:
-		h = view.y - 120.0
-		w = h * 528.0 / 746.0
-	var x0 := (view.x - (w * 6.0 + gap * 5.0)) / 2.0
-	var y0 := (view.y - h) / 2.0 + 20.0
-	for k in SYN_ORDER.size():
-		var col: String = SYN_ORDER[k]
-		var key := "syn_" + col
-		if not _icons.has(key):
-			_icons[key] = load("res://art/ui/synergy/%s.png" % col)
-		var r := Rect2(Vector2(x0 + k * (w + gap), y0), Vector2(w, h))
-		Metro.frame(self,r,4,false)
-		draw_texture_rect(_icons[key], r, false)
-		var n: int = Run.count(col)
-		var t: int = Run.tier(col)
-		var c: Color = ChipDB.COLORS[col]
-		var txt := "YOU: %d chips" % n + ("  -  %s" % Synergies.TIER_NAMES[t - 1] if t > 0 else "")
-		_text(font, Vector2(r.position.x, y0 - 12), txt, 16, c, 4)
-		if t > 0:
-			draw_rect(r, c, false, 3.0)

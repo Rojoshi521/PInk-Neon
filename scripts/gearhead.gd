@@ -108,11 +108,6 @@ func _use_ability(_m: float) -> void:
 		_deploy_cd = 0
 
 
-func _teleport(light: Node) -> Node:
-	_move = ""
-	return super._teleport(light)
-
-
 func _go_down() -> void:
 	_move = ""
 	if is_instance_valid(turret):

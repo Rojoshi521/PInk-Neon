@@ -241,7 +241,7 @@ func _advance(delta: float) -> void:
 
 
 func _travel(speed: float) -> bool:
-	velocity = rush_dir*speed*_speed_mult()
+	velocity = rush_dir*speed*Pace.MOVEMENT*_speed_mult()
 	if velocity.is_zero_approx():
 		return false
 	if not _can_step(velocity*get_physics_process_delta_time()):

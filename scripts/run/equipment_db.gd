@@ -1,8 +1,18 @@
 extends RefCounted
-## Equipment: one gadget per run, picked on the second page of the loadout screen, used with Q.
+## Pick one of the rider's three gadgets at the start of a run. Use it with Q.
 ## What each one does is in scripts/player_abilities.gd (use_equipment).
 ## The Technician chip shortens equipment cooldowns.
 ## target = "enemy" needs an enemy under the mouse (nothing there = not used up).
+
+# The array order is also the card order on the loadout screen.
+const STARTERS := {
+	"protagonist": ["sentry_turret", "magnetic_barrier", "lumen_transmitter"],
+	"photographer": ["rail_cannon", "stasis_projector", "medical_station"],
+	"volt": ["extraction_beacon", "portable_emitter", "signal_scrambler"],
+	"swarm": ["seeker_drone", "guardian_drone", "interference_drone"],
+	"hotwire": ["thruster_pack", "nanite_canister", "life_support"],
+	"highscore": ["kinetic_launchpad", "interceptor_array", "spectrum_drone"],
+}
 
 const EQUIPMENT := [
 	# ---------------------------------------------------------------- red: offensive technology

@@ -19,7 +19,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_t += delta
+	_t += delta * Run.Pace.PROJECTILE
 	if _t >= flight:
 		if on_land.is_valid():
 			on_land.call(to)

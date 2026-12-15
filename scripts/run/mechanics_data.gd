@@ -50,6 +50,63 @@ const TACTICS := {
 	"rgb01":["RGB-01","Bites, dives and sweeps the floor. Rainbow breath applies multiple harmful light effects.","Avoid the mortar impacts and crystal nests. Watch for Meltdown as its health runs low."],
 }
 
+const Riders = preload("res://scripts/run/passive_strip.gd")
+const RIDER_TIPS := {
+	"protagonist":"Open with a pistol hit, then swap to the rifle. The first rifle hit can trigger a blast within 160 px of the target. Finish the kill to refill your pistol.",
+	"photographer":"Use a wide cone to freeze a group, then narrow it for a critical hit. Each enemy loses its own focus when it leaves your cone. Double Exposure repeats the hit after 0.15s.",
+	"volt":"Dash through a projectile toward its source to send a slash back. Leave a pool of colored light to slip past the crowd and close in on a lone enemy.",
+	"swarm":"Hold right click to narrow your targeting cone from 56° to 36°. Stingers mark enemies for 5s. Finish a marked foe in a crowd to spread the bonus. Companion bees fire every 0.85s.",
+	"hotwire":"Sweep across a group, then step into the middle for the fourth swing. The pulse reaches 340 px in every direction, including behind you.",
+	"highscore":"Start with 100 energy. After 0.45s without firing, recover 40 per second. If depleted, reach 25 to fire again. Aim at pairs within 650 px of each other and collect drops within 15s.",
+}
+
+
+const AUGMENT_TIPS := {
+	"protagonist":"Use Bullet Storm or Adrenal Surge during a weapon swap for a burst of fire. Repulsion and Mirror Field buy time to reload or heal.",
+	"photographer":"Slow a crowd with Time Fracture, then line up Rupture through a marked target. Neural Echo can repeat a shot once you have another augment.",
+	"volt":"Separate a target with Afterimage, dash through the crowd and finish the duel with Execution. Blackout cuts off enemy light buffs.",
+	"swarm":"Spread Contagion alongside stinger marks. Turn enemies against their allies with Neural Hijack or False Reality while your bees keep firing.",
+	"hotwire":"Pull a group together with Singularity and land Kinetic Slam in the middle. Use Mutation or Shield Surge to keep swinging at close range.",
+	"highscore":"Use Velocity to collect boosts and Ricochet Array to chain kills. Reboot refreshes your other augments once you have more than one.",
+}
+
+const GEAR_TIPS := {
+	"protagonist":"Cover a reload with the turret, hold a firing lane behind the barrier, or turn nearby lights to your side while you switch weapons.",
+	"photographer":"Line up a piercing shot, slow a crowd to keep it in focus, or heal without giving up your firing position.",
+	"volt":"Set a return point before a duel, step out of your own light to trigger Shadow Walker, or scramble calls for backup to keep a target isolated.",
+	"swarm":"Send a drone after a priority target, intercept bullets before they reach Honeycomb, or interrupt enemy specials while your bees attack.",
+	"hotwire":"Close the gap before Overclock expires, fight inside a nanite cloud, or arm Life Support before diving into a crowd.",
+	"highscore":"Launch toward a power-up, shield a combo from incoming fire, or take the drone for rotating bonuses while moving.",
+}
+
+static func rider_rows(id: String, player) -> Array:
+	var hero: Dictionary = Run.CHARACTERS[id]
+	var rows := [["Base attack"," ".join(Riders.attack_lines(id))]]
+	for key in hero.weapons:
+		var w: Dictionary = hero.weapons[key]
+		var rate := "swings" if id == "hotwire" else "shots"
+		var line := "%s %s/s   ·   %d px range" % [str(w.shots_per_second).trim_suffix(".0"),rate,w.range]
+		if id in ["protagonist","photographer","volt"]:
+			line += "   ·   %d rounds   ·   %ss reload (R or empty)" % [player.get(key+"_mag"),player.get(key+"_reload")]
+		rows.append([w.label,line])
+	rows.append(["How to play",RIDER_TIPS[id]])
+	for passive_id in hero.passives:
+		var stat: Array = Run.PASSIVE_UPGRADES[passive_id]
+		var base := Riders.format_effect(passive_id,stat[0],8.)
+		rows.append([passive_id.capitalize()+"   /   Automatic",base+"\nFirst pink chip   ·   "+passive(passive_id)[1]])
+	rows.append(["Neural augments   /   Five available, up to four equipped",AUGMENT_TIPS[id]])
+	for key in Augments.BY_RIDER[id]:
+		var ability := Augments.get_aug(key)
+		var note := " Available after your first augment." if key in Augments.NEEDS_ANOTHER else ""
+		rows.append([ability.name+"   /   %ds cooldown" % ability.cd,ability.desc+note])
+	rows.append(["Starting equipment   /   Choose one",GEAR_TIPS[id]])
+	for item in Equipment.STARTERS[id]:
+		var gadget := Equipment.get_eq(item)
+		rows.append([gadget.name+"   /   %ds cooldown" % gadget.cd,gadget.desc])
+	rows.append(["Active abilities","Use Q for your chosen gadget and 1–4 for neural augments. Open Tab to check your upgraded passives."])
+	return rows
+
+
 static func catalog() -> Array:
 	var player = preload("res://scripts/player.gd").new()
 	var npc = preload("res://scripts/npc_wander.gd").new()
@@ -63,7 +120,14 @@ static func catalog() -> Array:
 		var stats := hero_stats.duplicate(true)
 		stats[0][1] = "%d + %d" % [player.max_health, player.starting_shield(id)]
 		stats[2][1] = str(h.weapons.size())
-		heroes.append({"id":id,"name":h.name,"tint":h.accent,"tag":"Playable","stats":stats})
+		var effects := rider_rows(id,player)
+		var keywords := PackedStringArray()
+		for pair in effects:
+			keywords.append_array(pair)
+		keywords.append("Prestiges")
+		for path in Run.PrestigeDB.PATHS[id]:
+			keywords.append(Run.PrestigeDB.FORMS[path][0])
+		heroes.append({"id":id,"name":h.name,"tint":h.accent,"tag":"Playable","stats":stats,"effects":effects,"desc":" ".join(keywords)})
 	var foes := []
 	for id in TACTICS:
 		var row: Array = TACTICS[id]
@@ -86,7 +150,20 @@ static func catalog() -> Array:
 	for id in Run.Gold.ITEMS:
 		var item: Array = Run.Gold.ITEMS[id]
 		chips.append({"id":id,"name":item[0].to_upper(),"tag":"Legendary gold","color":"gold","tint":Run.Gold.COLOR,"desc":item[2]})
-	return [heroes,foes,lights,chips,Augments.AUGMENTS,Equipment.EQUIPMENT,event_entries(city_chance()),terrain_entries(),synergy_entries(),journal_entries(),district_entries()]
+	var abilities := _rider_items(Augments.BY_RIDER,Augments.get_aug)
+	var gadgets := _rider_items(Equipment.STARTERS,Equipment.get_eq)
+	return [heroes,foes,lights,chips,abilities,gadgets,event_entries(city_chance()),terrain_entries(),synergy_entries(),journal_entries(),district_entries()]
+
+
+static func _rider_items(kits: Dictionary, lookup: Callable) -> Array:
+	var entries := []
+	for id in kits:
+		for key in kits[id]:
+			var item: Dictionary = lookup.call(key).duplicate()
+			item.rider = id
+			item.tag = Run.CHARACTERS[id].name+"   /   "+Chips.GROUP_NAMES[item.color]
+			entries.append(item)
+	return entries
 
 
 static func legendary_rows(data: Dictionary) -> Array:
@@ -114,7 +191,7 @@ static func light_rows(id: String, p, npc) -> Array:
 		"orange":["Movement speed drops by %d%% for %d seconds." % [roundi(p.light_slow*100),p.light_slow_time],"Move %d%% faster for %d seconds." % [roundi(npc.light_speed_boost*100),npc.light_speed_time]],
 		"blue":["Weapon range drops by %d%% for %d seconds." % [roundi(p.light_range_cut*100),p.light_range_time],"Gain a shield that absorbs %d damage." % npc.light_shield],
 		"purple":["Dash recharge takes %d× as long for %d seconds." % [p.light_cooldown_slow,p.light_cooldown_time],"Triggers a special ability. The effect depends on the enemy."],
-		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Teleport to another light source."],
+		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Mutation lasts %d seconds. Enemies grow, gain %d%% max health and take %d%% less knockback. Repeated exposure refreshes the timer." % [npc.light_mutation_time,roundi(npc.light_mutation_health*100),roundi(npc.light_mutation_resist*100)]],
 	}
 	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."]]
 
@@ -135,7 +212,7 @@ static func chip_rows(data: Dictionary) -> Array:
 		rows.append(["%d copies" % Run.STACK_LIMIT,full])
 	var synergy: Dictionary = Run.Synergies.SYNERGIES[data.color]
 	for i in Run.Synergies.TIERS.size():
-		rows.append(["%d %s chips  /  %s" % [Run.Synergies.TIERS[i],data.color,synergy.tiers[i]],synergy.text[i]])
+		rows.append(["%d %s points  /  %s" % [Run.Synergies.TIERS[i],data.color,synergy.tiers[i]],synergy.text[i]])
 	return rows
 
 
@@ -247,7 +324,7 @@ static func synergy_entries() -> Array:
 		var data: Dictionary = Run.Synergies.SYNERGIES[hue]
 		var words: String = data.sub+" "+" ".join(data.tiers)+" "+" ".join(data.text)
 		for i in Run.Synergies.TIERS.size():
-			words += " %d chips %s" % [Run.Synergies.TIERS[i],Run.Synergies.TIER_NAMES[i]]
+			words += " %d points %s" % [Run.Synergies.TIERS[i],Run.Synergies.TIER_NAMES[i]]
 		entries.append({"id":hue,"name":data.title,"color":hue,"desc":words,"spectrum":data})
 	return entries
 

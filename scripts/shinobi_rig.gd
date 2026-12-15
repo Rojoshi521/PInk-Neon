@@ -59,7 +59,7 @@ func pose(actor: Node, dt: float) -> void:
 	blade_angle = lerpf(-.37,lerpf(2.15,-1.14,swing),draw_blade)
 	var grab := smoothstep(0,.16,t)*(1-smoothstep(land+.54,land+.68,t)) if leap else 0.0
 	hand = wrist.lerp(grip,grab)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -111,7 +111,9 @@ func _sword() -> void:
 	_part(Rect2(1004,622,112,394),Vector2(53,58),grip,blade_angle,Vector2(.235,.256))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hand",&"draw_blade",&"arc",&"swing",&"grip",&"blade_angle",&"tuck",&"hips",&"neck",&"lean",&"fall",&"run"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_part(Rect2(1202,636,275,382),Vector2(155,47),neck-_project(forward*20+side*11)+Vector2(0,11),
 		lean+forward.x*(run*.64+tuck*1.06)+.09*sin(clock*4),Vector2(.2,.24))

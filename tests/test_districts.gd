@@ -101,6 +101,7 @@ func _run():
 		_interact()
 		while d.phase==d.Phase.STARTING: await process_frame
 		assert(h.active==id and d.arena and g.spent)
+		if id=="net": assert(d.alive.size()==1 and d.alive[0].is_in_group("digital_echo"))
 		d._banner_t = 0
 		var clock_before = run.combat_seconds
 		if preview:
@@ -125,6 +126,7 @@ func _run():
 		for i in 480:
 			await process_frame
 			if is_instance_valid(h.picker): h.picker.choose(0)
+			while d.unlocks.visible: d.unlocks.action.pressed.emit()
 			if d.phase==d.Phase.CHEST: break
 		assert(d.phase==d.Phase.CHEST and not paused and not d.arena and d.chest==chest and run.round_num==1)
 		match id:
@@ -138,6 +140,7 @@ func _run():
 		print(id," OK")
 		secrets.rooms.clear()
 		await process_frame
+		while d.unlocks.visible: d.unlocks.action.pressed.emit()
 	h.gates.clear()
 	h.visits = 1
 	var missed = h.offer(d.last_piece,"","sky")

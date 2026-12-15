@@ -49,7 +49,7 @@ func _run():
 	hp = hero.health
 	m._shoot()
 	check(m.next_eye == 0 and get_nodes_in_group("seer_orb").size() == 1,"Orange attack")
-	for i in 55:
+	for i in 65:
 		await physics_frame
 	check(hero.health < hp,"Orange blast")
 	var lamps := []
@@ -65,6 +65,11 @@ func _run():
 	m._advance(1.)
 	check(m.buffs.has("gun") and lamps[0].colour == "red" and lamps[0].duration == 8.,"Light buff")
 	check(lamps[1].colour == "" and lamps[2].colour == "","Broken and distant fixtures excluded")
+	var before := Vector2(m.global_position)
+	m.hue = "green"
+	m._reveal()
+	check(m.global_position == before and m.buffs.has("light_mutation") and lamps[0].colour == "green","Green reveal mutates in place")
+	m.clear_light_buffs()
 	hero.invulnerable = 0.
 	hp = hero.health
 	hero.velocity = Vector2(320,0)

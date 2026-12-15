@@ -37,6 +37,7 @@ func _run() -> void:
 	current_scene.choose("options")
 	await _expect("options", true)
 	current_scene.options_panel.close()
+	current_scene.roster.focus_seat("photographer",true)
 	current_scene.choose("start")
 	await scene_changed
 	var director = current_scene.get_node("CellDirector")
@@ -52,8 +53,6 @@ func _run() -> void:
 		quit(1)
 		return
 	var loadout = director.get_child(-1)
-	await _expect("character selection", true)
-	loadout.get_child(0).choose(1)
 	await _expect("first augment", true)
 	loadout.get_child(0).choose(0)
 	await _expect("equipment", true)

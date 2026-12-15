@@ -47,7 +47,7 @@ func pose(actor: Node, dt: float) -> void:
 	tilt = forward.x*(.46*gait+.35*spit+.18*swipe-.19*charge)+fall
 	head_at = center+Vector2(0,-36)+_project(forward*(12+spit*10+gait*12))
 	mouth = head_at+Vector2(21*forward.x,17)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(end: float, s: float) -> void:
@@ -68,7 +68,9 @@ func _leg(end: float, s: float) -> void:
 			draw_arc(paw*Vector2(mirror,1),10+i*5,angle-.9,angle+.9,18,Color(1,.38,.71,swipe),4,true)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"center",&"tilt",&"spit",&"charge",&"swipe",&"lift",&"fall",&"mouth",&"head_at"]
+
+func _draw_pose() -> void:
 	var tail := center-_project(forward*19)+Vector2(0,26)
 	_part(Rect2(746,659,167,333),Vector2(95,312),tail,-.36+.18*sin(clock*5)-gait*.61+.39*charge,Vector2(.211,.22))
 	_leg(-1,1)

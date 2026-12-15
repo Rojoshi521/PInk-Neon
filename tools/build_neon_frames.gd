@@ -10,7 +10,7 @@ const FEET := Vector2(280, 450) # matches the -210 offset on Sprite
 const DIRECTIONS := ["nw", "n", "ne", "e", "sw", "s", "se", "w"]
 const FACING := [Vector2(-1,-1), Vector2.UP, Vector2(1,-1), Vector2.RIGHT,
 	Vector2(-1,1), Vector2.DOWN, Vector2(1,1), Vector2.LEFT]
-const CYCLE := 12
+const CYCLE := 48
 
 # Registration points in sheet pixels. X is under the pelvis, Y on the ground
 # between the soles.
@@ -77,17 +77,23 @@ func _add_pose(sheet: Texture2D, action: String, index: int) -> void:
 		tip = Vector2(pt[0], pt[1]) - pivot
 	if action != "walk":
 		frames.add_animation(still + suffix)
-		frames.add_frame(still + suffix, _pose(sheet, rect, pivot, index, tip, action, -1))
+		var count := 20 if running else 96
+		frames.set_animation_loop(still+suffix,not running)
+		frames.set_animation_speed(still+suffix,120 if running else 40)
+		for i in count:
+			frames.add_frame(still+suffix,_pose(sheet,rect,pivot,index,tip,action,-1,float(i)/count))
 	if action == "idle":
 		return
 	frames.add_animation(moving + suffix)
-	frames.set_animation_speed(moving + suffix, 24 if running else (13 if action == "crouch" else 18))
+	# The original 36-sample cycles had different durations for each gait.
+	var original_rate := 72. if running else (39. if action == "crouch" else 54.)
+	frames.set_animation_speed(moving + suffix, CYCLE * original_rate / 36.)
 	for i in CYCLE:
 		frames.add_frame(moving + suffix, _pose(sheet, rect, pivot, index, tip, action, i))
 
 
 func _pose(sheet: Texture2D, rect: Rect2, pivot: Vector2, index: int, tip: Vector2,
-		action: String, frame: int) -> MeshTexture:
+		action: String, frame: int, rest := 0.) -> MeshTexture:
 	var rig := Rig.new()
 	rig.sheet = sheet
 	rig.pivot = pivot
@@ -95,7 +101,14 @@ func _pose(sheet: Texture2D, rect: Rect2, pivot: Vector2, index: int, tip: Vecto
 	var box := Rect2(rect.position - pivot, rect.size)
 	var body := Vector2.ZERO
 	if frame < 0:
-		rig.panel(box, Vector2.ZERO, Vector2.ZERO)
+		if action.begins_with("run"):
+			var drive := sin(PI*rest)
+			body = Vector2(FACING[index].x*21.,-13.)*drive
+			rig.panel(box,body,Vector2(0,-9.*drive))
+		else:
+			var breath := Vector2(0,-2.6*(1.-cos(TAU*rest)))
+			rig.panel(box,breath,Vector2.ZERO)
+			body = breath*clampf(-tip.y/float(pivot.y-rect.position.y),0.,1.)
 	else:
 		var joint: Array = SPLITS.get(action, RUN_SPLITS)[index]
 		var direction: Vector2 = FACING[index].normalized()

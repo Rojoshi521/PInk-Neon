@@ -24,6 +24,7 @@ offset = Vector2(0, -210)
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(0, -80)
+process_callback = 0
 position_smoothing_enabled = true
 position_smoothing_speed = 7.0
 script = ExtResource("3")

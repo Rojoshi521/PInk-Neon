@@ -6,6 +6,7 @@ const RADIUS := 162.
 var formula := 0
 var origin := Vector2.ZERO
 var lift := 0.
+var flight := .8 / Run.Pace.PROJECTILE
 var age := 0.
 var tick := 0.
 
@@ -22,11 +23,11 @@ static func flask(canvas: CanvasItem, p: Vector2, color: Color, angle: float):
 
 
 func _physics_process(delta: float):
-	age += delta*(Run.enemy_time if age < .8 else 1.)
-	if age >= 5.8:
+	age += delta*(Run.enemy_time if age < flight else 1.)
+	if age >= (flight+5.):
 		queue_free()
 		return
-	if age >= .8:
+	if age >= flight:
 		z_index = 1 if lift>0 else 0
 		tick -= delta
 		if tick <= 0:
@@ -60,12 +61,12 @@ func _apply():
 func _draw():
 	var end := Vector2.UP*lift
 	var color: Color = COLORS[formula]
-	var alpha := clampf((5.8-age)*2,0.,1.)
+	var alpha := clampf(((flight+5.)-age)*2,0.,1.)
 	draw_set_transform(end,0,ISO)
-	draw_circle(Vector2.ZERO,RADIUS,Color(color,.12 if age < .8 else .33*alpha))
+	draw_circle(Vector2.ZERO,RADIUS,Color(color,.12 if age < flight else .33*alpha))
 	draw_arc(Vector2.ZERO,RADIUS,0,TAU,64,Color(color,alpha),3.,true)
-	if age < .8:
-		var u := age/.8
+	if age < flight:
+		var u := age/flight
 		draw_arc(Vector2.ZERO,RADIUS*(1.-u),0,TAU,64,Color.WHITE,2.,true)
 		flask(self,origin.lerp(end,u)+Vector2.UP*460*u*(1.-u),color,TAU*u)
 	else:

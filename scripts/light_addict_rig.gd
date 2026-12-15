@@ -58,7 +58,7 @@ func pose(actor: Node, dt: float) -> void:
 	tilt = forward.x*(.14*brace-.24*kick+.07*gait-.14*summon) - collapse*1.4
 	helmet = neck + Vector2(0,-28).rotated(tilt) + Vector2(0,breath + 3*brace - kick*5)
 	emitter = (helmet + VISOR[view].rotated(tilt)) * Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float, far: bool) -> void:
@@ -120,7 +120,9 @@ func _arm(s: float, far: bool) -> void:
 			draw_circle(spark,3* sin(t*PI), Color(TUBES[j+(3 if s>0 else 0)],summon))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"tilt",&"brace",&"kick",&"summon",&"charge",&"collapse"]
+
+func _draw_pose() -> void:
 	var near_side := -1.0 if view != 4 else 1.0
 	_arm(-near_side,true)
 	_leg(-near_side,true)

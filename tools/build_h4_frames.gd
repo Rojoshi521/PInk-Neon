@@ -38,7 +38,7 @@ func _initialize() -> void:
 	# Preserve the original duration. The AI derives roll travel from this clip.
 	var clips := CLIPS.duplicate()
 	clips.erase("advance")
-	clips["roll"] = [20, 22.0, false]
+	clips["roll"] = [60, 66.0, false]
 	_bake(ART + "h4_frames.res", "aim_launcher", clips)
 
 
@@ -133,7 +133,13 @@ func _move(action: String, t: float) -> void:
 	if action != "roll":
 		super(action,t)
 		return
-	var k: Array = ROLL[roundi(t*(ROLL.size()-1))]
+	# The angles are already unwrapped across the somersault.
+	var sample := t*(ROLL.size()-1)
+	var a := mini(floori(sample),ROLL.size()-2)
+	var k := PackedFloat32Array()
+	for axis in ROLL[a].size():
+		k.append(cubic_interpolate(ROLL[a][axis],ROLL[a+1][axis],
+			ROLL[maxi(0,a-1)][axis],ROLL[mini(ROLL.size()-1,a+2)][axis],sample-a))
 	var belt := Vector2(k[0], k[1])
 	var pitch := deg_to_rad(k[2])
 	var spine := Vector2.UP.rotated(pitch)

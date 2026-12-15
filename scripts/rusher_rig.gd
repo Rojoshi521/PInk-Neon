@@ -66,7 +66,7 @@ func pose(actor: Node, dt: float) -> void:
 	var rest := _shoulder(-1)+Vector2(0,43-11*gait)+_project(forward*(gait*cos(stride)*21-26*dash))
 	hand = rest.lerp(neck+Vector2(0,14)+_project(forward*(23-kick*8)-side*12),aim)
 	barrel = _project(forward)*64+Vector2(0,-8-kick*10)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -118,7 +118,9 @@ func _pack() -> void:
 	_part(PACK,Vector2(162,190),anchor,lean,Vector2(.22,.21))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"hand",&"barrel",&"lean",&"aim",&"kick",&"slide",&"crouch",&"inject",&"charge",&"fall",&"dazed",&"dash",&"tired",&"motion"]
+
+func _draw_pose() -> void:
 	var torso: Rect2 = BODY[view]
 	var head: Rect2 = HEAD[view]
 	var center := neck+Vector2(-3*forward.x,-29).rotated(lean*.73)+Vector2(sin(clock*15)*dazed*4,dazed*6)

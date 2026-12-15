@@ -150,11 +150,6 @@ func _use_ability(_m: float) -> void:
 		_beam_cd = 0
 
 
-func _teleport(light: Node) -> Node:
-	_move = ""
-	return super._teleport(light)
-
-
 func _go_down() -> void:
 	_move = ""
 	super._go_down()

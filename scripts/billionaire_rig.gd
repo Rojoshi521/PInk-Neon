@@ -51,7 +51,7 @@ func pose(actor: Node, dt: float) -> void:
 	var shoulder := _shoulder(-1)
 	hand = shoulder + Vector2(0,41-aim*30-run*9-calling*7) + dir*(9+aim*46+calling*20+gait*cos(stride)*16-kick*4)
 	barrel = dir.rotated(-kick*.32*forward.x)*49 + Vector2(0,-18-kick*5)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -99,7 +99,9 @@ func _pistol() -> void:
 	_part(Rect2(780,679,365,250),Vector2(78,174),hand,turn,Vector2(lerpf(.159,barrel.length()/294,aim),.158))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"calling",&"hips",&"neck",&"lean",&"aim",&"kick",&"fall",&"run",&"hand",&"barrel"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_part(Rect2(1141,605,384,400),Vector2(190,40),hips-_project(forward*12)+Vector2(0,-15),
 		lean+run*.38+.038*sin(clock*4),Vector2(.19,.162))

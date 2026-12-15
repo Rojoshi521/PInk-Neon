@@ -75,7 +75,7 @@ func _run() -> void:
 	for clip in preview.get_animation_names():
 		var dash := clip.begins_with("dash")
 		var steps := clip.begins_with("run") or clip.contains("walk")
-		var expected := 5 if dash else (16 if steps else 12)
+		var expected := 20 if dash else (48 if steps else 96)
 		_check(preview.get_frame_count(clip) == expected, "Incomplete animation " + clip)
 		_check(preview.get_animation_loop(clip) != dash, "Incorrect loop setting " + clip)
 	player.queue_free()

@@ -69,7 +69,7 @@ const PATHS := {
 		["Foundress","foundress","Start with one companion toward the hive limit."],
 		["Brood","brood","Gain a companion every 4 kills instead of 5."],
 		["Worker Guard","worker_guard","Companion hits restore 1 shield."],
-		["Venom Sac","venom_sac","Companion shots deal 5 more damage."],
+		["Venom Sac","venom_sac","Companion shots deal 3 more damage."],
 		["Rapid Hive","rapid_hive","Companions fire every 0.55s instead of 0.85s."],
 		["Twin Sting","twin_sting","Companion shots pierce a second enemy."]],
 	"honeycomb":[

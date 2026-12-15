@@ -20,6 +20,7 @@ const PiecePicker = preload("res://scripts/run/piece_picker.gd")
 const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
 
+const PrestigeMenu = preload("res://scripts/run/prestige_menu.gd")
 const OfferPicker = preload("res://scripts/run/offer_picker.gd")
 
 const Difficulty = preload("res://scripts/run/difficulty.gd")
@@ -109,8 +110,12 @@ var _station_pool := []
 @export var exploration_enabled := true
 
 
+var unlocks := preload("res://scripts/run/synergy_unlock.gd").new()
+
+
 func _ready() -> void:
 	add_to_group("run_director")
+	add_child(unlocks)
 	add_child(music)
 	add_child(preload("res://scripts/run/city_ambience.gd").new())
 	z_index = -7
@@ -145,6 +150,7 @@ func _ready() -> void:
 		var cell := CellDB.get_cell(first.cells[0].id)
 		var p0: Vector2 = Vector2(first.cells[0].at) + cell.spot
 		player.global_position = CellBuilder.tile_pos(p0.x, p0.y)
+		player.reset_physics_interpolation()
 	await _rebake_nav()
 	Run.enemy_time = 1.0
 	if not Run.loadout_done:
@@ -313,6 +319,7 @@ func _relocate(point: Vector2, deck: Node = null) -> void:
 	actor.on_piece = deck
 	actor.global_position = point
 	actor._update_height()
+	actor.reset_physics_interpolation()
 	actor.reset_travel_history()
 	actor.get_node("Camera2D").reset_smoothing()
 
@@ -626,18 +633,27 @@ func chest_opened() -> void:
 
 func _on_chips_picked(ids: Array, target: int) -> void:
 	Run.add_chips(ids, target)
+	picker = null
+	await unlocks.present()
+	if arena and Run.round_num == 10 and Run.prestige == "":
+		var menu := PrestigeMenu.new()
+		menu.hero = Run.character
+		menu.reward = true
+		picker = menu
+		add_child(menu)
+		await menu.closed
+		picker = null
 	Run.round_num += 1
 	if chest:
 		chest.vanish()
 		chest = null
-	picker = null
 	await get_tree().process_frame
 	if arena:
 		await _leave_arena()
 	if Run.round_num in Difficulty.BOSSES:
 		await _enter_arena(Difficulty.BOSSES[Run.round_num])
 		return
-	# every few rounds: a new Neural Augment (1 of 3), until all four keys are filled
+	# Offer up to three of the rider's remaining augments.
 	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < Run.augment_limit():
 		var ap := OfferPicker.new()
 		ap.kind = "augment"
@@ -645,18 +661,15 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 		ap.choices = OfferPicker.roll("augment", 3, Run.augments)
 		if Run.round_num == 11:
 			ap.title = "RAMPAGE   /   NEURAL AUGMENT"
-			ap.choices.clear()
-			for hue in ["blue","orange","red"]:
-				var pool := OfferPicker.AugDB.AUGMENTS.filter(func(a): return a.color == hue and a.id not in Run.augments)
-				ap.choices.append(pool.pick_random().id)
 		picker = ap
 		add_child(ap)
 		var aug: String = await ap.picked
-		Run.augments.append(aug)
+		Run.equip_augment(Run.augments.size(), aug)
 		var player := _player()
 		if player and player.abilities:
 			player.abilities.sync_augments()
 		picker = null
+		await unlocks.present()
 		await get_tree().process_frame
 	# then the next piece of the map
 	var sites := layout.site_offers(rng, newest, _station_offer())

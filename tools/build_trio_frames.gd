@@ -10,6 +10,7 @@ var hero: String
 
 func _initialize() -> void:
 	for id in SOLES:
+		if OS.get_cmdline_user_args().has("--swarm-only") and id!="swarm": continue
 		hero = id
 		atlas = load(ROOT + id + ".png")
 		frames = SpriteFrames.new()
@@ -23,17 +24,17 @@ func _initialize() -> void:
 				action = pose
 				running = action.begins_with("run")
 				if running:
-					_clip(action.replace("run","dash"), 5, 30, false)
+					_clip(action.replace("run","dash"), 10, 60, false)
 					_clip(action, 16, 32, true)
 				elif action == "walk":
 					_clip(action, 16, 26, true)
 				else:
-					_clip(action, 12, 5, false)
+					_clip(action, 48, 20, false)
 					if action != "idle":
-						_clip(action + "_walk", 16, 22, true)
+						_clip(action + "_walk", 32 if action == "crouch" else 16, 44 if action == "crouch" else 22, true)
 			action = "attack"
 			running = false
-			_clip(action, 6, 36, false)
+			_clip(action, 10, 60, false)
 			frames.set_animation_loop("attack_" + DIR[d], false)
 			_clip("attack_walk", 16, 22, true)
 		var err := ResourceSaver.save(frames, ROOT + id + ".res", ResourceSaver.FLAG_COMPRESS)
@@ -94,3 +95,14 @@ func _pose() -> void:
 			if x and y:
 				var i := vertices.size() - 1
 				indices.append_array(PackedInt32Array([i-4,i-1,i,i-4,i,i-3]))
+	if hero=="swarm" and view<3:
+		# The upper half of the mesh moves as one rigid head.
+		var flip := -1. if row==2 and view==0 else 1.
+		var face_scale := Vector2(1.52*sign_x*flip,scale_y)
+		for part in preload("res://scripts/swarm_face.gd").quads(row,view):
+			var start := vertices.size()
+			for point in part[0]:
+				vertices.append(vertices[1]+(point-Vector2(middle,top))*face_scale)
+				uvs.append(part[1]/atlas.get_size())
+			for index in [0,1,2,0,2,3]:
+				indices.append(start+index)

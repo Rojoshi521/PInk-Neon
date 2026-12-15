@@ -43,7 +43,7 @@ func pose(actor: Node, dt: float) -> void:
 	var handle := Vector2(9+5*forward.x,-31).rotated(-encore*.38)
 	hand = rest.lerp(mouth-handle,aim)
 	mic = (hand+handle)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -87,7 +87,9 @@ func _microphone() -> void:
 		draw_circle(mic,12+4*sin(clock*18),Color(1,.15,.55,.36*aim))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"encore",&"sing",&"mic",&"hips",&"neck",&"lean",&"aim",&"fall",&"run",&"hand"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_part(Rect2(1186,590,280,433),Vector2(197,42),neck-_project(forward*18+side*14)+Vector2(0,9),
 		lean+run*.45+.15*sin(clock*5),Vector2(.18,.196))

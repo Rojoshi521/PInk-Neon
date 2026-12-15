@@ -53,7 +53,7 @@ func _run():
 	p.invulnerable = 0
 	if vial:
 		vial.set_process(false)
-		vial._process(1.1)
+		vial._process(1.35)
 		check(p.health+p.shield == hp,"Warning period")
 		vial._process(.25)
 		check(is_equal_approx(hp-p.health-p.shield,8),"Impact")
@@ -66,7 +66,7 @@ func _run():
 			p.height = 54 if mode == "elevation" else 0
 			p.invulnerable = 1 if mode == "invulnerability" else 0
 			hp = p.health+p.shield
-			g._process(1.4)
+			g._process(g.flight_time+g.fuse+.1)
 			check(p.health+p.shield == hp and p.statuses.is_empty(),mode)
 			p.position.y = 330
 			p.height = 0

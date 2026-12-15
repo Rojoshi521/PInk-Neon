@@ -150,6 +150,10 @@ static func make_cell(theme: String, code: String) -> Dictionary:
 	props.append([spec[2], 5, 1, 1, style % 4])
 	var south: String = ["vent","stop","case","cooler","bench","relay","locker","booth","rail"][style]
 	props.append(["kit:" + south, 1, 5.25, 1, 0])
+	# Keep the extra cover outside the central approaches and station slot.
+	var equipment := ["capacitor","transit","capsule","chill","solar","bass"]
+	var variant := (style+int(code))%equipment.size()
+	props.append(["kit:"+equipment[variant],5.4,4.25,1,0])
 	for p in [Vector2i(1,4), Vector2i(4,4), Vector2i(1,1)]:
 		special[p] = spec[4]
 	return {"id":theme + "/" + code, "name":"%s %s %s" % [spec[1],kind,code],

@@ -24,6 +24,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	delta *= Run.Pace.PROJECTILE
 	_t += delta
 	if _t > 6.0:
 		queue_free()
@@ -46,7 +47,7 @@ func _process(delta: float) -> void:
 				{"player": true, "kind": "explosive", "stagger": 0.5, "knockback": 250.0})
 			queue_free()
 			return
-		target.hit(damage, aim, velocity.normalized(), {"player": true, "ability": true, "kind": "ability"})
+		target.hit(damage, aim, velocity.normalized(), {"player": true, "ability": true, "kind": "ability", "source": "ricochet_array"})
 		_hit.append(target)
 		bounces -= 1
 		damage *= 0.75

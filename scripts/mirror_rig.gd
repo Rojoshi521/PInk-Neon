@@ -43,7 +43,7 @@ func pose(actor: Node, dt: float) -> void:
 	lean = forward.x*(gait*.17+flick*.19-wind*.11-guard*.06)
 	neck = hips + Vector2(0,-TORSO_LENGTH).rotated(lean) + Vector2(0,1.45*sin(clock*3.6))
 	hand = _wrist(-1.)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float) -> void:
@@ -100,7 +100,9 @@ func _arm(s: float) -> void:
 			draw_colored_polygon([b,b+dir*26*wind,b+dir.rotated(.4)*12*wind],[ICE,Color.WHITE,PINK][i])
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"guard",&"flick",&"wind",&"crack",&"split",&"hand"]
+
+func _draw_pose() -> void:
 	if down or split > .92:
 		return
 	if gait > .1:

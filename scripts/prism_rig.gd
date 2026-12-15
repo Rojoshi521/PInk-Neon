@@ -14,6 +14,11 @@ const GOLD := Color("ffbe36")
 const INK := Color("100919")
 const COLORS := [PINK,CYAN,GOLD]
 const ECHO_OFFSETS := [Vector2(-252,-24),Vector2(252,-24),Vector2(0,-150)]
+const Pace = preload("res://scripts/pace.gd")
+const VINYL_FLIGHT := 1.37 / Pace.PROJECTILE
+const PULSE_SPEED := 437. * Pace.PROJECTILE
+const VOLLEY := .39 + (1.36-.39) / Pace.PROJECTILE
+const BASS_TRAVEL := .76 / Pace.PROJECTILE
 const BASS_RADIUS := 465.
 const LASER_COUNT := 4
 const LASER_RADIUS := 362.
@@ -22,8 +27,8 @@ const SPOT_RADIUS := 105.
 static func laser_direction(index: int, seconds: float) -> Vector2:
 	return Vector2.RIGHT.rotated(index*PI/LASER_COUNT + maxf(0.,seconds-.8)*.85)
 
-const LENGTH := {"idle":0., "walk":0., "vinyl":1.8, "pulse":1.36, "lasers":5.8,
-	"bass":2.6, "spotlight":5., "mirror":3 * 1.36, "blackout":4., "defeat":1.4}
+const LENGTH := {"idle":0., "walk":0., "vinyl":.43+VINYL_FLIGHT, "pulse":VOLLEY, "lasers":5.8,
+	"bass":1.84+BASS_TRAVEL, "spotlight":5., "mirror":3 * VOLLEY, "blackout":4., "defeat":1.4}
 
 var facing := "s"
 var action := "idle"
@@ -72,24 +77,26 @@ func _process(dt: float) -> void:
 		echo.position = ECHO_OFFSETS[i]*spread
 		echo.modulate = Color([CYAN,PINK,GOLD][i],spread*(.52+.19*sin(clock*24+i)))
 		echo.clock = clock
-		echo.queue_redraw()
 		echo.facing = facing
 		echo.action = "pulse"
-		echo.elapsed = fmod(elapsed,1.36)
-	queue_redraw()
+		echo.elapsed = fmod(elapsed,VOLLEY)
+		echo.pose_blend.record(echo,POSE_TRACKS,echo.action+facing)
+	pose_blend.record(self,POSE_TRACKS,action+facing)
 
 
 func _window(a: float,b: float,c: float,d: float) -> float:
 	return smoothstep(a,b,elapsed)*(1-smoothstep(c,d,elapsed))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"elapsed"]
+
+func _draw_pose() -> void:
 	_orient(self)
 	beat = pow(.5+.5*cos(clock*TAU*2),3)
 	fall = smoothstep(.1,.91,elapsed) if action == "defeat" else 0.
 	dark = _window(.1,.6,3.65,4) if action == "blackout" else 0.
 	var bob := beat*4-absf(sin(stride))*gait*8
-	chest = Vector2(4*sin(clock*TAU),-124+bob+48*fall)
+	chest = Vector2(4*sin(clock*TAU),-124+bob+48*fall)+_weight_shift(action,elapsed,6.)
 	_floor_fx()
 	_oval(Vector2.ZERO,56,Color(0,0,0,.4))
 	for s in [1.,-1.]:
@@ -144,7 +151,7 @@ func _arm(s: float) -> void:
 	if not mixing:
 		wrist = shoulder+Vector2(s*49,-5+sin(clock*5)*7)
 		if action in ["pulse","mirror"]:
-			var t := fmod(elapsed,1.36)
+			var t := fmod(elapsed,VOLLEY)
 			wrist += _project(forward)*45*smoothstep(.2,.39,t)*(1-smoothstep(.5,.89,t))
 			_pulse(wrist,t)
 		elif action == "spotlight":
@@ -153,7 +160,7 @@ func _arm(s: float) -> void:
 			_crystal((wrist+Vector2(18*s,-63))*Vector2(mirror,1),12,PINK)
 	elif action == "vinyl":
 		wrist += _project(forward)*48*_window(.12,.35,.47,.95)
-		var t := clampf((elapsed-.29)/1.37,0,1)
+		var t := clampf((elapsed-.29)/VINYL_FLIGHT,0,1)
 		deck += _project(forward)*sin(t*PI)*385+Vector2(0,-sin(t*PI)*101)
 	wrist = wrist.lerp(shoulder+Vector2(s*51,-54),lift)
 	wrist = wrist.lerp(shoulder+Vector2(s*54,68),fall)
@@ -214,7 +221,7 @@ func _pulse(wrist: Vector2, t: float) -> void:
 	var start := (wrist+Vector2(0,-49))*Vector2(mirror,1)
 	for i in 3:
 		var dir := _project(forward.rotated((i-1)*.48))*Vector2(mirror,1)
-		var end := start+dir*(t-.39)*437
+		var end := start+dir*(t-.39)*PULSE_SPEED
 		_beam(end-dir*59,end,COLORS[i],1)
 		_crystal(end,11,COLORS[i])
 
@@ -223,7 +230,7 @@ func _floor_fx() -> void:
 	match action:
 		"bass":
 			for i in 3:
-				var t := (elapsed-.58-i*.63)/.76
+				var t := (elapsed-.58-i*.63)/BASS_TRAVEL
 				if t > 0 and t < 1:
 					_oval(Vector2.ZERO,t*BASS_RADIUS,Color(COLORS[i],1-t*t),9+i*4)
 					_oval(Vector2.ZERO,t*BASS_RADIUS,Color(Color.WHITE,1-t),3)

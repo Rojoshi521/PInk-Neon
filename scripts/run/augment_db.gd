@@ -1,10 +1,20 @@
 extends RefCounted
-## The Neural Augments: the player's combat abilities. Before each run you pick 4 of these on the
-## loadout screen; they go on Q, F, C and V in the order you picked them.
+## Each rider has five exclusive augments. A run starts with one and
+## normally fills up to four slots, in acquisition order on keys 1–4.
 ## What each one does is in scripts/player_abilities.gd (look for its id).
 ##
 ## (The Technician chip shortens equipment cooldowns.)
 ## target = needs an enemy (or light) under the mouse; nothing there = not used up.
+
+const BY_RIDER := {
+	"protagonist": ["bullet_storm", "adrenal_surge", "mirror_field", "repulsion", "cellular_repair"],
+	"photographer": ["time_fracture", "deathmark", "rupture", "hardlight_dome", "neural_echo"],
+	"volt": ["phase_dash", "blink", "afterimage_aug", "execution", "blackout"],
+	"swarm": ["contagion", "neural_hijack", "false_reality", "life_drain", "chromatic_override"],
+	"hotwire": ["kinetic_slam", "singularity", "spectral_pulse", "mutation", "shield_surge"],
+	"highscore": ["velocity", "ricochet_array", "refraction", "deja_vu", "reboot_aug"],
+}
+const NEEDS_ANOTHER := ["neural_echo", "reboot_aug"]
 
 const AUGMENTS := [
 	# ---------------------------------------------------------------- pink: light manipulation
@@ -75,7 +85,6 @@ const AUGMENTS := [
 		"desc": "A close-range strike. Kills ordinary enemies below 20% health outright; extra damage to wounded elites."},
 ]
 
-const DEFAULT_LOADOUT := ["spectral_pulse", "blink", "hardlight_dome", "rupture"]
 
 
 static func get_aug(id: String) -> Dictionary:

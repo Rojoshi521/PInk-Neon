@@ -36,7 +36,7 @@ func pose(actor: Node, dt: float) -> void:
 	hips = Vector2(0,-HIP_HEIGHT+gait*(2+2*cos(stride*2))+pull*6+fall*42)
 	lean = forward.x*(run*.24+.06-pull*.23+jab*.37)-fall*1.4
 	neck = hips+Vector2(0,-TORSO_LENGTH).rotated(lean)+Vector2(0,2*sin(clock*3.6)+fall*32)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _leg(s: float, far: bool) -> void:
@@ -77,7 +77,9 @@ func _arm(s: float, far: bool) -> void:
 		_part(Rect2(1222,707,241,217),Vector2(120,108),fist,0,Vector2(.2,.2),tint)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"run",&"fall",&"pull",&"jab"]
+
+func _draw_pose() -> void:
 	if boosted:
 		draw_set_transform(Vector2.ZERO,0,Vector2(1,.45))
 		for i in 3:

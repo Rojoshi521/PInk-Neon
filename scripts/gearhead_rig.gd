@@ -40,7 +40,7 @@ func pose(actor: Node, dt: float) -> void:
 	windup.y -= 19+22*sin(PI*release)
 	var reach := _project(forward*64-side*12)+Vector2(0,-15)
 	hand = _rest(-1).lerp(windup,toss).lerp(reach,deploy)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -86,7 +86,9 @@ func _pack() -> void:
 	_part(Rect2(1080,292,330,375),Vector2(165,190),at,lean*.52,Vector2(.216,.239))
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"deploy",&"hips",&"neck",&"lean",&"run",&"fall",&"toss",&"hand"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_leg(1,true)
 	_leg(-1,false)

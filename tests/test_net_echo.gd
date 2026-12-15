@@ -60,19 +60,19 @@ func _run():
 			host.spawn()
 		d._banner_t = 0.
 		d._relocate(d.arena.global_position+d.CellBuilder.tile_pos(4.4,4.4))
-		assert(d.alive.size()==3)
+		assert(d.alive.size()==1)
 		var e = d.alive[0]
 		assert(e.hero==hero and e.sprite.sprite_frames==p.sprite.sprite_frames and not e.sprite.has_meta("echo"))
 		assert(e.kit.slots.size()==5)
 		assert(e.sprite.material.shader.resource_path=="res://scripts/shaders/net_echo.gdshader")
-		assert(e.sprite.material!=p.sprite.material and e.sprite.material!=d.alive[1].sprite.material)
+		assert(e.sprite.material!=p.sprite.material)
 		var phase = e.sprite.material.get_shader_parameter("phase")
 		var ammo = p.ammo.duplicate()
 		for f in 180:
 			await physics_frame
 			if f==123: await _snap("net_"+hero)
 		assert(e.sprite.material.get_shader_parameter("phase")!=phase)
-		assert(e.sprite.material.get_shader_parameter("phase")!=d.alive[1].sprite.material.get_shader_parameter("phase"))
+		assert(get_nodes_in_group("digital_echo").size()==1)
 		assert(p.ammo==ammo and p.abilities.charges==charges and (run.trio_kills==10 or hero=="protagonist"))
 		assert(e.kit.slots.any(func(s):return s.charges<s.cap))
 		if hero=="protagonist":

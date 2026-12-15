@@ -11,6 +11,7 @@ const SOFT := Color("c6bfdc")
 const PANEL := Color("18152a")
 const LINE := Color("443953")
 var live := false
+var start_synergies := false
 var catalog := []
 var category := 0
 var index := 0
@@ -76,26 +77,20 @@ func _button(value: String) -> Button:
 
 
 func _ready():
-	if live:
-		catalog.resize(Data.Categories.size())
-		catalog[Data.SYNERGY_TAB] = Data.synergy_entries()
-	else:
-		catalog = Data.catalog()
+	catalog = Data.catalog()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color("090618fa")
 	_place(self,dim,Rect2(0,0,1920,1080))
 	_label(self,"PINK NEON",Rect2(100,47,200,42),26,PINK)
-	_label(self,"/    SYNERGIES" if live else "/    MECHANICS",Rect2(291,43,620,50),35,WHITE)
-	_label(self,"↑ ↓   Colors      F   Search      Tab   Resume" if live else "← →   Categories      ↑ ↓   Entries      F   Search      PgUp / PgDn   Read",Rect2(640,48,840,42),20,SOFT)
+	_label(self,"/    MECHANICS",Rect2(291,43,620,50),35,WHITE)
+	_label(self,"← →   Categories     ↑ ↓   Entries     F   Search     PgUp / PgDn   Read     Tab   Resume" if live else "← →   Categories      ↑ ↓   Entries      F   Search      PgUp / PgDn   Read",Rect2(640,48,840,42),20,SOFT)
 	var back := _button("‹   LOADOUT     ESC" if live else "‹   MAIN MENU     ESC")
 	_place(self,back,Rect2(1510,38,310,62))
 	back.pressed.connect(func(): closed.emit())
-	if live:
-		_label(self,"ROUND %02d    /    PAUSED        Choose a color to see active tiers and the next bonus." % Run.round_num,Rect2(105,130,1650,72),26,MINT)
 	var tab_x := 100.
 	var widths := [173,145,128,118,154,162,173,213,164,120,164]
-	for i in (0 if live else Data.Categories.size()):
+	for i in Data.Categories.size():
 		var tab := _button("  "+Data.Categories[i].to_upper())
 		Metro.button(tab,i,12 if i in [0,4,5,6,7,8,10] else 13)
 		_place(self,tab,Rect2(tab_x,132,widths[i]-12,69))
@@ -120,13 +115,28 @@ func _ready():
 	list.add_theme_constant_override("separation",7)
 	scroll.add_child(list)
 	_place(self,detail,Rect2(650,226,1170,788))
-	_switch(Data.SYNERGY_TAB if live else 0)
-	if live:
-		var best := 0
-		for i in entries.size():
-			if Run.count(entries[i].id)>Run.count(entries[best].id):
-				best = i
-		_select(best)
+	if start_synergies:
+		show_synergies()
+	else:
+		_switch(0)
+		if live:
+			_select(Run.CHARACTERS.keys().find(Run.character))
+
+
+func show_synergies():
+	_switch(Data.SYNERGY_TAB)
+	var best := 0
+	for i in entries.size():
+		if Run.synergy_points(entries[i].id)>Run.synergy_points(entries[best].id):
+			best = i
+	_select(best)
+
+
+func _prestiges(hero: String):
+	var gallery := preload("res://scripts/run/prestige_menu.gd").new()
+	gallery.hero = hero
+	gallery.live = live
+	add_child(gallery)
 
 
 func _input(event: InputEvent):
@@ -136,8 +146,6 @@ func _input(event: InputEvent):
 	elif event is InputEventKey and event.pressed and not search.has_focus():
 		match event.keycode:
 			KEY_LEFT, KEY_RIGHT:
-				if live:
-					return
 				_switch(posmod(category + (1 if event.keycode == KEY_RIGHT else -1),tabs.size()))
 			KEY_UP, KEY_DOWN:
 				if entries.size():
@@ -183,7 +191,7 @@ func _filter(value: String):
 			continue
 		var caption: String = row.caption if category==7 and row.id in ["microchips","workbench"] else row.name
 		if category==Data.SYNERGY_TAB:
-			caption = row.id.to_upper()+"    /    "+row.spectrum.sub if not live else "%s    /    %d %s" % [row.id.to_upper(),Run.count(row.id),"chip" if Run.count(row.id)==1 else "chips"]
+			caption = row.id.to_upper()+"    /    "+row.spectrum.sub if not live else "%s    /    %d %s" % [row.id.to_upper(),Run.synergy_points(row.id),"point" if Run.synergy_points(row.id)==1 else "points"]
 		var b := _button(("        " if category==Data.SYNERGY_TAB else "      ")+caption)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0,84 if category==Data.SYNERGY_TAB else (48 if category==7 else 60))
@@ -252,13 +260,7 @@ func _select(i: int):
 			stage.add_child(sprite)
 			sprite.play("idle_s")
 			stats = row.stats
-			for w in hero.weapons.values():
-				rows.append([w.label,"%d damage per shot    ·    %s shots/s    ·    %d px range" % [w.damage,str(w.shots_per_second).trim_suffix(".0"),w.range]])
-			if hero.has("attack"):
-				rows.append(["Attack",hero.attack])
-			rows.append(["Passives","Values show the base effect → first passive chip upgrade."])
-			for id in hero.passives:
-				rows.append(Data.passive(id))
+			rows = row.effects
 		1:
 			_enemy(stage,row,stats,rows)
 		2:
@@ -318,7 +320,11 @@ func _select(i: int):
 					rows.append(["Base damage","2.5× weapon damage"])
 				if row.target != "":
 					rows.append(["Target","Point at "+("an enemy" if row.target == "enemy" else "a light source")+" before activating."])
+				if category == 4:
+					var when := "after the first augment" if row.id in Data.Augments.NEEDS_ANOTHER else "from the start of a run"
+					rows.append(["Exclusive augment","Available to %s %s." % [Run.CHARACTERS[row.rider].name,when]])
 				if category == 5:
+					rows.append(["Starting equipment", "Available to %s at the start of a run." % Run.CHARACTERS[row.rider].name])
 					rows.append(["Level 3","Gain a second charge. "+Data.Abilities.equipment_bonus_for(row.color)])
 	var tag: String = row.get("tag",Data.Chips.GROUP_NAMES.get(row.get("color",""),""))
 	_label(detail,tag.to_upper(),Rect2(393,41,720,40),22,tint)
@@ -328,18 +334,40 @@ func _select(i: int):
 		_panel(detail,Rect2(x,184,232,118),Color("100f21"))
 		_label(detail,stats[k][0].to_upper(),Rect2(x+17,197,211,36),18,SOFT)
 		_label(detail,stats[k][1],Rect2(x+17,232,211,52),29,tint)
+	if category==0:
+		var gallery_button := _button("   PRESTIGES")
+		gallery_button.name = "Prestiges"
+		Metro.button(gallery_button,3,18)
+		_place(detail,gallery_button,Rect2(893,33,234,54))
+		gallery_button.pressed.connect(_prestiges.bind(row.id))
+		for tab in [4,5]:
+			var strip := preload("res://scripts/run/equipment_strip.gd").new()
+			strip.name = "Augments" if tab==4 else "Equipment"
+			strip.position = Vector2(40,323+(tab-4)*62)
+			detail.add_child(strip)
+			strip.setup(row.id,1090,true,"augment" if tab==4 else "equipment")
+			strip.inspected.connect(_show_item.bind(tab),CONNECT_DEFERRED)
 	var body := RichTextLabel.new()
 	body.bbcode_enabled = true
-	body.add_theme_font_size_override("normal_font_size",23 if category>=6 else 25)
+	body.add_theme_font_size_override("normal_font_size",22 if category==0 else (23 if category>=6 else 25))
 	body.add_theme_font_size_override("bold_font_size",22)
 	body.add_theme_color_override("default_color",WHITE)
 	body.add_theme_constant_override("line_separation",3 if category>=6 else 5)
 	body.selection_enabled = true
-	_place(detail,body,Rect2(44,347,1080,402))
+	_place(detail,body,Rect2(44,458,1080,291) if category==0 else Rect2(44,347,1080,402))
 	var blocks := PackedStringArray()
 	for pair in rows:
 		blocks.append("[color=#%s][b]%s[/b][/color]\n%s" % [tint.to_html(false),pair[0].to_upper(),pair[1]])
 	body.text = "\n\n".join(blocks)
+
+
+func _show_item(id: String, tab: int) -> void:
+	_switch(tab)
+	for i in entries.size():
+		if entries[i].id==id:
+			_select(i)
+			scroll.ensure_control_visible(list.get_child(i))
+			break
 
 
 func _enemy(stage: Control, data: Dictionary, stats: Array, rows: Array):
@@ -376,6 +404,8 @@ func _enemy(stage: Control, data: Dictionary, stats: Array, rows: Array):
 	foe.process_mode = Node.PROCESS_MODE_DISABLED
 	foe.position = Vector2(154,246)
 	stage.add_child(foe)
+	if foe.is_in_group("npc"):
+		foe.remove_from_group("npc")
 	foe.nameplate.hide()
 	foe.facing = "s"
 	foe.anim_action = "idle"
@@ -428,7 +458,7 @@ func _event_icon(stage: Control, id: String, tint: Color):
 func _synergy_detail(row: Dictionary, tint: Color):
 	var data: Dictionary = row.spectrum
 	var counts := Run.Synergies.TIERS
-	var n := Run.count(row.id) if live else 0
+	var n := Run.synergy_points(row.id) if live else 0
 	var tier := Run.tier(row.id) if live else 0
 	_label(detail,data.title,Rect2(44,24,690,60),43,tint)
 	_label(detail,data.sub,Rect2(46,85,650,36),24,WHITE)
@@ -447,7 +477,7 @@ func _synergy_detail(row: Dictionary, tint: Color):
 		var y := 143+i*139
 		var box := _panel(detail,Rect2(42,y,1086,124),tint.darkened(.68) if active else Color("100f21"),tint if active else LINE)
 		var tag: String = Run.Synergies.TIER_NAMES[i]
-		_label(box,"%d CHIPS" % counts[i],Rect2(22,14,185,42),28,tint)
+		_label(box,"%d POINTS" % counts[i],Rect2(22,14,185,42),28,tint)
 		_label(box,tag,Rect2(22,60,188,40),20,SOFT)
 		var heading: String = data.tiers[i]
 		if active:
@@ -460,4 +490,8 @@ func _synergy_detail(row: Dictionary, tint: Color):
 		bonus.text = data.text[i]
 		box.name = "Tier%d" % i
 		bonus.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_label(detail,"Each copy counts toward its own color. Gold and corrupted chips do not count.",Rect2(44,704,1085,53),22,SOFT)
+	var sources := "Regular chips, active augments and equipment add 1 point each. Gold and corrupted chips add 0."
+	if live:
+		sources = "Chips  %d     +     Active augments  %d     +     Equipment  %d     =     %d %s points" % [
+			Run.count(row.id), Run.augment_points(row.id), Run.equipment_points(row.id), n, row.id]
+	_label(detail,sources,Rect2(44,704,1085,53),21,SOFT)

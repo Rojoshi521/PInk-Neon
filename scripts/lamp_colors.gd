@@ -237,7 +237,7 @@ func covers(point: Vector2, height := 0.0) -> bool:
 	return local.length() <= _zone_radius()
 
 
-## The middle of the zone (where a henchman lands when a green light teleports him here).
+## The middle of the zone.
 func zone_center() -> Vector2:
 	return projected_center() + Vector2.DOWN * mount_lift
 

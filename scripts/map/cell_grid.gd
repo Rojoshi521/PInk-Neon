@@ -1,6 +1,6 @@
 extends RefCounted
 ## World-space half diagonals of a floor tile. Keep the 2:1 projection.
-const W := 140.0
+const W := 154.0
 const H := W * .5
 
 

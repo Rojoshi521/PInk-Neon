@@ -9,6 +9,8 @@ const TAIL := Rect2(1151,599,321,361)
 const PINK := Color("ff299d")
 const INK := Color("160e1b")
 const SPECTRUM := [Color("ff2447"),Color("ff9624"),Color("45ff82"),Color("2aaaff"),Color("c559ff")]
+const MORTAR_FLIGHT := .78 / preload("res://scripts/pace.gd").PROJECTILE
+const MORTAR_IMPACT := .27 + MORTAR_FLIGHT
 const LENGTH := {"idle":0., "walk":0., "flight":0., "bite":1., "mortar":2.25,
 	"sweep":1.32, "breath":4.3, "dive":3.6, "nest":2., "siphon":2.6,
 	"meltdown":6., "defeat":1.4}
@@ -41,13 +43,15 @@ func play_action(move: String, direction: String) -> void:
 
 
 func _process(dt: float) -> void:
+	var air_target := float(action=="flight")
+	flight = move_toward(flight,air_target,dt*5.)
 	clock += dt
 	elapsed += dt
 	if LENGTH[action] > 0 and elapsed >= LENGTH[action] and action != "defeat":
 		play_action("idle",facing)
 	gait = move_toward(gait,float(action == "walk"),dt*8)
 	stride += dt*gait*10
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,action+facing)
 
 
 func _window(a: float,b: float,c: float,d: float) -> float:
@@ -58,7 +62,10 @@ func _screen(v: Vector2) -> Vector2:
 	return v*Vector2(mirror,1)
 
 
-func _draw() -> void:
+var flight := 0.
+const POSE_TRACKS := [&"flight",&"clock",&"stride",&"gait",&"elapsed"]
+
+func _draw_pose() -> void:
 	var original := facing
 	rotation_step = 0
 	if action == "meltdown":
@@ -75,11 +82,11 @@ func _draw() -> void:
 	charge = _window(0,2,3.95,4.25) if action == "breath" else heat
 	snap = _window(.21,.38,.46,.9) if action == "bite" else 0.
 	sweep = _window(.24,.71,.75,1.3) if action == "sweep" else 0.
-	air = float(action == "flight")
+	air = smoothstep(0.,1.,flight)
 	if action == "dive":
-		air = _window(0,.32,3.25,3.6)*(.57+.43*cos(elapsed*TAU/1.2))
+		air = maxf(air,_window(0,.32,3.25,3.6)*(.57+.43*cos(elapsed*TAU/1.2)))
 	var bob := sin(clock*3)*3-absf(sin(stride))*gait*7+air*(sin(clock*13)*7-78)
-	body = Vector2(0,-89+bob+43*fall)+_project(forward)*snap*47
+	body = Vector2(0,-89+bob+43*fall)+_weight_shift(action,elapsed,8.)+_project(forward)*snap*47
 	_ring(Vector2.ZERO,103-30*air,Color(0,0,0,.39))
 	_floor_fx()
 	if view >= 3:
@@ -207,7 +214,7 @@ func _breath(mouth: Vector2) -> void:
 
 func _mortar(mouth: Vector2) -> void:
 	for j in 3:
-		var t := (elapsed-.27-j*.29)/.78
+		var t := (elapsed-.27-j*.29)/MORTAR_FLIGHT
 		if t < 0:
 			continue
 		var target := _project(forward.rotated((j-1)*.46))*306

@@ -57,14 +57,14 @@ func _bake(art: String, centers: Array, soles: Array, fx: Dictionary,
 			running = action.begins_with("run")
 			distance_scale = _scale_for_pose()
 			if running:
-				_clip(action.replace("run", "dash"), 5, 30, false)
+				_clip(action.replace("run", "dash"), 10, 60, false)
 				_clip(action, 16, 32, true)
 			elif action == "walk":
 				_clip(action, 16, 26, true)
 			else:
-				_clip(action, 12, 5, false)
+				_clip(action, 48, 20, false)
 				if action != "idle":
-					_clip(action + "_walk", 16, 19 if action == "crouch" else 22, true)
+					_clip(action + "_walk", 32 if action == "crouch" else 16, 38 if action == "crouch" else 22, true)
 	var err := ResourceSaver.save(frames, art.get_base_dir() + "/player_frames.res", ResourceSaver.FLAG_COMPRESS)
 	print("Baked %d animations in %s (%s)" % [frames.get_animation_names().size(), art, error_string(err)])
 	quit(err)
@@ -76,10 +76,12 @@ func _scale_for_pose() -> float:
 	return .78 if action == "crouch" else 1.04
 
 
-func _clip(name: String, count: int, fps: int, steps: bool) -> void:
+func _clip(name: String, original_count: int, fps: int, steps: bool) -> void:
+	# Keep authored cycle lengths, including the distinct crouch-walk cadences.
+	var count := 48 if steps else (20 if running or name=="attack" else 96)
 	var clip: String = name + "_" + DIR[direction]
 	frames.add_animation(clip)
-	frames.set_animation_speed(clip, fps)
+	frames.set_animation_speed(clip, float(fps) * count / original_count)
 	frames.set_animation_loop(clip, not name.begins_with("dash"))
 	moving = steps
 	for i in count:

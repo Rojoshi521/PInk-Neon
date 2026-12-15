@@ -15,6 +15,8 @@ extends SceneTree
 ## SIM_PROBE_ROUND=N records one position sample per second in fight N.
 ## Earlier rounds use local wandering. Set SIM_LOCAL_ONLY=1 for the control.
 ## SIM_BALANCE=1 with SIM_FOCUS=early uses SIM_HERO, SIM_GEAR and SIM_AUG through R6.
+## SIM_BALANCE=1 SIM_FOCUS=skill SIM_SEED=6100 uses SIM_START=0..95 with SIM_RUNS=1.
+## One fresh process per attempt. Each group of 16 uses four policies and four paired seeds.
 ## SIM_LONG_AIM=1 fires out to full range. SIM_TACTICAL=1 reserves movement for close threats.
 ## SIM_FOCUS=prism reconstructs R20 builds from SIM_SOURCE (runs.jsonl), optional SIM_PRISM_HP multiplier.
 ## SIM_FOCUS=event starts alternating vault/beacon challenges at the first chest.
@@ -56,8 +58,9 @@ func _initialize() -> void:
 			indices.append(int(fields[0]))
 			stop_after[int(fields[0])] = int(fields[1])
 	for n in indices:
-		print("BEGIN ", n, " seed ", seed_base+n)
-		var rec := await _one_run(n, seed_base + n, tag, aug_ids, eq_ids,stop_after.get(n,0))
+		var trial_seed := seed_base + (int(n)%4 if OS.get_environment("SIM_FOCUS")=="skill" else int(n))
+		print("BEGIN ", n, " seed ", trial_seed)
+		var rec := await _one_run(n, trial_seed, tag, aug_ids, eq_ids,stop_after.get(n,0))
 		f.store_line(JSON.stringify(rec))
 		f.flush()
 		print("run %d: %s, cleared %d, %.0fs game, %.0fs real" % [n, rec.result, rec.rounds_cleared, rec.game_seconds, rec.wall_seconds])
@@ -136,12 +139,17 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		run.character = OS.get_environment("SIM_HERO")
 		run.augments = [OS.get_environment("SIM_AUG")]
 		run.equipment = OS.get_environment("SIM_GEAR")
+	if focus == "skill":
+		run.character = run.CHARACTERS.keys()[n/16]
+		run.equipment = EqDB.STARTERS[run.character][n%4%3]
+		run.augments = [AugDB.BY_RIDER[run.character][n%4]]
+		assert(balance and n>=0 and n<96 and not stress)
 	var first_aug = run.augments[0]
 	run.loadout_done = true
 	var weapon: String = WEAPONS[pick.randi() % WEAPONS.size()]
 	if focus == "prism":
 		weapon = snapshot.gun
-	elif focus == "early":
+	elif focus in ["early","skill"]:
 		weapon = "rifle"
 	if not run.CHARACTERS[run.character].weapons.has(weapon):
 		weapon = "rifle"
@@ -182,12 +190,20 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	var moves := {}
 	var last_action := ""
 	var entry_hp: float = player.health
-	var bot = load("res://tests/sim/balance_bot.gd").new() if balance else Bot.new()
+	var bot
+	if focus == "skill":
+		bot = load("res://tests/sim/skill_bot.gd").new()
+		bot.rank = (n/4)%4
+	else:
+		bot = load("res://tests/sim/balance_bot.gd").new() if balance else Bot.new()
 	bot.player = player
 	bot.wait_for_drop_from = maxi(1,int(OS.get_environment("SIM_WAIT_FROM")))
 	bot.tactical_mobility = OS.get_environment("SIM_TACTICAL") == "1"
 	if OS.get_environment("SIM_LONG_AIM") == "1":
 		bot.range_factor = 1.
+	if focus == "skill":
+		bot.tactical_mobility = bot.rank>=2
+		bot.range_factor = [.75,.85,.94,1.][bot.rank]
 	bot.director = director
 	bot.rng.seed = run_seed * 31 + 7
 	bot.set_meta("weapon", weapon)
@@ -332,6 +348,14 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 			rec.entry_hp = entry_hp
 			rec.source = snapshot.source
 			rec.boss_hp = 0 if director.alive.is_empty() else director.alive[0].health
+		if focus == "skill":
+			rec.skill = bot.LEVELS[bot.rank]
+			rec.unlocks = bot.unlocks
+			rec.dodges = bot.dodges
+			rec.gold = run.gold.duplicate()
+			rec.map_seed = director.rng.seed
+			rec.damage_dealt = bot.audit.outgoing
+			rec.hp_lost = bot.audit.loss.values().reduce(func(a,b): return a+b,0.)
 		rec.audit = bot.audit
 		rec.exploration_enabled = director.exploration_enabled
 		if probe_round > 0:

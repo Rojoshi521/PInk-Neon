@@ -54,7 +54,7 @@ func _run():
 	while d.phase!=d.Phase.FIGHT: await process_frame
 	var field = host.field
 	var e = d.alive[0]
-	var other = d.alive[1]
+	assert(d.alive.size()==1 and e.build!=run)
 	for echo in d.alive:
 		echo.set_physics_process(false)
 		assert(echo.build.chips==run.chips and echo.build.gold==run.gold)
@@ -66,12 +66,13 @@ func _run():
 		assert(echo.max_dash_charges()==p.max_dash_charges())
 		assert(echo.kit.slots[0].cap==p.abilities.max_charges(0))
 		assert(echo.build.rate()>1 and echo.build.damage()>1 and echo.build.speed()>1)
+	var original_ammo = p.ammo.duplicate()
 	var hp = p.health
 	var shield = p.shield
 	var charges = p.abilities.charges.duplicate()
 	var b = e.build
 	e.hit(10.,e.global_position,Vector2.RIGHT,{"kind":"melee"})
-	assert(b.reactive.size()==1 and e.shield<e.max_shield() and other.build.reactive.is_empty())
+	assert(b.reactive.size()==1 and e.shield<e.max_shield() and p._reactive_stacks.is_empty())
 	var friendly = e.launch_shot(p.global_position,20.,{})
 	var enemy = load("res://scripts/effects/bullet.gd").new()
 	enemy.info = {"player":true}
@@ -88,25 +89,25 @@ func _run():
 	e.hit(9999.,e.global_position,Vector2.RIGHT,{"kind":"melee"})
 	assert(not e.dead and b.timers.has("rebirth"))
 	for n in 30: b.on_hit(n%3==0)
-	assert(e.onslaught_time==6. and other.onslaught_time==0. and p.onslaught_time==0.)
+	assert(e.onslaught_time==6. and p.onslaught_time==0.)
 	b.phantom = 1.
 	e._start_dash()
 	assert(b.timers.has("phantom") and b.images.size()==1)
 	b.light("all")
-	assert(b.reserves.total()>0 and other.build.reserves.total()==0)
+	assert(b.reserves.total()>0 and p.reserves.total()==0)
 	for slot in e.kit.slots:
 		if not slot.equip:
 			slot.charges = 0
 			slot.left = 10.
 			b.committed(slot)
 	assert(b.timers.has("overdrive") and b.repeats.size()==5)
-	assert(other.build.casts==0 and p.abilities.charges==charges)
+	assert(p.abilities._activations==0 and p.abilities.charges==charges)
 	b.attacks = 4
 	var before = field.get_child_count()
 	e._shoot()
 	assert(field.get_child_count()>=before+12)
 	assert(p.health==hp and p.shield==shield and p.abilities.charges==charges)
-	assert(other.build.attacks==0 and b.attacks==5)
+	assert(b.attacks==5 and p.ammo==original_ammo)
 	b.tick(.6)
 	assert(b.repeats.is_empty())
 	for echo in d.alive: echo.set_physics_process(true)

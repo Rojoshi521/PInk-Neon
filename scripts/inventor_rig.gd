@@ -33,10 +33,12 @@ func pose(actor,dt: float):
 	var bend := sin(progress*PI) if action == "reactor" else 0.
 	hip = Vector2(0,-HIP_HEIGHT-gait*absf(sin(stride))*3+collapse*43+bend*14.)
 	neck = hip+Vector2(0,-TORSO_LENGTH+sin(clock*3)*1.6+collapse*22+bend*9.)+_project(forward)*(4.+bend*16.)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
-func _draw():
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"progress",&"collapse",&"hip",&"neck",&"hand",&"adjust"]
+
+func _draw_pose() -> void:
 	var step := sin(stride)*gait
 	var rear := view >= 3
 	if not rear:

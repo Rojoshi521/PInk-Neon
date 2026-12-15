@@ -57,6 +57,7 @@ func _run():
 	key(KEY_SPACE,false)
 	await frames(3)
 	check(p.state == "walk","Release should stop sprint")
+	check(p.motion.skid==0., "Walking out of sprint should not skid")
 	p.dash_charges = 0
 	p.dash_charge_timer = 1.0
 	key(KEY_SPACE,true)
@@ -65,6 +66,16 @@ func _run():
 	key(KEY_SPACE,false)
 	key(KEY_D,false)
 	await frames(4)
+	check(p.motion.visible and p.motion.skid>0., "Releasing movement at sprint speed should brake")
+	var before_turn: float = p.velocity.x
+	key(KEY_A,true)
+	await frames(2)
+	check(p.motion.skid==0. and p.velocity.x<before_turn, "Braking must yield to input immediately")
+	await frames(5)
+	check(p.velocity.x<0., "Normal acceleration should reverse the rider")
+	key(KEY_A,false)
+	await frames(15)
+	check(not p.motion.visible and p.sprite.self_modulate.a==1., "Restore the rest pose after braking")
 	var cell := CB.CellDB.get_cell("street/0001").duplicate(true)
 	cell.props = [["kit:rail",3,3,1,0]]
 	world.add_child(CB.build(cell))

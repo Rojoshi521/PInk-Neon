@@ -30,10 +30,11 @@ func _check_special(guard: Node) -> void:
 		guard._move_t = length * 0.49
 		guard.shake_timer = 0.03
 		guard._update_animation(0.05)
-		_check(sprite.animation == "roll_" + dir and sprite.frame == 9, "Flinch broke roll " + dir)
+		var count := frames.get_frame_count("roll_"+dir)
+		_check(count>=60 and sprite.animation == "roll_" + dir and sprite.frame == floori(.49*count), "Flinch broke roll " + dir)
 		guard._move_t = length * 0.84
 		guard._update_animation(0.0)
-		_check(sprite.frame == 16 and sprite.speed_scale == 0.0, "Roll out of sync " + dir)
+		_check(sprite.frame == floori(.84*count) and sprite.speed_scale == 0.0, "Roll out of sync " + dir)
 		guard._do_move(length * 0.17)
 		_check(guard._move == "aim" and is_equal_approx(guard._aim_t, 0.08), "Bad recovery " + dir)
 		var aim := "aim_launcher_" + dir

@@ -25,7 +25,13 @@ const PARTS := {
 	"booth":["Booth", .75,.75,153, MINT,"shop"],
 	"wall":["Panel wall", 2,.25,142, ROSE,"signal"],
 	"rail":["Low wall", 2,.25,40, MINT,"signal"],
-	"plinth":["Plinth", 1,1,30, GOLD,"seat"]
+	"plinth":["Plinth", 1,1,30, GOLD,"seat"],
+	"capacitor":["Pulse bank", 1,.5,116, MINT,"charge"],
+	"transit":["Metro map", 1.25,.375,159, ROSE,"route"],
+	"capsule":["Capsule dispenser", .75,.75,152, Color("b989ff"),"capsule"],
+	"chill":["Coolant manifold", 1.25,.625,76, Color("54afff"),"pipe"],
+	"solar":["Solar barricade", 1.25,.5,63, GOLD,"solar"],
+	"bass":["Speaker stack", .625,.625,146, Color("ff5a63"),"bass"]
 }
 
 var base := PackedVector2Array()
@@ -139,6 +145,12 @@ func _draw() -> void:
 			elif style == "signal":
 				_band(l,r,14,lift-30,paint.darkened(.5),.24)
 				_band(l,r,19,lift-40,paint,.39)
+		if side==1+facing%2 or style in ["bass","capsule"]:
+			_equipment(a,b)
+		elif style in ["pipe","charge","solar","route"]:
+			for slot in 3:
+				_band(a,b,lift-20-slot*8,4,INK,.21)
+			_band(a,b,12,4,paint,.28)
 		_band(a,b,lift-10,8,INK,0)
 		_band(a,b,lift-8,4,paint if front else TRIM,.03)
 	_panel(roof,STEEL,3)
@@ -162,6 +174,14 @@ func _draw() -> void:
 			else:
 				for t in [.1,.9]:
 					draw_line(origin+w*t,origin+w*t+d,TRIM,2,true)
+	elif style=="solar":
+		for i in 6:
+			for j in 3:
+				var u := (deck[(facing+1)%4]-deck[facing])/6.
+				var v := (deck[(facing+3)%4]-deck[facing])/3.
+				var p := deck[facing]+u*i+v*j
+				_panel([p,p+u,p+u+v,p+v],Color("30589b") if (i+j)%3 else Color("597edf"),1.6)
+				draw_line(p+v*.12,p+u*.92+v*.12,Color("9ce6ff"),1.2)
 	elif style == "fan":
 		var fans := 2 if maxf(size_tiles.x,size_tiles.y)>1 else 1
 		for k in fans:
@@ -185,3 +205,64 @@ func _draw() -> void:
 			draw_circle(p,2.3,TRIM)
 	var tip := start.lerp(end,.5)
 	draw_line(start.lerp(tip,.55),end.lerp(tip,.55),Color("fff1e7"),2,true)
+
+
+func _equipment(a: Vector2,b: Vector2) -> void:
+	var axis := b-a
+	var up := Vector2.UP
+	match style:
+		"charge":
+			for i in 4:
+				var l := a+axis*(.08+i*.22)
+				var r := l+axis*.18
+				_band(l,r,14,85,INK)
+				for j in 6:
+					_band(l,r,20+j*12,8,paint if j<=4-i%3 else STEEL,.15)
+				_band(l,r,93,4,Color.WHITE,.34)
+		"route":
+			_band(a,b,22,117,INK)
+			for j in 2:
+				var hue := MINT if j==0 else ROSE
+				var path := PackedVector2Array()
+				for i in 6:
+					var z: float = [[48,48,83,83,116,116],[112,112,112,57,57,57]][j][i]
+					path.append(a+axis*(.13+i*.148)+up*z)
+				draw_polyline(path,hue,5,true)
+				for k in [0,2,5]:
+					draw_circle(path[k],7,INK)
+					draw_circle(path[k],4,Color.WHITE)
+			_band(a,b,30,4,TRIM,.32)
+		"capsule":
+			_band(a,b,59,74,INK)
+			for i in 4:
+				for j in 3:
+					var pos := a+axis*(.21+i*.19)+up*(73+j*21)
+					draw_circle(pos,8,[paint,ROSE,MINT,GOLD][(i+2*j)%4])
+					draw_circle(pos+Vector2(-2,-3),2,Color.WHITE)
+			_band(a,b,22,22,INK,.24)
+			_band(a,b,38,4,paint,.28)
+		"pipe":
+			for h: int in [24,50]:
+				var l := a+axis*.08+up*h
+				var r := b-axis*.08+up*h
+				draw_line(l,r,INK,22,true)
+				draw_line(l,r,paint.darkened(.35),16,true)
+				draw_line(l+up*4,r+up*4,MINT,4,true)
+				for t in [.1,.5,.9]:
+					var p := l.lerp(r,t)
+					draw_line(p-up*11,p+up*11,TRIM,8,true)
+		"solar":
+			_band(a,b,17,27,INK)
+			for i in 8:
+				var p := a+axis*(.11+i*.10)+up*22
+				draw_line(p,p+axis*.045+up*18,paint,5,true)
+		"bass":
+			for h: int in [42,103]:
+				var center := a+axis*.5+up*h
+				draw_set_transform(center,0,Vector2(.85,1.))
+				draw_circle(Vector2.ZERO,30,INK)
+				draw_arc(Vector2.ZERO,24,0,TAU,24,paint,3,true)
+				draw_circle(Vector2.ZERO,18,STEEL)
+				draw_circle(Vector2.ZERO,11,INK)
+				draw_circle(Vector2.ZERO,6,paint)
+				draw_set_transform(Vector2.ZERO)

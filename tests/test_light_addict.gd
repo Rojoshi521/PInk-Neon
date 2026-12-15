@@ -75,7 +75,7 @@ func _run():
 	check(n.sprite.summon > .95 and n.sprite.flares.is_empty(),"Charge up")
 	n._do_move(.02)
 	check(n.sprite.flares.size() == 1,"First buff")
-	# Fixed colors for this timing test so a teleport cannot cancel the cast.
+	# Use fixed colors to verify the last two pulses.
 	n._pending_buffs = ["red","blue"]
 	n._move = "ability"
 	n._do_move(.36)

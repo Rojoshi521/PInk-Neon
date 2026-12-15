@@ -389,7 +389,7 @@ func _rehab(index: int) -> void:
 		_option("Upgrade", "Reduce this augment’s cooldown by 20%.", _upgrade.bind(index), UPGRADE, GOLD, "augment", Aug.get_aug(id))
 	var key := "swap_" + id
 	if not body.has_meta(key):
-		body.set_meta(key, Offers.roll("augment",3,Run.augments))
+		body.set_meta(key, Offers.roll("augment",3,Run.augments,true))
 	for replacement in body.get_meta(key):
 		if replacement not in Run.augments:
 			var a := Aug.get_aug(replacement)
@@ -412,7 +412,7 @@ func _swap(index: int, id: String) -> void:
 		return
 	MenuAudio.play("swap")
 	Run.scrap -= SWAP
-	Run.augments[index] = id
+	Run.equip_augment(index, id)
 	hub.player.abilities.sync_augments()
 	_done(Run.SLOT_KEYS[index] + "   /   " + Aug.get_aug(id).name)
 

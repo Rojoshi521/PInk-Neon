@@ -6,15 +6,15 @@ const RIG := 1774 # Third panel in the stacked 1774 x 887 sheets
 const CANVAS := Vector2(640, 560)
 const FEET := Vector2(320, 490) # Sprite.offset.y = -210
 const DIRS := ["s", "se", "e", "ne", "n", "nw", "w", "sw"]
-const CLIPS := { # samples, frames per second, loop
-	"idle": [12, 5.0, true],
-	"walk": [16, 16.0, true],
-	"run": [16, 28.0, true],
-	"aim": [12, 6.0, true],
-	"advance": [16, 17.0, true],
-	"hurt": [6, 30.0, false],
-	"hurt_aim": [6, 30.0, false],
-	"down": [12, 26.0, false],
+const CLIPS := { # Original samples, frames per second, loop. Preserve their ratio.
+	"idle": [60, 25.0, true],
+	"walk": [48, 48.0, true],
+	"run": [32, 56.0, true],
+	"aim": [48, 24.0, true],
+	"advance": [48, 51.0, true],
+	"hurt": [12, 60.0, false],
+	"hurt_aim": [12, 60.0, false],
+	"down": [24, 52.0, false],
 }
 
 # The idle and aiming panels have the head baked into the jacket. Reuse the
@@ -46,6 +46,8 @@ var knee_radius: float
 var ankle_radius: float
 
 var direction: int
+var sample_index: int
+var sample_count: int
 var view: int
 var mirror: float
 var forward: Vector2
@@ -75,11 +77,16 @@ func _bake(output: String, aim_action: String, clips: Dictionary = CLIPS) -> voi
 				clip_id = aim_action + "_walk"
 			var name: String = clip_id + "_" + DIRS[d]
 			var clip: Array = clips[action]
+			var count: int = 96 if action in ["idle","aim"] else 48
+			if not clip[2]:
+				count = clip[0]*2
 			frames.add_animation(name)
-			frames.set_animation_speed(name, clip[1])
+			frames.set_animation_speed(name, clip[1]*count/clip[0])
 			frames.set_animation_loop(name, clip[2])
-			for i in clip[0]:
-				var t: float = float(i) / (clip[0] if clip[2] else clip[0] - 1)
+			sample_count = count
+			for i in count:
+				sample_index = i
+				var t: float = float(i) / (count if clip[2] else count - 1)
 				frames.add_frame(name, _pose(action, t))
 	var err := ResourceSaver.save(frames, output, ResourceSaver.FLAG_COMPRESS)
 	print("Baked %d henchman animations (%s)" % [frames.get_animation_names().size(), error_string(err)])

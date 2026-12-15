@@ -27,6 +27,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	add_child(roster)
 	move_child(roster,options_panel.get_index())
+	roster.training_button.pressed.connect(choose.bind("training"))
 	roster.skill_button.pressed.connect(_skills)
 	roster.locker_button.pressed.connect(_locker)
 	options_panel.visible = false
@@ -39,7 +40,8 @@ func _ready() -> void:
 
 func _sync_music() -> void:
 	if Settings.menu_music:
-		music.play()
+		music.volume_db = -8. + linear_to_db(Settings.music_volume*.01)
+		if not music.playing: music.play()
 	else:
 		music.stop()
 
@@ -54,6 +56,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.keycode if event.keycode else event.physical_keycode
+		if key == KEY_C and roster.chosen:
+			roster.focus_panel.cycle()
+			return
+		if key == KEY_T:
+			choose("training")
+			return
 		if key == KEY_L:
 			_locker()
 			return
@@ -127,8 +135,8 @@ func _skills() -> void:
 
 func choose(item: String) -> void:
 	match item:
-		"start":
-			if roster.chosen.is_empty():
+		"start","training":
+			if busy or roster.chosen.is_empty():
 				MenuAudio.play("denied")
 				return
 			MenuAudio.play("start")
@@ -137,8 +145,10 @@ func choose(item: String) -> void:
 			tween.tween_property(fade, "color:a", 1.0, 0.5)
 			tween.parallel().tween_property(music, "volume_db", -60.0, 0.5)
 			tween.tween_callback(music.stop)
-			tween.tween_callback(Run.new_run.bind(roster.chosen))    # always a fresh run: round 1, new loadout
-			tween.tween_callback(func(): get_tree().change_scene_to_file(GAME_SCENE))
+			var focus: String = roster.focus_panel.selected if item=="start" else ""
+			tween.tween_callback(Run.new_run.bind(roster.chosen,focus))
+			var destination := "res://scenes/levels/training.tscn" if item=="training" else GAME_SCENE
+			tween.tween_callback(get_tree().change_scene_to_file.bind(destination))
 		"options":
 			busy = true
 			options_panel.open()

@@ -3,7 +3,7 @@ extends "res://scripts/npc_wander.gd"
 const CB = preload("res://scripts/map/cell_builder.gd")
 const ORDER := ["columns","zoning","fold","erase"]
 const LATE := ["fold","columns","erase","zoning"]
-const LENGTH := {"arrival":1.7,"idle":1.15,"columns":3.35,"zoning":3.55,"fold":2.65,"erase":2.85,"rebuild":4.,"stunned":2.8,"defeat":.6}
+const LENGTH := {"arrival":1.7,"idle":1.15/Pace.MOVEMENT,"columns":3.35,"zoning":3.55,"fold":2.65,"erase":2.85,"rebuild":4.,"stunned":2.8,"defeat":.6}
 const CUES := {"arrival":"ASSEMBLING","columns":"PILE DRIVER   /   KEEP MOVING","zoning":"REZONE   /   CHANGE TILES","fold":"FOLD   /   LEAVE THE SEAMS","erase":"ERASURE   /   REACH THE SAFE BLOCK","rebuild":"REBUILD   /   BREAK THE CORE","stunned":"CORE BROKEN   /   DOUBLE DAMAGE","idle":"","defeat":"CITY OFFLINE"}
 const BREAK_DAMAGE := 180.
 var boss_id := "architect"

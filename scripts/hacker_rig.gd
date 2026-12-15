@@ -68,7 +68,7 @@ func pose(actor: Node, dt: float) -> void:
 	# Sweep over her shoulder, then extend into the locked throw direction.
 	raised.y -= 80*sin(release*PI)
 	throw_hand = arm.lerp(raised,throw_arc)*Vector2(mirror,1)
-	queue_redraw()
+	pose_blend.record(self,POSE_TRACKS,actor.facing)
 
 
 func _shoulder(s: float) -> Vector2:
@@ -142,7 +142,9 @@ func _lmg() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 
-func _draw() -> void:
+const POSE_TRACKS := [&"clock",&"stride",&"gait",&"hips",&"neck",&"lean",&"aim",&"kick",&"fall",&"run",&"hand",&"barrel",&"throw_hand",&"throw_arc"]
+
+func _draw_pose() -> void:
 	var rear := view >= 3
 	_leg(1,true)
 	_leg(-1,false)
