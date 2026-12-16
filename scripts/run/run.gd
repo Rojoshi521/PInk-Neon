@@ -576,7 +576,7 @@ func _rebuild() -> void:
 	if prestige != "":
 		var bonuses: Dictionary = PrestigeDB.FORMS[prestige][5]
 		for stat in bonuses:
-			_mods[stat] = _mods.get(stat,0.) + bonuses[stat] * (1.25 if transcendent else 1.)
+			_mods[stat] = _mods.get(stat,0.) + PrestigeDB.bonus(prestige,stat,transcendent)
 	chips_changed.emit()
 
 

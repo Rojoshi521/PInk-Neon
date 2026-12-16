@@ -35,7 +35,35 @@ func _go():
 		if recording:
 			m._highlight(j%3)
 			await _record(129)
+		for i in 3:
+			var click := InputEventMouseButton.new()
+			click.position = m.cards[i].get_global_transform()*(m.cards[i].size*.5)
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			root.push_input(click,true)
+			click.pressed = false
+			root.push_input(click,true)
+			await process_frame
+			assert(m.details and m.details.form==m.DB.PATHS[m.hero][i])
+			var id = m.details.form
+			for stat in m.DB.FORMS[id][5]:
+				assert(stat in m.details.NOTES)
+				assert(is_equal_approx(m.DB.bonus(id,stat,true),m.DB.FORMS[id][5][stat]*1.25))
+			if DisplayServer.get_name()!="headless" and id in ["deadeye","juggernaut","master","phantom"]:
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("res://tests/results/Prestige-"+id+".png")
+			m._browse(1)
+			assert(m.details.form==m.DB.PATHS[m.hero][(i+1)%3])
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			root.push_input(escape,true)
+			await process_frame
+			assert(not m.details and m.cards[i].visible and run.prestige=="")
 		m._browse(1)
+	assert(m.DB.format_bonus("crit",m.DB.bonus("deadeye","crit",true))=="+18.75%")
+	assert(m.DB.format_bonus("armor",m.DB.bonus("juggernaut","armor",true))=="+25")
+	assert(m.DB.format_bonus("dash_cd",m.DB.bonus("phantom","dash_cd",true))=="-27.5%")
 	m._finish()
 	await process_frame
 	assert(run.prestige=="" and not paused)

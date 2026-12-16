@@ -30,6 +30,7 @@ var choice := -1
 var time := 0.
 var elapsed := 0.
 var closing := false
+var details: Control
 
 func _ready():
 	layer = 57
@@ -54,7 +55,7 @@ func _ready():
 		back.text = "BACK  /  ESC"
 		Metro.button(back,0,19)
 		MenuAudio.watch(back)
-		back.pressed.connect(_finish)
+		back.pressed.connect(_back)
 		stage.add_child(back)
 		for f in [-1,1]:
 			var arrow := Button.new()
@@ -76,6 +77,9 @@ func _fit():
 
 func _browse(delta: int):
 	if reward or closing: return
+	if details:
+		choose(posmod(choice+delta,3))
+		return
 	var riders := DB.PATHS.keys()
 	hero = riders[posmod(riders.find(hero)+delta,riders.size())]
 	MenuAudio.play("page")
@@ -123,7 +127,7 @@ func _lit(id: String) -> bool:
 	return live and hero==Run.character and DB.attuned(id,Run)
 
 func _highlight(i: int):
-	if choice==i or closing: return
+	if choice==i or closing or details: return
 	choice = i
 	elapsed = 0.
 	MenuAudio.hover()
@@ -139,7 +143,7 @@ func _input(event: InputEvent):
 	if closing or event.echo: return
 	match event.keycode:
 		KEY_ESCAPE,KEY_TAB:
-			if not reward or practice: _finish()
+			if not reward or practice: _back()
 		KEY_1,KEY_2,KEY_3: choose(event.keycode-KEY_1)
 		KEY_LEFT,KEY_RIGHT:
 			var f := 1 if event.keycode==KEY_RIGHT else -1
@@ -153,12 +157,38 @@ func choose(i: int):
 	_highlight(i)
 	elapsed = 0.
 	if not reward:
+		_inspect(i)
 		MenuAudio.play("inspect")
 		return
 	if not Run.choose_prestige(DB.PATHS[hero][i],practice): return
 	closing = true
 	MenuAudio.play("gold",.86)
 	MenuAudio.after("upgrade",.56)
+
+func _inspect(i: int):
+	choice = i
+	if not details:
+		details = preload("res://scripts/run/prestige_details.gd").new()
+		details.position = Vector2(713,213)
+		stage.add_child(details)
+	for k in cards.size():
+		cards[k].visible = k==i
+		cards[k].mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cards[k].position = Vector2(171,213)
+	details.show_form(DB.PATHS[hero][i],live and hero==Run.character)
+
+func _back():
+	if not details:
+		_finish()
+		return
+	details.hide()
+	details.queue_free()
+	details = null
+	for i in cards.size():
+		cards[i].position = Vector2(171+i*542,213)
+		cards[i].mouse_filter = Control.MOUSE_FILTER_STOP
+		cards[i].show()
+	MenuAudio.play("back")
 
 func _finish():
 	if is_queued_for_deletion(): return
@@ -190,7 +220,7 @@ func _process(delta: float):
 		a.facing = "se" if turn else "s"
 		a.rig.step(a,delta,"idle",Vector2(1,1).normalized() if turn else Vector2.DOWN,-1.)
 		var b: Control = cards[i]
-		var dst := Vector2(171+i*542,213-(10 if selected else 0))
+		var dst := Vector2(171,213) if details else Vector2(171+i*542,213-(10 if selected else 0))
 		if closing:
 			if selected:
 				dst = Vector2(713,190)
@@ -219,13 +249,16 @@ func _paint():
 		for i in (5 if reward else 3):
 			var x: float = 960+f*(509+i*47)
 			stage.draw_line(Vector2(x,65),Vector2(x+f*20,104),Color(tint,.85-i*.14),13)
-	_text(stage,"PRESTIGES" if not closing else "PRESTIGE ONLINE",0,106,1920,58,Metro.WHITE)
+	_text(stage,"PRESTIGE DETAILS" if details else "PRESTIGES" if not closing else "PRESTIGE ONLINE",0,106,1920,58,Metro.WHITE)
 	_text(stage,hero_name(),0,166,1920,29,tint)
+	if details:
+		_text(stage,"LEFT / RIGHT    CHANGE PRESTIGE      1 / 2 / 3    VIEW PATH      ESC    BACK TO CARDS",0,994,1920,21,Metro.WHITE)
+		return
 	if closing:
 		_text(stage,"TRANSFORMATION COMPLETE",0,1017,1920,24,tint)
 		return
-	_text(stage,"TRAINING    /    TRY A PRESTIGE    /    1   2   3    /    ESC CANCEL" if practice else "RAMPAGE DEFEATED    /    CHOOSE A PRESTIGE    /    1   2   3" if reward else "DEFEAT RAMPAGE ON ROUND 10 TO CHOOSE A PRESTIGE    /    HOVER TO PREVIEW",0,987,1920,22,Metro.WHITE)
-	_text(stage,"Transcendence boosts both bonuses by 25% while both colors have 6 or more synergy points.",0,1036,1920,24,SOFT,false)
+	_text(stage,"TRAINING    /    TRY A PRESTIGE    /    1   2   3    /    ESC CANCEL" if practice else "ROUND 10 CLEARED    /    CHOOSE A PRESTIGE    /    1   2   3" if reward else "HOVER TO PREVIEW    /    CLICK A PRESTIGE TO SEE ALL BONUSES",0,987,1920,22,Metro.WHITE)
+	_text(stage,"Transcendence boosts both bonuses by %d%% while both colors have %d or more synergy points." % [roundi((DB.TRANSCENDENCE_MULT-1.)*100),DB.POINTS],0,1036,1920,24,SOFT,false)
 
 func hero_name() -> String:
 	return Run.CHARACTERS[hero].name.to_upper()
@@ -268,9 +301,7 @@ func _paint_card(c: Control, i: int):
 	_text(c,data[0].to_upper(),15,460,464,32,Metro.INK if focus else Metro.WHITE)
 	var index := 0
 	for stat in data[5]:
-		var v: float = data[5][stat]*(1.25 if lit else 1.)
-		var amount := v if stat=="armor" else v*100
-		var value := ("+" if v>0 else "")+String.num(amount,2).trim_suffix(".0")+("" if stat=="armor" else "%")
+		var value := DB.format_bonus(stat,DB.bonus(id,stat,lit))
 		var y := 519+index*37
 		Metro.stop(c,Vector2(45,y-9),color,7)
 		_text(c,DB.STATS[stat],67,y,275,24,Metro.WHITE,false,HORIZONTAL_ALIGNMENT_LEFT)
@@ -284,6 +315,6 @@ func _paint_card(c: Control, i: int):
 		var x := 30+222*j
 		c.draw_rect(Rect2(x,631,211,47),ink.darkened(.81))
 		Metro.stop(c,Vector2(x+20,654),ink,8)
-		var points := str(Run.synergy_points(hue))+"/6" if live and hero==Run.character else "6"
+		var points := (str(Run.synergy_points(hue))+"/" if live and hero==Run.character else "")+str(DB.POINTS)
 		_text(c,hue.to_upper()+" "+points,x+31,662,176,17,ink)
 

@@ -1,4 +1,7 @@
 extends RefCounted
+const TRANSCENDENCE_MULT := 1.25
+const REQUIRED_TIER := 2
+const POINTS := preload("res://scripts/run/synergies.gd").TIERS[REQUIRED_TIER-1]
 ## Stable indices are also used for the animated costume layers.
 const PATHS := {
 	"protagonist":["deadeye","bulletstorm","phantom"],
@@ -31,7 +34,14 @@ const FORMS := {
 }
 const STATS := {"crit":"Crit chance","crit_dmg":"Crit damage","fire_rate":"Attack speed","mag":"Capacity","dash_cd":"Dash cooldown","move":"Move speed","spread":"Base spread","ability_area":"Augment area","ability_cd":"Augment cooldown","light_res":"Light resistance","dmg":"Attack damage","armor":"Armor","max_health":"Max health","heal_recv":"Healing received","ability_dmg":"Augment damage","max_shield":"Max shield","shield_regen":"Shield regen","equip_cd":"Equipment cooldown"}
 
+static func bonus(id: String, stat: String, ascended: bool) -> float:
+	return FORMS[id][5][stat] * (TRANSCENDENCE_MULT if ascended else 1.)
+
+static func format_bonus(stat: String, value: float) -> String:
+	var amount := value if stat=="armor" else value*100.
+	return ("+" if value>0 else "")+String.num(amount,2).trim_suffix(".0")+("" if stat=="armor" else "%")
+
 static func attuned(id: String, build) -> bool:
 	var row: Array = FORMS[id]
-	return build.tier(row[3]) >= 2 and build.tier(row[4]) >= 2
+	return build.tier(row[3]) >= REQUIRED_TIER and build.tier(row[4]) >= REQUIRED_TIER
 
