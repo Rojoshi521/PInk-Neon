@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pink Neon • Boss design book</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#0e0d1b;color:#f7f3fa;max-width:1250px;padding:24px;font:16px/1.5 system-ui;--accent:#ff866e}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #343047;padding-bottom:18px}b,a,small{color:var(--accent)}small,header{font:bold 13px monospace;letter-spacing:1px}a{color:#73eee7}button{border:1px solid #393349;background:#191727;color:inherit;cursor:pointer;border-radius:9px;padding:10px 16px;font:inherit;text-align:left}button:hover,button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,#171328)}nav{margin:22px 0}h1{font-size:clamp(38px,6vw,68px);letter-spacing:-.05em;line-height:1;margin:10px 0}h2{letter-spacing:-.03em;margin:0}p{margin:8px 0 16px;color:#d1cbdf}main,.notes{display:grid;grid-template-columns:1.18fr 1fr;gap:20px}.panel{border:1px solid #353148;border-radius:16px;background:#161427;padding:20px}svg{width:100%;display:block}#moves{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:14px 0}#moves button{padding:9px 12px;font-weight:650}#moves small{display:block;font:12px monospace;margin-top:4px}.row{justify-content:space-between}.stat{font-size:21px;font-weight:bold}.stat small{display:block;font-size:11px;color:#b7accb}.notes{margin:20px 0}.legend{font:13px monospace;color:#c6bed8}input{accent-color:var(--accent);width:140px}footer{color:#b7accb;font-size:14px}#detail{border-left:3px solid var(--accent);padding-left:16px}#detail p{margin:7px 0}summary{cursor:pointer;color:#8eeadd}article{border-top:1px solid #37324c;padding-top:12px;margin-top:12px}@media(max-width:850px){main,.notes{grid-template-columns:1fr}body{padding:12px}.panel{padding:14px}}@media print{body{background:white;color:black}.panel{background:white}p,footer,b,small{color:black}nav,button{display:none}article{break-inside:avoid}}
+</style>
+<header><span style="color:#ff71b9">PINK NEON &nbsp; / &nbsp; BOSS DESIGN &nbsp; 01</span><a href="../art_reference/boss-concepts-01.png">View character sheet ↗</a></header>
+<nav><button onclick="selectBoss(0)">01 &nbsp; Pinch</button><button onclick="selectBoss(1)">02 &nbsp; Madame Static</button><label style="margin-left:auto">Combat clock &nbsp; <input type="range" id="clock" min="0" max="30" value="12" oninput="render()"> <output id="minutes"></output></label></nav>
+<small id="tag"></small><h1 id="name"></h1><p id="pitch"></p>
+<main><section class="panel"><div class="row"><h2 id="arena"></h2><small>9 × 9 &nbsp; / &nbsp; SAMPLE CAST</small></div>
+<svg viewBox="0 0 540 320" id="map" role="img" aria-label="Isometric floor plan showing the selected attack"></svg>
+<div class="legend">B &nbsp;Boss &nbsp; · &nbsp; P &nbsp;Player &nbsp; · &nbsp; <span style="color:#ff828e">▰ Danger</span> &nbsp; · &nbsp; <span style="color:#68f3d3">◇ Escape option</span></div>
+<p id="cell"></p><small>ARENA RULE</small><p id="rule"></p></section>
+<section class="panel"><div id="stats" class="row"></div><div id="moves"></div><div id="detail" aria-live="polite"></div></section></main>
+<div class="notes"><section class="panel"><small>PASSIVE</small><h2 id="passive"></h2><p id="trait"></p><small>PHASE CHANGE</small><p id="phase"></p></section>
+<section class="panel"><small>ATTACK ORDER</small><p id="rotation"></p><small>READABILITY & SOUND</small><p id="sound"></p><small>FIRST PLAYTEST</small><p id="test"></p></section></div>
+<details><summary>Compare all attacks for this boss</summary><div id="all"></div></details>
+<footer><p>Design proposal • The two bosses can alternate with Rampage and DJ Prism without extending the run. Keep the existing rewards, prestige and victory flow. Base stats are tuning targets. The clock applies the normal +3.5% HP and +2% damage per minute before player defenses, without Black Market. Move buttons show base damage. Speed uses the existing chase speed units.</p>
+<p>All timings are real seconds at the current doubled boss rate. Apply that rate once. Recovery begins after the last hit. One hit per marked area per beat, with overlapping areas capped at one hit per beat. Lock aim at the warning unless stated. Dash or walk out of marked tiles. Never require a specific chip, ranged attack or available dash.</p>
+<p>Both cells use flat, connected floors. Player entry (7,7), boss entry (3,3), with (0,0) at the top. Diagrams show a mid-fight example with the boss at (4,4). Keep signs and machines outside collision. Give the player 0.7 s before the opening tell. If out of reach for 1 s, use the ranged opener. Queue each HP trigger once, finish the current move, then allow one normal attack between pending ultimates. Clear warnings, decoys and floor effects on defeat. Attribute every hit to its boss and log the move separately.</p></footer>
+<script>
+const bosses=[
+{title:'Pinch',tag:'ROUND 10 OPTION   /   ARCADE GRAPPLER',color:'#ff886e',hp:3800,speed:205,arena:'The Prize Pit',
+pitch:'A furious claw machine on crab legs. Bait a grab, make him catch his own machinery, then crack the prize dome.',
+cell:'Four brass prize chutes (C) sit at (1,4), (4,1), (7,4) and (4,7). Twin ticket belts cross the center. The gold tiles mark the belts. The glass arcade cabinets sit beyond the rim.',
+rule:'Belts normally stay still. During Ticket Rush only, arrows show the active belt. A chute catches a missed grab without blocking the player. Each chute resets after 6 s. A dark chute cannot catch.',
+passive:'Tilt!',
+trait:'A claw that hits a ready chute jams. Pinch drops both arms for 1.6 s and takes 30% more damage from every angle. His coin slot flashes gold. No armor or damage resistance outside this window.',
+phase:'At 50% HP the glass cracks and the second claw joins Double Tap. Jackpot runs once at 65% and once at 30%. The second draw reverses the capsule order.',
+rotation:'Prize Drop → Long Arm → Double Tap → Ticket Rush → Long Arm → Coin Spill. Double Tap needs a target within two tiles. Slide toward the target between moves.',
+sound:'Each claw clicks twice before closing. Chutes show an open jaw when ready. The jackpot bell plays three descending notes. Every capsule carries a different symbol.',
+test:'Can a beginner bait a jam without taking the grab? Check that a jam cancels the next hit and that a caught player can escape before the next attack. Aim for 10–16 s against a strong round 10 kit.',
+moves:[
+['Prize Drop',.75,14,'explosive',.4,'Three capsule shadows appear on a diagonal starting at the player. All land together and burst once.','Step one tile across the line. The shadows stop tracking immediately.'],
+['Long Arm',.65,12,'melee',.55,'A dotted line projects one claw up to four tiles in a straight lane. The first player hit is pulled one tile toward Pinch. A missed claw can latch onto a chute behind the target.','Line up with a lit chute and sidestep on the second click. A successful pull has no follow-up stun.'],
+['Double Tap',.5,13,'melee',.45,'One claw snaps across a two-tile front arc. Below half HP the other claw hits the opposite arc 0.55 s later. Both arcs are marked separately.','Move around the side. Stay on the first arc after it closes to evade the second.'],
+['Ticket Rush',.8,16,'melee',.5,'One belt lights up. Pinch rushes to its far chute in 0.6 s. The belt nudges anyone on it half a tile along the marked direction.','Cross the single lit lane before the arrows fill. The other belt stays still.'],
+['Coin Spill',.6,9,'explosive',.35,'Eight giant tokens bounce onto marked spots around Pinch. They burst simultaneously. The boss briefly stands still.','Stay close to the dome or step through a gap between tokens.'],
+['Jackpot',1,15,'explosive',1.2,'Three draws hit 0.95 s apart. Red stars hit the outer rim, yellow bars hit both belts, blue diamonds hit the central 3×3. Show the next symbol in the dome. The map shows the belt draw.','Stand in the inner corners off the belts, such as (2,2). After the last draw the dome opens for 1.2 s with the same 30% damage bonus as a jam.']
+]},
+{title:'Madame Static',tag:'ROUND 20 OPTION   /   BROADCAST CONTROLLER',color:'#ce9aff',hp:4600,speed:250,arena:'Channel Zero',
+pitch:'A television host with cable tentacles. Follow her live signal, cut a broadcast and turn the studio lights against her.',
+cell:'Four floor relays (R) sit at (2,2), (2,6), (6,2) and (6,6). Violet floor tiles mark the studio axes. CRT stacks and an ON AIR sign frame the back wall. The central mixing floor stays clear.',
+rule:'Before a broadcast one relay shows a white plug. Stand there for 0.35 s to mute that broadcast. One use per broadcast. A muted relay stays dark until another lights up. Relay pads never block movement.',
+passive:'Live Feed',
+trait:'Channel Surf and Signal Lost power a relay 1.4 s before the first hit. Muting cancels Channel Surf or removes the last two Signal Lost beats. Madame Static then flickers and takes 25% extra damage for 1.25 s. Stepping away early resets the hold.',
+phase:'Signal Lost starts at 60% and 30% HP. Below 45%, Dead Air adds a second decoy and Scan Line can reverse direction. The real screen always shows a solid smile.',
+rotation:'Scan Line → Cable Whip → Channel Surf → Dead Air → Test Pattern → Cable Whip. When outside two tiles, swap Cable Whip for Scan Line. Do not repeat the same scan direction twice in a row below 45%.',
+sound:'A clean tuning note comes from the real screen. Copies hiss and have dashed mouths. Orange uses a boot icon, blue a short ruler, purple an hourglass. Never hide the HUD or fake the player’s controls.',
+test:'Can players find the real screen with audio muted? Check every pattern with dash unavailable, verify pink light synergies and test a relay hold on the last eligible frame. Aim for 10–16 s against an optimized round 20 kit.',
+moves:[
+['Scan Line',.8,12,'beam',.35,'One bright scan crosses a three-row band, one row every 0.4 s. The first row locks to the player and a chevron points to the next two. One hit maximum per sweep.','Step behind the first line. The preview marks the whole sweep.'],
+['Cable Whip',.55,16,'melee',.45,'Two cable tips rise and strike a forward V up to three tiles away. Bright jack plugs mark the endpoints.','Move down the middle of the V or behind her.'],
+['Channel Surf',1.4,0,'light',.45,'One marked half of the floor emits a single existing light effect at half normal duration. Cycle orange slow, blue range reduction, purple cooldown slowdown. Respect resistance and pink synergy.','Cross the center stripe or hold the white relay to cancel the pulse. Keep the live relay in the safe half.'],
+['Dead Air',.9,14,'beam',.45,'A decoy screen appears on a side pad. The real screen fires a straight beam through the player’s marked position. Fake beams use dashed outlines and deal zero damage. Copies fade after the shot.','Read the solid smile and leave its solid lane. Decoys have no collision and cannot steal auto-aim.'],
+['Test Pattern',.85,13,'beam',.4,'Alternating 2×2 blocks flash in a checkerboard pattern, then discharge once. A white border marks the harmless blocks.','Step into any dark block. There is no second pulse.'],
+['Signal Lost',1.4,11,'beam',1,'Three studio quadrants discharge per beat. A white frame marks the safe quadrant. Three beats, 1.25 s apart, rotate the safe quadrant one step clockwise. The center row and column stay safe. The second cast rotates counterclockwise.','Follow the white frame, stay in the center cross or mute the white relay in the first safe quadrant. The preview shows beat one.']
+]}]
+const $=id=>document.getElementById(id)
+let boss=0,move=0
+function selectBoss(i){boss=i;move=0;render()}
+function choose(i){move=i;render();$('moves').children[i].focus()}
+function hazard(x,y){
+ const a=Math.abs(x-4),b=Math.abs(y-4)
+ return boss?[y>=5&&y<=7,a===b&&a<=3&&y>4,x>4,x===y&&x>4,((x>>1)+(y>>1))%2===0,x!==4&&y!==4&&!(x<4&&y<4)][move]:
+ [x===y&&x>=5&&x<=7,y===4&&x>4,y>4&&y<=6&&a<=1,y===4,Math.max(a,b)===2&&[0,2].includes(Math.min(a,b)),x===4||y===4][move]
+}
+function diagram(){
+ const p=(boss?[[5,5],[5,5],[5,3],[5,5],[5,5],[5,5]]:[[5,5],[6,4],[5,5],[6,4],[6,6],[6,4]])[move]
+ const escape=(boss?[[5,4],[4,5],[4,3],[4,5],[5,6],[4,5]]:[[5,4],[6,3],[6,5],[6,5],[5,6],[6,3]])[move]
+ const point=(x,y)=>[270+(x-y)*28,42+(x+y)*14]
+ let tiles='',labels=''
+ for(let x=0;x<9;x++)for(let y=0;y<9;y++){
+  const [u,v]=point(x,y),a=Math.abs(x-4),b=Math.abs(y-4)
+  const pad=boss?a===2&&b===2:a+b===3&&a*b===0
+  const live=boss&&pad&&x===2&&y===2&&[2,5].includes(move)
+  const fill=hazard(x,y)?'#a62d52':a*b===0?(boss?'#533785':'#78502b'):'#2a2746'
+  tiles+='<path d="M'+u+' '+(v-14)+'l28 14 -28 14 -28 -14Z" fill="'+fill+'" stroke="'+(hazard(x,y)?'#ff8791':'#50486c')+'"/>'
+  if(pad)labels+='<g transform="translate('+u+' '+v+')"><ellipse rx="15" ry="10" fill="'+(live?'white':boss?'#bd9afa':'#ffc65a')+'"/><text y="5">'+(live?'⚡':boss?'R':'C')+'</text></g>'
+ }
+ const marker=(xy,t,c)=>{const [x,y]=point(...xy);return '<g transform="translate('+x+' '+y+')"><circle r="12" fill="'+c+'" stroke="#100f20" stroke-width="2"/><text y="5">'+t+'</text></g>'}
+ const [u,v]=point(...escape)
+ const diamond='<path d="M'+u+' '+(v-9)+'l17 9 -17 9 -17 -9Z" fill="none" stroke="#68f3d3" stroke-width="3"/>'
+ return '<g text-anchor="middle" font-family="monospace" font-weight="bold" font-size="14" fill="#111021">'+tiles+labels+diamond+marker([4,4],'B',bosses[boss].color)+marker(p,'P','#fff')+'</g>'
+}
+function render(){
+ const d=bosses[boss],t=Number($('clock').value)
+ document.body.style.setProperty('--accent',d.color)
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===boss))
+ for(const k of ['tag','pitch','arena','cell','rule','passive','trait','phase','rotation','sound','test'])$(k).textContent=d[k]
+ $('name').textContent=d.title
+ $('minutes').textContent=t+' min'
+ $('stats').innerHTML=[[d.hp,'BASE HP'],[Math.round(d.hp*(1+t*.035)),'SCALED HP'],[d.speed,'SPEED'],[(1+t*.02).toFixed(2)+'×','DAMAGE']].map(([v,k])=>'<div class="stat"><small>'+k+'</small>'+v+'</div>').join('')
+ $('map').innerHTML=diagram()
+ $('moves').innerHTML=d.moves.map(([n,w,h,k],i)=>'<button aria-pressed="'+(i===move)+'" onclick="choose('+i+')">'+n+'<small>'+w+' s tell · '+(h?h+' '+k:'light effect')+'</small></button>').join('')
+ function describe([n,w,h,k,r,f,c]){
+ return '<h2>'+n+'</h2><small>'+w+' s warning · '+r+' s recovery'+(h?' · '+(h*(1+t*.02)).toFixed(1)+' per hit':' · no direct damage')+'</small><p>'+f+'</p><p><b>Counterplay</b> &nbsp;'+c+'</p>'
+ }
+ $('detail').innerHTML=describe(d.moves[move])
+ $('all').innerHTML=d.moves.map(m=>'<article>'+describe(m)+'</article>').join('')
+}
+render()
+</script></html>

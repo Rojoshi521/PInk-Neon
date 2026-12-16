@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pink Neon • Four boss encounters</title>
+<style>
+*{box-sizing:border-box}body{--accent:#e6aeff;background:#100f1b;color:#fbf5ff;font:16px/1.52 system-ui;margin:auto;max-width:1230px;padding:24px}h1,h2,h3,p{margin:0}h1{font-size:clamp(38px,6vw,68px);line-height:1.1;letter-spacing:-.05em;margin:8px 0}h2{letter-spacing:-.035em;font-size:26px}h3{font-size:19px}p{color:#d3cfe0;margin:8px 0 16px}small,header{font:700 13px/1.5 monospace;letter-spacing:.08em;color:var(--accent)}b{color:#fff}a{color:var(--accent)}header,.line,nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}header{border-bottom:1px solid #383149;padding-bottom:14px;color:#ff7dba}nav{margin:20px 0}button{font:inherit;background:#221e33;border:1px solid #413655;color:#eeeafa;padding:10px 13px;border-radius:9px;cursor:pointer;text-align:left}button:hover,button:focus-visible,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:#312942}nav button{flex:1;white-space:nowrap;text-align:center;font-weight:bold}input{accent-color:var(--accent)}main,.notes{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}section,details{padding:20px;background:#191728;border:1px solid #36314a;border-radius:16px;min-width:0}summary{color:var(--accent);cursor:pointer}.map{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;max-width:425px;margin:20px auto}.tile{display:grid;place-items:center;position:relative;border:1px solid #ffffff18;aspect-ratio:1;border-radius:5px;font:bold clamp(12px,2.3vw,20px) monospace;background:#29273d;color:#edeafa;padding:0}.ivory{background:#f1e9d9;color:#211d32}.black{background:#080711}.high{background:#356075;border-bottom:4px solid #1f4657}.ramp{background:#236858}.pool{background:#748835}.can{background:#4e5244}.drain{background:#245269}.danger:after{position:absolute;inset:0;content:'';border:2px solid #ff536d;background:repeating-linear-gradient(135deg,#ff466642 0 4px,transparent 4px 8px);border-radius:4px;pointer-events:none}.escape{outline:3px solid #53ffc7;outline-offset:-3px}.tile.live{box-shadow:0 0 16px var(--key);background:var(--key);color:#111;z-index:1}.legend{font-size:14px;color:#bfb8d2}.stats{display:flex;gap:22px;flex-wrap:wrap}.stats b{font-size:23px;display:block}.stats small{font-size:11px}#moves{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:18px 0}#moves small{display:block;font-size:11px;letter-spacing:0}#focus{border-left:3px solid var(--accent);padding-left:15px}article{margin-top:16px;padding-top:15px;border-top:1px solid #383148}footer{font-size:14px;color:#b9b2cb;margin:18px 0}.art{width:100%;max-height:470px;object-fit:contain}#legend{margin-top:8px}#pitch{max-width:80ch;font-size:18px}#keys button{padding:5px 10px;font-size:14px;margin:3px}@media(max-width:820px){main,.notes{grid-template-columns:1fr}body{padding:12px}section{padding:14px}}@media print{button,nav,header,input{display:none}body{print-color-adjust:exact}article,section{break-inside:avoid}}
+</style>
+<header><span>PINK NEON &nbsp; / &nbsp; ENCOUNTER BOOK &nbsp; 02</span><span>DESIGN PROPOSAL</span></header>
+<nav id="bosses"></nav>
+<div class="line"><small id="round"></small><label>Combat clock &nbsp;<input id="clock" type="range" min="0" max="30" value="12"> <output id="time"></output></label></div>
+<h1 id="name"></h1><p id="pitch"></p>
+<main><section><div class="line"><h2 id="cell"></h2><small>9 × 9 &nbsp; / &nbsp; TOP VIEW</small></div>
+<div id="board" class="map"></div><div class="legend">B · Boss &nbsp; P · Player &nbsp; <span style="color:#ff8799">▧ Attack</span> &nbsp; <span style="color:#53ffc7">□ Escape or counter</span></div>
+<div id="legend" class="legend"></div><div id="keys"></div><p id="layout"></p></section>
+<section><div class="stats" id="stats"></div><div id="moves"></div><div id="focus" aria-live="polite"></div><div id="step"></div></section></main>
+<div class="notes"><section><small>FIGHT RULE</small><h2 id="passive"></h2><p id="rule"></p><small>PHASE TWO</small><p id="phase"></p></section>
+<section><small>ATTACK ORDER</small><p id="order"></p><small>ART & SOUND</small><p id="style"></p><small>FIRST PLAYTEST</small><p id="test"></p></section></div>
+<section id="sodas" hidden><small>THE FOOD COURT / SUMMONS</small><h2>Six flavors</h2><p>Each can rolls out of the return slot, lands on a marked tile and sprouts arms and feet with a pull-tab pop. The icon on the can also appears on its landing marker. Select a flavor to preview its single drop.</p><div id="flavors"></div><p>Each can has 45 base HP and lasts up to 12 s. No contact damage, loot or extra wave credit. Track damage by flavor. Clear all cans and pending drops when Sold Out falls for good.</p></section>
+<details><summary id="more"></summary><div id="all"></div></details>
+<details id="portrait"><summary>Sold Out · Yellow cabinet and twin soda cannons</summary><img class="art" alt="Yellow Sold Out concept" src="../art_reference/boss-concepts-03/01-SOLD-OUT-YELLOW.png"></details>
+<footer>These are proposed encounters. Select a boss and a move to see its example footprint. The floor diagrams use grid coordinates, with (0,0) at the upper left. The diagrams show individual beats during combat. Player entry is (7,7), initially safe. Each warning locks its aim when it appears. Clock scaling uses +3.5% HP and +2% damage per minute before defenses, without Black Market. Buttons show base damage. Timings are real seconds at the current boss pace. Keep the existing boss rewards and unlocks. All four use one health bar each.</footer>
+<script>
+const keys=[[1,2],[3,2],[5,2],[7,2],[2,5],[6,5]]
+const colors=['#ff657b','#ffaa4d','#70aaff','#d289ff','#73f69b','#ff8bcd']
+const cans=[[1,1],[4,1],[7,1],[1,4],[7,4],[1,7],[4,7],[7,6]]
+const same=(a,b)=>a[0]===b[0]&&a[1]===b[1]
+const at=(a,x,y)=>a.some(p=>same(p,[x,y]))
+const deck=(x,y)=>((x===2||x===6)&&y>=1&&y<=7)||((y===1||y===3||y===5||y===7)&&x>=2&&x<=6)
+const ramps=[[1,1],[7,1],[1,7],[7,7]]
+const drains=[[1,2],[7,2],[1,6],[7,6]]
+const flavors=[
+ ['★','Red · Cherry Bomb','Flashes for 1.2 s, then bursts for 12 damage on its tile. Defeat it first to cancel the blast.',2,3],
+ ['»','Orange · Orange Rush','Lines up a straight dash for 1.1 s. Sidestep for a clear shot while it skids to a stop. Deals 9 damage.',6,3],
+ ['◆','Blue · Blue Freeze','Gives one other can a 20 HP bubble. Pop the blue can to remove it. Sold Out cannot receive the shield.',1,4],
+ ['◎','Purple · Grape Trap','Marks one tile for 1.3 s, then leaves sticky syrup for 2 s. It slows movement by 20% without stacking.',7,4],
+ ['+','Green · Lime Aid','Channels for 2 s to restore 15 HP to one other can. Never heals Sold Out or revives a defeated can.',2,6],
+ ['♥','Pink · Bubble Pop','Blows a slow bubble that bounces off one wall and deals 8 damage. A single hit pops it safely.',6,6]
+]
+let flavor=0
+const groups=[
+{name:'Crescendo',cell:'The Ivory Hall',round:20,hp:4700,speed:'185',accent:'#e3a5ff',
+pitch:'Every step can play a note. Pick the next attack yourself, then turn the melody against the piano.',
+legend:'♪ Trigger key · Select any note to light it and preview its response. Plain keys are safe to walk on.',
+layout:'Two octaves of long ivory floor tiles with shorter raised-looking black inlays in groups of two and three. All keys are flush with the floor. Six inset notes show a dim symbol before use. Foot pressure illuminates the whole key and the matching tooth in his grin.',
+passive:'Call and Response',
+rule:'Entering a marked tile plays its note once. The response comes from Crescendo. One note can wait while he finishes a cast. Extra steps play quiet clicks without adding danger. A used key rests for 4 s and needs a fresh step. Trigger three different colors in a row to jam his keyboard for 1.6 s and deal 25% extra damage. Repeats restart the chain. A rest between notes is fine.',
+phase:'Below 50% the last note leaves a ghost of its warning for 1 s. On the next repeat of that same color the ghost echoes at the old location for half damage, with a fresh warning. Never stack both hits on the same player. Final Chord triggers at 65% and 30%.',
+order:'Open with Key Sweep. Take one player note between normal actions. After 3 s without a note, lift and illuminate a key automatically, then play its response. Automatic notes leave the player’s three-color chain alone. Alternate bass and treble sides for Key Sweep.',
+style:'Black lacquer piano, ivory grin, floating gloves and gold trim. The baton points at the active key before each cast. A distinct pitch and floor glyph identify each color. Reserve the name Crescendo for the guide, health bar and art.',
+test:'Try crossing all six keys in one dash. Only one pending response should remain. The six colors are musical triggers. They never apply a second automatic light debuff.',
+moves:[
+['Red · Hammer',1.25,19,'A red mallet stamps the exact key you played. A heavy hammer drops on that tile.','Move to either neighboring ivory tile after the lock.','0.45 s recovery'],
+['Orange · Glissando',1.4,13,'A row of keys depresses from left to right, one every 0.32 s. The orange arrows show direction.','Step into the next row or cross behind the moving edge.','Once per sweep · 0.5 s recovery'],
+['Blue · Cross Staff',1.55,15,'A plus sign expands through the key. Its row and column sound together.','Exit diagonally into a corner of the cross.','One hit at the intersection · 0.55 s recovery'],
+['Purple · Echo',1.2,11,'A violet double note strikes the marked tile twice, 1.1 s apart. Both hits stay at the original tile.','Leave the key and keep it clear until the second flash.','11 per pulse · 0.4 s recovery'],
+['Green · Rest',1.4,14,'The eight keys around the green note pop up. The played key stays silent.','Stand still on the green key. A clean hold cuts the cooldown of all other keys by 1 s.','One bonus per cast · 0.55 s recovery'],
+['Pink · Duet',1.35,12,'Both gloves fire along the two marked columns, one through the note and one through its mirror.','Move into the unlit space between them.','One hit maximum · 0.5 s recovery'],
+['Key Sweep',1.35,14,'A gloved hand sweeps one striped row across the stage. Watch which glove rises.','Move off the indicated row. The rest of the keyboard remains playable.','0.6 s recovery'],
+['Final Chord',1.8,16,'The last three notes rise on the music stand. Their columns strike in order, 1.4 s apart. Missing notes default to red, blue and pink. The center column stays silent.','Read all three marks before the first beat. The example plays red, blue and pink. Keyboard triggers pause during the solo.','16 per beat · 1.5 s recovery',3]
+]},
+{name:'Toxolotl',cell:'The Spillway',round:30,hp:5050,speed:'210',accent:'#baf569',
+pitch:'Fight above a mutant axolotl’s nest, bait his spit onto one bridge, then cut across another to interrupt his healing.',
+legend:'═ Elevated bridge · ↗ Ramp · ≈ Lower pool · ◉ Flush valve · Dark tiles are the lower service floor.',
+layout:'Four crossbridges share two raised side spans, with a ramp at each corner. The lower floor passes beneath the grates. A circular pool sits below the middle two bridges. A valve on each side span drains the pool. The outside service lanes stay dry.',
+passive:'Regen Pool',
+rule:'Toxolotl swims in the pool and lifts his head through an open bay for every attack. His head and lower body share health. Let melee builds hit his gills from the nearest bridge edge or from the dry bank. During a heal, stand on either lit valve for 0.4 s to flush the pool, remove every bridge puddle and expose his gills for 1.8 s at +30% damage.',
+phase:'At 50% he grows a second throat sac. The second spit now lands on a different span after a separate 1.4 s warning. Cap active acid at three tiles total. Regen Pool triggers at 65% and 30% with no repeat after healing.',
+order:'Open with Acid Arc → Tail Wash → Bubble Mine → Acid Arc → Breach. If everyone is downstairs, switch the next spit to the lower floor. Finish a cast before starting a heal. No other attacks during the valve window.',
+style:'Pink gills flare before a spit. Yellow-green acid hisses. A bright vertical splash marker shows exactly which deck gets hit. When a player walks underneath, fade the upper deck locally and outline their feet.',
+test:'Bridges are 54 px above ground. Track surface and tile together so acid cannot hit through a deck. Use a separate shared-health gill target at bridge height. Flood-fill after each proposed puddle to preserve a dry route to a valve, a ramp and an attack position. Reject a drop that cuts one off.',
+moves:[
+['Acid Arc',1.5,13,'A glob lands on the targeted bridge tile and leaves a pool for 4 s. The lower floor directly below stays safe.','Follow the dotted arc and move along the bridge before the ring fills.','Pool deals 4 every 0.75 s after landing · 0.5 s recovery'],
+['Tail Wash',1.65,16,'His tail sweeps a short section of one side span. A rising ripple previews the whole section.','Move onto a crossbridge or take the ramp. The splash never pushes a player off the deck.','0.65 s recovery'],
+['Bubble Mine',1.6,12,'Two floating bubbles tether themselves to separate bridge tiles. Each pops after its warning or bursts harmlessly to one direct hit.','Shoot a bubble or take the neighboring route. Neither bubble leaves acid.','0.5 s recovery'],
+['Breach',1.5,20,'He leaps up through the center gap and lands against one marked bridge edge. His head stays there after the impact.','Step aside, then punish his exposed gills from either elevation.','1.5 s exposed · no bonus damage'],
+['Undertow',1.5,12,'The lower pool churns and pulls toward its center for 0.6 s, then pulses once. Only lower-floor targets are affected.','Follow the dry perimeter or climb either nearby ramp.','Replaces Tail Wash against lower targets · 0.6 s recovery'],
+['Regen Pool',4.5,0,'He retracts into the pool. Both valves shine. At the end of the channel he recovers 6% max HP unless interrupted. Acid fades immediately on both valve paths.','Reach one valve and hold for 0.4 s, or deal 5% max HP to his exposed sacs to interrupt from the bank.','No passive healing · 0.8 s recovery if successful']
+]},
+
+{name:'Sold Out',cell:'The Food Court',round:10,hp:3950,speed:'155',accent:'#ffd456',
+pitch:'The tallest model in Pink Neon is also the easiest to topple. Bait him into falling flat, then attack the exposed service panel.',
+legend:'▤ Floor drain · ▪ Painted queue line · Striped tiles show the next impact.',
+layout:'A shuttered midnight food court with yellow queue lanes, a giant illuminated menu on the back wall and four grated drains. Food stalls and chairs stay beyond the playable rim. Leave a clear four-tile runway along each axis.',
+passive:'Out of Stock',
+rule:'Five shelves behind glass show five charges. Firing either cannon spends one charge per volley. When the last shelf goes dark, Sold Out has to tip forward to dislodge the next load. His own shadow previews the exact impact. He takes 35% extra damage while face-down for 1.8 s and restocks when upright. Any left-over soda drains before the slam.',
+phase:'The first time HP drops strictly below 50%, Six-Pack takes priority over pending attacks. Finish any committed impact, then eject all six flavors together. If a hit also crosses 30%, delay Soda Surge until the opening wave has had 3 s to act. Soda Surge still triggers at 65% and 30%. Keep the full tip warning.',
+order:'Open with Can Cannon → Fountain Jet → Sugar Spill → Can Cannon → Loose Change → Tip Over. The coin move spends a charge by ejecting a jammed can. Retake the center lane before committing if the cabinet would land outside the arena.',
+style:'Bright yellow enamel, cream stripe, five shelves, two turquoise soda cannons and chrome feet. Target a 440 px upright silhouette at gameplay scale, or 15% taller than the tallest measured character if greater. Pivot around the front feet. Fade the body when it obscures the player, preserve the floor outline and keep a reachable lower hitbox.',
+test:'Try a corner bait, a close-range character and a player behind his cabinet. Zoom out enough to see the whole warning. Match the prone hurtbox to the fallen cabinet. Never trap the player underneath or let the cabinet block an exit.',
+moves:[
+['Can Cannon',1.2,13,'One pull tab snaps up. A fizzy can travels along the locked line and bursts on its marked final tile.','Cross the line after the click. A direct hit and the burst share one damage limit.','0.4 s recovery'],
+['Fountain Jet',1.5,10,'The other cannon sprays a continuous stream across one warned lane for 0.7 s. Foam pushes toward the back wall.','Move through a gap beside the stream. Its aim freezes before it starts.','One hit per cast · 0.5 s recovery'],
+['Sugar Spill',1.3,8,'Two cans burst and leave syrup for 3 s. Each patch slows movement 20% for 0.6 s. A hit on a drain leaves no syrup.','Stand near a drain during aim, then step off. Avoid the rings before impact.','No stacking slows · 0.5 s recovery'],
+['Loose Change',1.4,12,'The return slot spits a fan of gold coins down three marked lanes. A crackling tray shows the gaps.','Take the lane between two streams or slip behind him.','One hit per fan · 0.45 s recovery'],
+['Tip Over',1.8,26,'Both front feet plant. The cabinet rocks twice, locks direction and falls forward over a two-by-four rectangle. Damage happens once at contact.','Exit sideways. Circle to the flashing service hatch while he lies flat. Any hit on the cabinet gets the bonus.','1.8 s vulnerable · 0.6 s stand-up'],
+['Soda Surge',1.6,12,'Both cannons shake and sweep the two outside lanes. After the spray clears he turns toward the center and starts a full Tip Over warning.','Stand between the jets, then move sideways as the shadow locks. Use the second diagram to see the landing.','12 for spray, 26 for slam · normal prone window',2],
+['Auto Vend',1,0,'At 5 seconds, then every 8 seconds, dispense one can from a shuffled set of six. Use each flavor once before reshuffling. A can unfolds 1 s after landing. The slot runs separately from the five cannon charges.','Read the glowing slot and hit the can as soon as it lands. Delay a drop during a slam. Skip the timer tick if three or more cans are active.','Continues in both phases'],
+['Six-Pack',1.5,0,'Once below 50%, the slot lights all six icons. Recall earlier cans and cancel any pending single drop. Launch six fresh cans together, one of each color. All six unfold simultaneously after 1.5 s. Restart Auto Vend 8 s later.','Stay in the open middle lane and pick a target. Sold Out pauses for 3 s while the cans wake up. Support cans act first. Stagger offensive warnings by 0.6 s.','One wave per fight · no repeat on healing']
+]},
+{name:'Rummage',cell:'The Rotten Mile',round:10,hp:3500,speed:'245',accent:'#bafa55',
+pitch:'Eight open cans, one mutant raccoon. Read the rattling lids, catch him on the way out and turn his escape route into a trap.',
+legend:'▥ Open can · ! Real exit · ? Decoy · A green outline marks a chance to hit him.',
+layout:'A greasy alley behind a night market. Eight open dented cans sit in a loose ring. Split garbage bags, grimy puddles, buzzing flies and old takeout signs line the edge. Keep the middle clear. The cans have no solid collision and never block attacks.',
+passive:'Whack-a-Mole',
+rule:'He dives into one can and surfaces at another after at most 0.65 s underground. Only the true can shows three striped tails and makes three metallic knocks. Hit that can once during the 1.4 s rattle to pop him out stunned for 1.5 s with +25% damage. Otherwise he climbs out and attacks. He remains hittable for at least 2.4 s after every normal emergence.',
+phase:'Below 50%, two false cans rattle with flies and a single knock. Wrong guesses lose time but deal no damage. Dumpster Dive at 65% and 30% offers three chances to catch him. Catch him once to cancel all remaining hops.',
+order:'Start above ground near the top can. Lid Toss → Can Hop → Tail Fan → Scrap Magnet → Can Hop → Garbage Burst. Choose a different can within two tiles of the player whenever possible, never repeat the last exit and never emerge directly under the player. If no close can exists, extend the warning to cover approach time.',
+style:'A dented gold cap crown, three lime-tipped tails and a big orange magnet. The true can rocks left, right, left. Fake lids just vibrate. Auto-aim, melee, summons and area effects can all register the catch. Show a small star over a successful bonk.',
+test:'Keep his health, status timers and boss bar on the original actor through every hop. Never count bins or decoys as enemies. If a can becomes invalid, return him to the clear center within 1 s. Clean up all cans and scheduled exits on defeat.',
+moves:[
+['Lid Toss',1.25,12,'He flings a lid down one lane. It returns along the same line after a brief spin at the far end.','Leave the line and wait for the return before crossing.','One hit per trip · 0.55 s recovery'],
+['Can Hop',1.4,14,'The real can shows three tails. If missed, its lid pops and he pounces onto one marked tile after a further 1.2 s tell.','Hit the real can during the rattle or dodge the landing.','2.4 s minimum visible time'],
+['Tail Fan',1.45,15,'The three tails sweep a short front arc. Each tip leaves a green trail before the swipe.','Move behind his can. All three tails share one hit limit.','0.65 s recovery'],
+['Scrap Magnet',1.6,13,'His magnet pulls marked piles of scrap toward him along two straight paths. A pile striking an open can stops there.','Leave the marked paths or line up a can between you and the scrap.','0.65 s recovery'],
+['Garbage Burst',1.4,10,'Two open cans belch a cloud onto their own tile for 2.5 s. Flies gather first. Keep these cans out of the next hop selection.','Leave the fly clouds. The clear center stays available.','One hit per cloud · 0.6 s recovery'],
+['Dumpster Dive',1.6,12,'Three consecutive rattles, with one real exit each. Missed catches launch a lid down the marked row, then he ducks away. After the third miss he rests above ground for 2.4 s.','Follow the striped tails. One clean hit ends the whole sequence and forces a 2 s stun. Each hop has a new warning.','12 per missed lane · no overlapping waves',3]
+]}]
+
+const $=id=>document.getElementById(id)
+let boss=0,move=0,beat=0
+function tile(x,y){
+ let style='',label='',hit=false,counter=false,B=[4,1],P=[4,5],exit=[5,5],note=-1
+ if(boss===0){
+  B=[4,0]
+  style=([1,2,4,5,6].includes(x)&&y%5<3)?'black':'ivory'
+  note=keys.findIndex(k=>same(k,[x,y]))
+  if(note>=0)label='♪'
+  if(move<6)P=keys[move]
+  if(move===7)P=[1,5,6].map(x=>[x,5])[beat]
+  const dx=Math.abs(x-P[0]),dy=Math.abs(y-P[1])
+  hit=[!dx&&!dy,!dy,!dx||!dy,!dx&&!dy,Math.max(dx,dy)===1,!dx||x===8-P[0],!dy,!dx][move]
+  exit=[[2,2],[3,3],[4,3],[7,3],[2,5],[5,5],[4,6],[4,5]][move]
+ }else if(boss===1){
+  B=[4,4]
+  if(Math.max(Math.abs(x-4),Math.abs(y-4))<=1){style='pool';label='≈'}
+  if(deck(x,y)){style='high';label='═'}
+  if(at(ramps,x,y)){style='ramp';label='↗'}
+  if(y===4&&[2,6].includes(x))label='◉'
+  P=[[4,3],[2,3],[5,1],[4,5],[3,4],[3,3]][move]
+  exit=[[5,3],[3,3],[4,1],[5,5],[2,4],[2,4]][move]
+  hit=[x===4&&y===3,x===2&&y>=2&&y<=4,at([[5,1],[3,5]],x,y),x===4&&y===5,y===4&&x>=3&&x<=5,false][move]
+  if(move===5&&label==='◉')counter=true
+ }else if(boss===2){
+  B=[4,2]
+  if(at(drains,x,y)){style='drain';label='▤'}else if(x===2||x===6)label='▪'
+  P=[[4,5],[3,4],[5,4],[4,5],[4,5],beat?[4,5]:[2,4]][move]
+  exit=[[5,5],[4,4],[4,4],[5,5],[3,5],beat?[3,5]:[4,4]][move]
+  const slam=[4,5].includes(x)&&y>=3&&y<=6
+  hit=[x===4&&y>2,x===3&&y>2,at([[5,4],[1,6]],x,y),y>2&&Math.abs(x-4)===0||y>2&&Math.abs(x-4)===Math.ceil((y-2)*.6),slam,beat?slam:[2,6].includes(x)&&y>=2][move]
+  if(move>=6){
+   P=[4,5];exit=[4,6];hit=false
+   const i=flavors.findIndex((f,k)=>(move===7||k===flavor)&&x===f[3]&&y===f[4])
+   if(i>=0)label=flavors[i][0]
+  }
+ }else{
+  B=[4,1]
+  if(at(cans,x,y)){style='can';label='▥'}
+  const real=move===5?[[1,4],[4,7],[7,4]][beat]:[7,4]
+  P=[[4,4],[6,4],[4,2],[4,4],[1,7],beat===1?[4,6]:[4,4]][move]
+  exit=[[5,4],[6,5],[4,0],[5,4],[2,7],beat===1?[5,6]:[4,5]][move]
+  if([1,5].includes(move)){
+   B=[-1,-1]
+   if(same(real,[x,y])){label='!';counter=true}
+   if(at([[1,1],[7,1]],x,y))label='?'
+  }
+  hit=[x===4&&y>1,x===6&&y===4,y===2&&Math.abs(x-4)<=1,(x===4&&y>1&&y<7)||(y===1&&x>1&&x<4),at([[1,7],[7,4]],x,y),y===real[1]&&x!==real[0]][move]
+ }
+ if(same(B,[x,y]))label='B'
+ if(same(P,[x,y]))label=note>=0?'♫':'P'
+ const live=note>=0&&note===move
+ return {label,note,hit,counter:counter||same(exit,[x,y]),cls:'tile '+style+(live?' live':'')+(hit?' danger':'')+(counter||same(exit,[x,y])?' escape':'')}
+}
+function actionButton(name,fn,selected){
+ const b=document.createElement('button')
+ b.innerHTML=name;b.onclick=fn;b.setAttribute('aria-pressed',selected);return b
+}
+function select(i,m=0,s=0){boss=i;move=m;beat=s;render()}
+function render(){
+ const d=groups[boss],t=+$('clock').value
+ document.body.style.setProperty('--accent',d.accent)
+ $('time').textContent=t+' min'
+ $('portrait').hidden=boss!==2
+ $('sodas').hidden=boss!==2
+ if(boss===2)$('flavors').replaceChildren(...flavors.map(([icon,name,info],i)=>actionButton('<b style="color:'+colors[i]+'">'+icon+' '+name+'</b> · '+info,()=>{flavor=i;select(2,6)},move===6&&flavor===i)))
+ $('bosses').replaceChildren(...groups.map((g,i)=>actionButton(g.name,()=>select(i),i===boss)))
+ $('round').textContent='ROUND '+d.round+' OPTION  /  '+(boss+1)+' OF 4'
+ for(const key of ['name','pitch','cell','legend','layout','passive','rule','phase','order','style','test'])$(key).textContent=d[key]
+ $('stats').innerHTML=[[d.hp,'BASE HP'],[Math.round(d.hp*(1+t*.035)),'SCALED HP'],[d.speed,'CHASE SPEED'],[(1+t*.02).toFixed(2)+'×','DAMAGE']].map(([v,k])=>'<span><small>'+k+'</small><b>'+v+'</b></span>').join('')
+ $('board').replaceChildren()
+ for(let y=0;y<9;y++)for(let x=0;x<9;x++){
+  const r=tile(x,y)
+  const el=r.note>=0?actionButton(r.label,()=>select(0,r.note),r.note===move):document.createElement('span')
+  el.className=r.cls;el.textContent=r.label
+  const soda=flavors.findIndex(f=>f[0]===r.label)
+  if(boss===2&&move>=6&&soda>=0){el.style.background=colors[soda];el.style.color='#111'}
+  if(r.note>=0){el.style.setProperty('--key',colors[r.note]);el.style.borderBottom='4px solid '+colors[r.note];el.setAttribute('aria-label',d.moves[r.note][0])}
+  el.title=x+', '+y+(r.hit?' · danger':'')+(r.counter?' · escape or counter':'')
+  $('board').append(el)
+ }
+ $('keys').textContent=boss===0?'♫ marks the played note. The green Rest key rewards staying put.':boss===2&&move>=6?'Colored icons show can landings. See Six Flavors below for their abilities.':''
+ $('moves').replaceChildren(...d.moves.map(([name,tell,damage],i)=>actionButton(name+'<small>'+tell+' s · '+(damage?damage+' DMG':boss===2?'SUMMON':'HEAL')+'</small>',()=>select(boss,i),i===move)))
+ const desc=([name,tell,h,f,c,r])=>'<h2>'+name+'</h2><small>'+tell+' s warning · '+(h?(h*(1+t*.02)).toFixed(1)+' damage per hit':boss===2?'summon':'6% heal')+'</small><p>'+f+'</p><p><b>Counterplay</b> &nbsp;'+c+'</p><small>'+r+'</small>'
+ $('focus').innerHTML=desc(d.moves[move])
+ $('step').replaceChildren(...Array.from({length:d.moves[move][6]||0},(_,s)=>actionButton('Beat '+(s+1),()=>select(boss,move,s),s===beat)))
+ $('more').textContent='All '+d.name+' attacks'
+ $('all').innerHTML=d.moves.map(m=>'<article>'+desc(m)+'</article>').join('')
+}
+$('clock').oninput=render
+if(location.hash==='#six-pack')select(2,7)
+else render()
+</script></html>
+
