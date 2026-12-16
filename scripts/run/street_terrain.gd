@@ -1,6 +1,7 @@
 extends Node2D
 const CB = preload("res://scripts/map/cell_builder.gd")
 const Paint = preload("res://scripts/map/terrain_paint.gd")
+const Grind = preload("res://scripts/map/grind_rail.gd")
 const NEIGHBORS := [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]
 const PERIOD := 5.0
 const WARNING := 3.0
@@ -20,6 +21,8 @@ var tick := 0.
 var overlay := Node2D.new()
 const GRIND_SPEED := 1850.
 var ride := Vector2.INF
+var rail_start := Vector2.ZERO
+var rail_target := Vector2.INF
 var ride_time := 0.
 var prompt := ""
 var caption_at := Vector2.ZERO
@@ -140,6 +143,7 @@ func _physics_process(delta: float):
 	if hurt:
 		tick += .3
 	prompt = ""
+	rail_target = Vector2.INF
 	for actor in standing:
 		var tile: Dictionary = standing[actor]
 		var kind: String = tile.get("kind","")
@@ -229,8 +233,11 @@ func update_prompt(player, tile: Dictionary):
 		prompt = "STEAM  /  Exposed"
 	elif tile.kind=="hole" and holes.size()<2:
 		prompt = "UNDERGROUND  /  No second exit"
-	elif tile.kind=="rail" and ride!=Vector2.INF:
-		prompt = "[F]  DISMOUNT"
+	elif tile.kind=="rail" and tile.has("ends"):
+		rail_target = rail_exit(player.global_position,tile) if ride==Vector2.INF else ride
+		if ride!=Vector2.INF:
+			prompt = "[F]  DISMOUNT"
+			caption_at.y -= Grind.RIDE_HEIGHT
 	elif tile.kind=="shock" and fmod(clock,PERIOD)>=WARNING:
 		prompt = "DANGER  /  MOVE"
 
@@ -240,6 +247,15 @@ func _unhandled_input(event: InputEvent):
 		return
 	if use_transport(director._player()):
 		get_viewport().set_input_as_handled()
+
+
+func rail_exit(pos: Vector2, tile: Dictionary) -> Vector2:
+	var a := center(tile.ends[0])
+	var b := center(tile.ends[1])
+	var input := Input.get_vector("move_left","move_right","move_up","move_down")
+	if absf(input.dot(a.direction_to(b)))>.15:
+		return b if input.dot(b-a)>0 else a
+	return b if pos.distance_to(a)<pos.distance_to(b) else a
 
 
 func use_transport(player) -> bool:
@@ -257,10 +273,8 @@ func use_transport(player) -> bool:
 				return true
 			var a := center(tile.ends[0])
 			var b := center(tile.ends[1])
-			var input := Input.get_vector("move_left","move_right","move_up","move_down")
-			ride = b if player.global_position.distance_to(a)<player.global_position.distance_to(b) else a
-			if absf(input.dot((b-a).normalized()))>.15:
-				ride = b if input.dot(b-a)>0 else a
+			ride = rail_exit(player.global_position,tile)
+			rail_start = a if ride==b else b
 			ride_time = player.global_position.distance_to(ride)/GRIND_SPEED+.35
 		"hole":
 			if holes.size()<2:
@@ -271,6 +285,15 @@ func use_transport(player) -> bool:
 		_:
 			return false
 	return true
+
+
+## Pull a rider boarding near a tile edge onto the beam, respecting the
+## normal speed limit and collision checks in the player controller.
+func grind_step(pos: Vector2, delta: float) -> Vector2:
+	var axis := rail_start.direction_to(ride)
+	var along := clampf((pos-rail_start).dot(axis),0.,rail_start.distance_to(ride))
+	var target := (rail_start+axis*along).move_toward(ride,GRIND_SPEED*delta)
+	return (target-pos).limit_length(GRIND_SPEED*delta)
 
 
 func steer(shot, point: Vector2, delta: float):
@@ -294,9 +317,24 @@ func steer(shot, point: Vector2, delta: float):
 
 
 func _draw():
+	var view := get_viewport_rect().grow(300)
+	var camera := get_global_transform_with_canvas()
 	for tile in tiles.values():
+		if tile.kind=="rail" and tile.has("ends"):
+			if tile.key!=tile.ends[0]: continue
+			var a := center(tile.ends[0])
+			var b := center(tile.ends[1])
+			var rise := Vector2.UP*float(tile.lift)
+			if not view.intersects(Rect2(camera*(a+rise),Vector2.ONE).expand(camera*(b+rise))): continue
+			var riding := ride==a or ride==b
+			var target := ride if riding else rail_target
+			if target==a:
+				Grind.draw_run(self,b+rise,a+rise,clock,true,riding)
+			else:
+				Grind.draw_run(self,a+rise,b+rise,clock,target==b,riding)
+			continue
 		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
-		if get_viewport_rect().grow(300).has_point(get_global_transform_with_canvas()*pos):
+		if view.has_point(camera*pos):
 			Paint.floor_tile(self,tile,pos,clock,fmod(clock,PERIOD)>=WARNING)
 
 
@@ -310,5 +348,10 @@ func _draw_overlay():
 	if prompt!="":
 		var font := ThemeDB.fallback_font
 		var p := caption_at-Vector2(190,0)
+		if rail_target!=Vector2.INF:
+			overlay.draw_rect(Rect2(caption_at-Vector2(108,28),Vector2(216,40)),Color("190f24",.92))
+			overlay.draw_rect(Rect2(caption_at-Vector2(108,28),Vector2(6,40)),Grind.PINK)
+			overlay.draw_string(font,p,prompt,HORIZONTAL_ALIGNMENT_CENTER,380,23,Grind.HOT)
+			return
 		overlay.draw_string_outline(font,p,prompt,HORIZONTAL_ALIGNMENT_CENTER,380,18,6,Color("0b1021"))
 		overlay.draw_string(font,p,prompt,HORIZONTAL_ALIGNMENT_CENTER,380,18,Color.WHITE)

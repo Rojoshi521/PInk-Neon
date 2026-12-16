@@ -66,13 +66,18 @@ func _process(delta: float) -> void:
 	# The player's body on screen.
 	var body := Rect2(player.global_position + Vector2(-44, -202 - raised), Vector2(88, 198))
 	var feet_y := player.global_position.y
+	var director = get_tree().get_first_node_in_group("run_director")
+	var wall = director.routes.active_wall() if director else null
 	var step := fade_speed * delta
 	for key in _groups:
 		var hide := false
 		for n in _groups[key]:
 			if not is_instance_valid(n) or n==on_piece:
 				continue
-			if n.global_position.y > feet_y and _screen_rect(n).intersects(body):
+			var ahead: bool = n.global_position.y>feet_y
+			if not ahead and not is_instance_valid(wall): continue
+			var bounds := _screen_rect(n)
+			if (ahead and bounds.intersects(body)) or (is_instance_valid(wall) and wall.blocked_by(bounds)):
 				hide = true
 				break
 		var target := hidden_alpha if hide else 1.0

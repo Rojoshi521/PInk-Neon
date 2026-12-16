@@ -518,8 +518,6 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 		key = variants[rng.randi() % variants.size()]
 	var body := StaticBody2D.new()
 	body.name = key.to_pascal_case() + str(n)
-	if source in ["diner","club","arcade","factory","flats","hq","workshop"]:
-		body.set_meta("wall_run_size",pr[4])
 	if source in ["bench","barrier","divider","case","crate"]:
 		body.add_to_group("vaultable")
 	if key.begins_with("station_"):

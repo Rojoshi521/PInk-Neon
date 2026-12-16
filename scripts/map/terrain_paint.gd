@@ -1,4 +1,5 @@
 extends RefCounted
+const Grind = preload("res://scripts/map/grind_rail.gd")
 ## Pavement art uses the same 2:1 floor projection as the collision grid.
 const INK := Color("10132a")
 const COLORS := {"water":"27c8ff","oil":"bd8bff","ice":"b1faff","steam":"aacada",
@@ -98,19 +99,22 @@ static func floor_tile(c: Node2D, t: Dictionary, p: Vector2, time: float, warn: 
 				c.draw_colored_polygon([Vector2(8,-86),Vector2(-43,5),Vector2(-4,5),Vector2(-17,86),Vector2(48,-14),Vector2(8,-14)],tint)
 				if warn:
 					c.draw_circle(Vector2.ZERO,95,tint,false,5+pulse*5,true)
-		"rail","belt":
+		"rail":
+			# The field draws whole lanes after the paving. The guide and
+			# placement thumbnails only have individual tiles.
+			c.draw_set_transform(Vector2.ZERO)
+			var half := Vector2(t.axis.x-t.axis.y,(t.axis.x+t.axis.y)*.5)*77.
+			Grind.beam(c,p-half,p+half,time,false,true)
+		"belt":
 			var v := Vector2(t.axis.x-t.axis.y,t.axis.x+t.axis.y).normalized()
 			c.draw_set_transform_matrix(Transform2D(v*Vector2(1,.5),v.orthogonal()*Vector2(1,.5),p))
 			for side in [-1,1]:
-				var y: int = side*(64 if k=="belt" else 17)
+				var y: int = side*64
 				c.draw_line(Vector2(-110,y),Vector2(110,y),Color(tint,.3),21,true)
 				c.draw_line(Vector2(-110,y),Vector2(110,y),tint,7,true)
 			for i in 3:
 				var pt := Vector2(-90+70*i+fmod(time*145,70),0)
-				if k=="belt":
-					c.draw_polyline([pt+Vector2(-25,-40),pt,pt+Vector2(-25,40)],tint,8,true)
-				else:
-					c.draw_line(pt-Vector2(32,0),pt,Color.WHITE,5,true)
+				c.draw_polyline([pt+Vector2(-25,-40),pt,pt+Vector2(-25,40)],tint,8,true)
 	c.draw_set_transform(Vector2.ZERO)
 
 

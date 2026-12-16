@@ -216,6 +216,11 @@ var reload_timer := 0.0             # > 0 while reloading
 var reload_length := 1.0
 var invulnerable := 0.0             # seconds he can't be hurt (dashing, Blink)
 var terrain_kind := ""
+var grind_direction := Vector2.ZERO
+var wall_direction := Vector2.ZERO
+var wall_distance := 0.
+var grind_skate := preload("res://scripts/map/grind_skate.gd").new()
+var _street_lift := 0.
 var steam_hidden := false
 var steam_revealed := false
 
@@ -309,6 +314,8 @@ var _rail_end := Vector2.ZERO
 
 func _ready() -> void:
 	add_to_group("player")
+	add_child(grind_skate)
+	move_child(grind_skate,sprite.get_index())
 	health = max_health
 	# The hitbox: his body as drawn, on layer 2 (what bullets look for).
 	hitbox = Area2D.new()
@@ -443,6 +450,7 @@ func _physics_process(delta: float) -> void:
 		_update_height()
 	_update_hurt(delta)
 	if dead:
+		grind_skate.hide()
 		return
 	_update_buffs(delta)
 	# A direction from WASD. Diagonals are automatically the same speed as straight lines.
@@ -465,6 +473,8 @@ func _physics_process(delta: float) -> void:
 			update_facing(screen_input)
 		update_animation(delta)
 		return
+	grind_direction = Vector2.ZERO
+	_street_lift = 0.
 	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and thrust_time <= 0:
 		if _try_vault(input_dir):
 			return
@@ -523,7 +533,10 @@ func _physics_process(delta: float) -> void:
 	if terrain_kind=="rail":
 		var street = get_tree().get_first_node_in_group("street_terrain")
 		if street and street.ride!=Vector2.INF and dash_timer<=0 and delta>0:
-			velocity = (street.ride-global_position).limit_length(street.GRIND_SPEED*delta)/delta
+			grind_direction = street.rail_start.direction_to(street.ride)
+			var gap := global_position.distance_to(street.ride)
+			_street_lift = street.Grind.RIDE_HEIGHT*smoothstep(0.,.085,grind_skate.clock+delta)*smoothstep(0.,120.,gap)
+			velocity = street.grind_step(global_position,delta)/delta
 			state = "sprint"
 	_keep_off_ledges(delta)
 	var before := global_position
@@ -1039,7 +1052,9 @@ func update_facing(input_dir: Vector2) -> void:
 	var look := Vector2.ZERO
 	var aiming := weapon() != "" and state != "sprint" and state != "dash"
 	var using_mouse := false
-	if state == "dash":
+	if grind_direction!=Vector2.ZERO:
+		look = grind_direction
+	elif state == "dash":
 		look = dash_direction
 	elif aiming or face_mouse_when_unarmed:
 		look = aim_point() - (global_position + Vector2(0, -AIM_HEIGHT - height))
@@ -1133,7 +1148,8 @@ func update_animation(delta: float) -> void:
 	var shake := Vector2.ZERO
 	if shake_timer > 0.0:
 		shake = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * (shake_timer / hit_shake_time)
-	sprite.position = Vector2(0.0, -height - _vault_lift) + shake
+	sprite.position = Vector2(0.0, -height - _vault_lift - _street_lift) + shake
+	grind_skate.follow(sprite.position,grind_direction,delta)
 	mastery_aura.position = sprite.position
 	mastery_aura.modulate.a = sprite.modulate.a
 
@@ -1253,6 +1269,7 @@ signal circuit_breaker_triggered(amount, source_name)
 signal kill_recorded(npc, info)
 signal damage_recorded(amount)
 signal zip_motion(progress: float, feet: Vector2)
+signal elevator_motion(feet: Vector2)
 
 func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null, origin := "Unknown") -> void:
 	var before := health
@@ -1913,7 +1930,7 @@ func _try_vault(input_dir: Vector2, automatic := false) -> bool:
 	return false
 
 
-func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact := false, mode := "", anchor := Vector2.INF):
+func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact := false, mode := "", anchor := Vector2.INF, far_anchor := Vector2.INF):
 	if _vaulting or dead:
 		return
 	var rise: float = (deck.height_at(spot) if deck else 0.)-height
@@ -1921,6 +1938,9 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 	_vaulting = true
 	velocity = Vector2.ZERO
 	state = "sprint" if mode=="Wall run" else ("dash" if mode in ["Grind","Jump pad","Zip line"] else "walk")
+	_street_lift = 0.
+	if mode=="Grind":
+		grind_direction = (anchor if anchor!=Vector2.INF else start).direction_to(spot-Vector2.DOWN*rise)
 	if mode!="":
 		dash_direction = start.direction_to(spot)
 		update_facing(dash_direction)
@@ -1930,10 +1950,33 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 	tw.tween_method(func(k: float):
 		global_position = start.lerp(spot,k)
 		_vault_lift = sin(k*PI)*arc+rise*k
-		if mode=="Elevator":
-			_vault_lift = rise*smoothstep(0.,1.,k)
+		if mode in ["Elevator","Jump pad"]:
+			# Step onto the launch surface before departure, even from
+			# the edge of the use radius. The lift follows the same track.
+			var base := anchor if anchor!=Vector2.INF else start
+			var boarding := start.lerp(base,smoothstep(0.,.12,k))
+			var t := maxf(0.,(k-.12)/.88)
+			if mode=="Elevator":
+				t = smoothstep(0.,1.,t)
+				elevator_motion.emit(base.lerp(spot,t)-Vector2.DOWN*(height+rise*t))
+			global_position = boarding.lerp(spot,t)
+			_vault_lift = rise*t+sin(t*PI)*arc
+			sprite.position.y = -height-_vault_lift
 		elif mode=="Wall run":
-			_vault_lift = rise*k+arc*smoothstep(0.,.22,minf(k,1.-k))
+			# Leap from the floor to the edge, stride on the vertical face,
+			# then push back into the playable area at the far end.
+			var t := clampf((k-.19)/.62,0.,1.)
+			var mount := smoothstep(0.,.19,k)
+			var leave := smoothstep(.81,1.,k)
+			global_position = start.lerp(anchor.lerp(far_anchor,t),mount).lerp(spot,leave)
+			_vault_lift = rise*t+arc*(mount-leave)+sin(PI*(mount+leave))*28.
+			wall_direction = anchor.direction_to(far_anchor) if t>0. and t<1. else Vector2.ZERO
+			wall_distance = anchor.distance_to(far_anchor)*t
+			sprite.position.y = -height-_vault_lift
+		elif mode=="Grind":
+			var board := start.lerp(anchor,smoothstep(0.,.14,k)) if anchor!=Vector2.INF else start
+			global_position = board.lerp(spot,k)
+			_vault_lift = rise*k+arc*smoothstep(0.,.14,minf(k,1.-k))
 		elif mode=="Zip line":
 			# Reel in from anywhere inside the boarding radius, then brake
 			# and lower the rider onto the destination deck.
@@ -1944,6 +1987,9 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 			zip_motion.emit(zip_progress,global_position-Vector2(0,height+_vault_lift))
 		queue_redraw(),0.,1.,duration/Pace.MOVEMENT)
 	tw.tween_callback(func():
+		grind_direction = Vector2.ZERO
+		wall_direction = Vector2.ZERO
+		grind_skate.hide()
 		_vaulting = false
 		_vault_lift = 0.
 		on_piece = deck if is_instance_valid(deck) else null

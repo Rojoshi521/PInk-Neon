@@ -78,6 +78,193 @@ func zip_check(preview: bool):
 		check(p.global_position.distance_to(goal.pos)<5 and p.on_piece==goal.deck and p.collision_mask!=0,"Zip landing")
 
 
+func capture_grind(name: String):
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://tests/results/grind_"+name+".png")
+
+
+func grind_check(preview: bool):
+	var rails: Array = r.links.filter(func(item): return item.kind=="Grind")
+	check(not rails.is_empty(),"Missing rooftop rail")
+	if rails.is_empty(): return
+	var line: Dictionary = rails[0]
+	for other in rails:
+		if other.a.pos.distance_to(other.b.pos)>line.a.pos.distance_to(line.b.pos):
+			line = other
+	for reverse in [false,true]:
+		var start: Dictionary = line.b if reverse else line.a
+		var goal: Dictionary = line.a if reverse else line.b
+		d._relocate(start.pos,start.deck)
+		if not preview: p.global_position.x += 60.
+		r.scan(p)
+		var index: int = r.choices.find_custom(func(item): return item.kind=="Grind" and item.b==goal)
+		check(index>=0,"Missing grind choice")
+		if index<0: return
+		if preview:
+			for i in 19: await process_frame
+			await capture_grind("stop_%d"%int(reverse))
+		r.selected = index
+		if preview:
+			for i in 15: await process_frame
+			await capture_grind("ready_%d"%int(reverse))
+		check(r.use(r.choices[index]),"Grind refused")
+		var sampled := false
+		for i in 180:
+			await process_frame
+			if not p._vaulting: break
+			if sampled or p.global_position.distance_to(start.pos)<start.pos.distance_to(goal.pos)*.49: continue
+			sampled = true
+			check(p.grind_skate.visible and p.motion.action=="grind","Missing skate or grind pose")
+			check(p.grind_direction.dot(r.point(start).direction_to(r.point(goal)))>.99,"Reversed grind")
+			var feet: Vector2 = p.global_position-Vector2(0,p.height+p._vault_lift-r.Grind.RIDE_HEIGHT)
+			check(Geometry2D.get_closest_point_to_segment(feet,r.point(start),r.point(goal)).distance_to(feet)<1.,"Missed grind rail")
+			if preview: await capture_grind("ride_%d"%int(reverse))
+		check(sampled and not p.grind_skate.visible and p.on_piece==goal.deck,"Failed to dismount")
+		check(p.global_position.distance_to(goal.pos)<5 and p.collision_mask!=0,"Grind landing")
+
+
+func preview_street_grind():
+	var corridor := preload("res://scripts/map/city_expansion.gd").make(d.layout,Vector2i(7,0),"Corridor",123)
+	for part in corridor.extensions:
+		d._attach(part,part.site,false)
+	d._attach(corridor,corridor.site)
+	await physics_frame
+	var field = d.terrain
+	var start: Vector2 = field.center(Vector2i(49,3))
+	var finish: Vector2 = field.center(Vector2i(69,3))
+	d._relocate(start)
+	for i in 32: await process_frame
+	await capture_grind("street")
+	check(field.use_transport(p),"Street grind refused")
+	for i in 22: await process_frame
+	await capture_grind("street_ride")
+	for i in 42: await process_frame
+	check(p.position.distance_to(finish)<22 and not p.grind_skate.visible,"Street exit")
+
+
+func transit_check(preview: bool):
+	for kind in ["Jump pad","Elevator"]:
+		var candidates: Array = r.links.filter(func(item): return item.kind==kind)
+		check(not candidates.is_empty(),"Missing "+kind)
+		if candidates.is_empty(): continue
+		var line: Dictionary = candidates[0]
+		for candidate in candidates:
+			if r.point(candidate.a).distance_to(r.point(candidate.b))>r.point(line.a).distance_to(r.point(line.b)):
+				line = candidate
+		for i in (2 if line.both else 1):
+			var a: Dictionary = line.a if i==0 else line.b
+			var b: Dictionary = line.b if i==0 else line.a
+			var name := ("jump" if kind=="Jump pad" else "elevator")+str(i)
+			var rig = r.transit
+			if kind=="Jump pad":
+				check(rig.pads.has(r.point(a)) and not line.both,"Jump plate misplaced")
+			else:
+				check(rig.stops.has(r.point(a)) and rig.stops.has(r.point(b)),"Missing elevator dock")
+			d._relocate(a.pos,a.deck)
+			if not preview: p.position.x += 63.
+			r.scan(p)
+			var index: int = r.choices.find_custom(func(item): return item.kind==kind and item.b==b)
+			check(index>=0,"Missing "+kind+" prompt")
+			if index<0: return
+			r.selected = index
+			await process_frame
+			await process_frame
+			check(p.z_index+p.sprite.z_index>r.z_index,"Route art obscures the player")
+			if preview:
+				for frame in 35: await process_frame
+				await shot(name+"_ready")
+			check(r.use(r.choices[index]),"Refused "+kind)
+			var sampled := false
+			for frame in 210:
+				await process_frame
+				if not p._vaulting: break
+				if sampled or p.position.distance_to(a.pos)<a.pos.distance_to(b.pos)*.42: continue
+				sampled = true
+				var feet: Vector2 = p.position+p.sprite.position
+				if kind=="Elevator":
+					check(rig.car.visible and feet.distance_to(rig.car.position)<1.,"Elevator detached")
+				else:
+					check(rig.jumping and r.point(a).lerp(r.point(b),.5).y-feet.y>140.,"Missing launch arc")
+				if preview: await shot(name+"_ride")
+			for frame in 3: await physics_frame
+			check(sampled and not rig.car.visible and rig.landing>0.,"Missing landing effect")
+			check(p.position.distance_to(b.pos)<5 and p.on_piece==b.deck and p.collision_mask!=0,kind+" exit")
+			if preview:
+				for frame in 16: await process_frame
+
+
+func shot(name: String):
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://tests/results/"+name+".png")
+
+
+func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
+	var start: Dictionary = link.b if reverse else link.a
+	var goal: Dictionary = link.a if reverse else link.b
+	var wall = start.wall
+	d._relocate(start.pos,start.deck)
+	if not preview: p.position.y += 23.
+	r.scan(p)
+	var index: int = r.choices.find_custom(func(option): return option.a==start and option.b==goal)
+	check(index>=0,"Missing wall run entry")
+	if index<0: return
+	r.selected = index
+	if preview:
+		for frame in 24: await process_frame
+		await shot("wall_"+tag+"_ready")
+	check(r.use(r.choices[index]),"Wall run refused")
+	var sampled := false
+	var steps := 0
+	for i in 180:
+		await process_frame
+		if not p._vaulting: break
+		if p.wall_direction==Vector2.ZERO or p.motion.action!="wall": continue
+		var local: Vector2 = wall.to_local(p.global_position+p.sprite.position)
+		check(absf(local.y)<1. and local.x>=-1. and local.x<=wall.span+1.,"Feet left the wall")
+		steps += 1
+		if not sampled and absf(local.x/wall.span-.5)<.14:
+			sampled = true
+			if preview: await shot("wall_"+tag+"_run")
+	check(sampled and steps>4 and p.wall_direction==Vector2.ZERO,"Missing wall-running stride")
+	check(p.position.distance_to(goal.pos)<3. and p.collision_mask!=0 and p.on_piece==goal.deck,"Unsafe wall exit")
+	if preview:
+		for i in 14: await process_frame
+
+
+func wall_check(preview: bool):
+	var walls: Array = r.links.filter(func(item): return item.kind=="Wall run")
+	var sides := {}
+	for link in walls:
+		var wall = link.a.wall
+		var face = wall.get_parent()
+		check(face.rear and face.get_parent().borders.values().has(face),"Wall run on a prop or closed edge")
+		check(wall.transform.x.is_equal_approx(face.axis),"Wall panel angle")
+		if not sides.has(face.direction) or wall.span>sides[face.direction].a.wall.span:
+			sides[face.direction] = link
+	check(sides.size()==2,"Missing a wall orientation")
+	if sides.size()!=2: return
+	await run_wall(sides[1],false,preview,"right")
+	await run_wall(sides[-1],true,preview,"left")
+	if not preview: await run_wall(sides[1],true,false,"back")
+	await d._load_arena(DB.BossCells.make("prism"))
+	d.phase = d.Phase.FIGHT
+	await physics_frame
+	check(not r.arena_links.is_empty(),"Missing boss wall")
+	if r.arena_links:
+		await run_wall(r.arena_links.front(),true,preview,"boss")
+	await d._leave_arena()
+	await physics_frame
+	check(r.arena_links.is_empty(),"Arena route survived teardown")
+	if preview: return
+	var old: Dictionary = sides[1]
+	var block = old.a.wall.get_parent().get_parent().get_parent()
+	var site: Vector2i = block.get_meta("grid")+Vector2i.UP
+	d._attach(PB.from_cell(DB.get_cell("street/0000")),site)
+	await physics_frame
+	await physics_frame
+	check(not is_instance_valid(old.a.wall) and not r.links.has(old),"Joined edge kept a wall run")
+
+
 func _run():
 	root.get_node("Run").loadout_done = true
 	root.get_node("Settings").loading = true
@@ -109,15 +296,24 @@ func _run():
 	d._attach(factory,Vector2i(5,0))
 	d._attach(PB.from_cell(DB.get_cell("street/0000")),Vector2i(6,0))
 	await d._rebake_nav()
-	if "--zip" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--zip" in args or "--grind" in args or "--transit" in args or "--wall" in args:
 		d._banner_t = 0.
 		scene.get_node("HUD").hide()
 		d._ui.hide()
-		await zip_check(true)
+		if "--wall" in args:
+			await wall_check(true)
+		elif "--transit" in args:
+			await transit_check(true)
+		elif "--grind" in args:
+			await grind_check(true)
+			await preview_street_grind()
+		else:
+			await zip_check(true)
 		for i in 24: await process_frame
 		scene.queue_free()
 		for i in 3: await process_frame
-		print("Zip line failures ",failures)
+		print("Traversal preview failures ",failures)
 		quit(1 if failures else 0)
 		return
 	if "--preview" in OS.get_cmdline_user_args():
@@ -133,6 +329,8 @@ func _run():
 		quit()
 		return
 	await zip_check(false)
+	await grind_check(false)
+	await transit_check(false)
 	var used := {}
 	for route in r.links:
 		if used.has(route.kind):
@@ -235,7 +433,7 @@ func _run():
 	for block in world.get_children():
 		for child in block.get_children():
 			for prop in child.get_children():
-				if prop.has_meta("wall_run_size"):
+				if prop is StaticBody2D and prop.has_node("Sprite") and prop.name.begins_with("Arcade"):
 					tall = prop
 	if tall:
 		d._relocate(tall.global_position-Vector2(0,96))
@@ -245,6 +443,7 @@ func _run():
 		world._process(.25)
 		check(tall.modulate.a==1.,"Building did not recover")
 	else:
-		check(false,"No wall-run building")
+		check(false,"No tall building for fade test")
+	await wall_check(false)
 	print("Traversal failures ",failures)
 	quit(1 if failures else 0)

@@ -3,10 +3,14 @@ extends Node2D
 ## Only the transit animation ignores geometry. Validate both landings.
 const CB = preload("res://scripts/map/cell_builder.gd")
 const PanelScript = preload("res://scripts/run/shortcut_panel.gd")
+const Grind = preload("res://scripts/map/grind_rail.gd")
 const Colors := {"Grind":"ff56b2","Zip line":"77e5ff","Elevator":"b896ff",
 	"Drop":"ff796d","Jump pad":"66ffc5","Wall run":"ffae51","Subway":"ffdf67"}
 const MAX_USE := 146.
 var director
+const WallRun = preload("res://scripts/map/wall_run.gd")
+var pending_rims := []
+var arena_links := []
 var pending := []
 var roofs := []
 var links := []
@@ -22,6 +26,7 @@ var time := 0.
 var processed := 0
 var screen := Node2D.new()
 var zip_line := preload("res://scripts/map/zip_line.gd").new()
+var transit := preload("res://scripts/map/vertical_transit.gd").new()
 var travel_menu
 var query := PhysicsShapeQueryParameters2D.new()
 
@@ -33,6 +38,7 @@ func _ready():
 	var mat := CanvasItemMaterial.new()
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material = mat
+	add_child(transit)
 	add_child(zip_line)
 	screen.material = mat
 	screen.z_index = 5
@@ -46,6 +52,7 @@ func add_block(block: Node2D):
 	var piece: Dictionary = block.get_meta("piece")
 	if piece.get("kind")=="Sanctuary":
 		return
+	var eligible := false
 	for cell in block.get_children():
 		if not cell.has_meta("cell_id"):
 			continue
@@ -56,6 +63,8 @@ func add_block(block: Node2D):
 				body.set_script(PanelScript)
 				body.mark(director)
 		pending.append(cell)
+		eligible = true
+	if eligible: pending_rims.append(block.get_node("Rim"))
 
 
 func refresh_navigation():
@@ -92,6 +101,8 @@ static func dist(a: Vector2,b: Vector2) -> float:
 
 func link(kind: String, a: Dictionary, b: Dictionary, both := true):
 	links.append({"kind":kind,"a":a,"b":b,"both":both})
+	if kind in ["Jump pad","Elevator"]:
+		transit.add_route(kind,point(a),point(b))
 	if kind=="Zip line":
 		zip_line.mount(point(a))
 		zip_line.mount(point(b))
@@ -109,8 +120,7 @@ func build(cell: Node2D):
 			obstacles.append(obj)
 			if not obj.open_below and not obj.flat_outline.is_empty() and obj.height>0:
 				top = obj
-		if obj.has_meta("wall_run_size"):
-			wall(obj,deck)
+
 	var sites := []
 	var base: float = deck.height if deck else 0.
 	for i in [3,2,4,1,5,0,6]:
@@ -209,25 +219,26 @@ func nearest(origin: Dictionary, options: Array) -> Dictionary:
 	return best
 
 
-func wall(body: Node2D, deck):
-	var size: Vector2 = body.get_meta("wall_run_size")
-	for axis in [Vector2.RIGHT,Vector2.DOWN]:
-		var normal := Vector2(axis.y,axis.x)
-		var edge := normal*(size.dot(normal)*.5+.25)
-		var side: Vector2 = axis*(size.dot(axis)*.5+.23)
-		var a := stop(body.global_position+CB.tile_pos(edge.x-side.x,edge.y-side.y),deck)
-		var b := stop(body.global_position+CB.tile_pos(edge.x+side.x,edge.y+side.y),deck)
-		if clear(a) and clear(b):
-			link("Wall run",a,b)
-			return
+func build_walls(rim, list: Array):
+	# Only the two rear faces have walls above the playable floor.
+	for side in [0,3]:
+		if not rim.borders.has(side): continue
+		var wall := WallRun.new()
+		if not wall.install(self,rim.borders[side],-rim.position.y,list):
+			wall.free()
 
 
 func available(p) -> bool:
-	return p and not p.dead and not p._vaulting and not director.arena and p.dash_timer<=0 and p.thrust_time<=0 and director.terrain.ride==Vector2.INF and director.phase in [director.Phase.FIGHT,director.Phase.CHEST]
+	return p and not p.dead and not p._vaulting and p.dash_timer<=0 and p.thrust_time<=0 and director.terrain.ride==Vector2.INF and director.phase in [director.Phase.FIGHT,director.Phase.CHEST]
 
 
 func close_to(p, place: Dictionary) -> bool:
 	return absf(p.height-place.lift)<16 and dist(p.global_position,place.pos)<=MAX_USE
+
+
+func active_wall():
+	var route: Dictionary = journey if journey else (choices[selected] if choices else {})
+	return route.a.wall if route.get("kind")=="Wall run" else null
 
 
 func scan(p):
@@ -235,13 +246,13 @@ func scan(p):
 	choices.clear()
 	if not available(p):
 		return
-	for station in stations:
+	for station in ([] if director.arena else stations):
 		if close_to(p,station):
 			if not station.visited:
 				station.visited = true
 				p._say("STATION %02d DISCOVERED" % station.id,"orange")
 			choices.append({"kind":"Subway","a":station,"b":station})
-	for route in links:
+	for route in (arena_links if director.arena else links):
 		if close_to(p,route.a):
 			choices.append(route)
 		elif route.both and close_to(p,route.b):
@@ -254,12 +265,18 @@ func _physics_process(delta: float):
 	var p = director._player()
 	if not p:
 		return
+	for rim in pending_rims:
+		if is_instance_valid(rim):
+			build_walls(rim,arena_links if rim.get_parent()==director.arena else links)
+	pending_rims.clear()
 	if pending and not director.arena:
 		for cell in pending:
 			if is_instance_valid(cell):
 				build(cell)
 		pending.clear()
 	if journey and not p._vaulting:
+		if journey.kind in ["Jump pad","Elevator"]:
+			transit.arrive()
 		journey = {}
 	scan(p)
 	time += delta
@@ -283,6 +300,11 @@ func use(route: Dictionary) -> bool:
 	var p = director._player()
 	if not available(p) or not close_to(p,route.a):
 		return false
+	if director.arena and route.kind!="Wall run": return false
+	if route.kind=="Wall run":
+		var wall = route.a.wall
+		if not is_instance_valid(wall) or not wall.is_visible_in_tree(): return false
+		if director.arena and not director.arena.is_ancestor_of(wall): return false
 	if route.kind=="Subway":
 		return subway(route.a)
 	var goal: Dictionary = route.b
@@ -296,21 +318,24 @@ func use(route: Dictionary) -> bool:
 			duration = .28
 			arc = 26.
 		"Wall run":
-			duration = .53
-			arc = 98.
+			duration = .36+route.a.contact.distance_to(goal.contact)/1150.
+			arc = WallRun.HEIGHT
 		"Elevator":
 			duration = .88
 		"Jump pad":
 			duration = maxf(.52,duration)
-			arc = 216.
+			arc = transit.ARC
 		"Zip line":
 			duration = clampf(duration*.76,.3,1.6)
 			arc = 36.
 			zip_line.depart(p,point(route.a),point(goal))
 		"Grind":
-			arc = 15.
+			arc = Grind.RIDE_HEIGHT
 	journey = route
-	p.traverse_to(goal.pos,goal.deck,duration,arc,route.kind in ["Jump pad","Drop"],route.kind,route.a.pos)
+	if route.kind in ["Jump pad","Elevator"]:
+		transit.depart(p,route.kind,point(route.a),point(goal))
+	var anchor: Vector2 = route.a.get("contact",route.a.pos)
+	p.traverse_to(goal.pos,goal.deck,duration,arc,route.kind in ["Jump pad","Drop"],route.kind,anchor,goal.get("contact",Vector2.INF))
 	return true
 
 
@@ -348,6 +373,7 @@ func _draw():
 	var view := get_viewport_rect().grow(140.)
 	var camera := get_global_transform_with_canvas()
 	for route in links:
+		if route.kind in ["Jump pad","Elevator","Wall run"]: continue
 		var a := point(route.a)
 		var b := point(route.b)
 		var color := Color(Colors[route.kind])
@@ -358,22 +384,15 @@ func _draw():
 			continue
 		if not view.intersects(Rect2(camera*a,Vector2.ONE).expand(camera*b)):
 			continue
-		var rise := Vector2.UP*({"Wall run":93.,"Grind":12.}.get(route.kind,0.) as float)
-		if route.kind not in ["Jump pad","Drop"]:
-			var from := a+rise
-			var to := b+rise
-			draw_line(from,to,Color("101028",.72),7,true)
-			draw_line(from,to,Color(color,.25),13,true)
-			draw_line(from,to,color,2.5,true)
-			if route.kind=="Elevator":
-				var normal := (to-from).normalized().orthogonal()
-				for side in [-1,1]:
-					draw_line(from+normal*side*16,to+normal*side*16,Color(color,.6),2,true)
-				if not journey or journey.kind!="Elevator":
-					lift_car(self,from,color)
-			for i in 3:
-				var t := fmod(time*.52+i*.333,1.)
-				draw_line(from.lerp(to,t),from.lerp(to,minf(t+.035,1.)),Color.WHITE,3,true)
+		if route.kind=="Grind":
+			var focus: Dictionary = journey if journey else (choices[selected] if choices else {})
+			var active: bool = focus.get("kind")=="Grind" and ((focus.a==route.a and focus.b==route.b) or (focus.a==route.b and focus.b==route.a))
+			if active and focus.a==route.b:
+				Grind.draw_run(self,b,a,time,true,not journey.is_empty())
+			else:
+				Grind.draw_run(self,a,b,time,active,active and not journey.is_empty())
+			continue
+
 		marker(a,color,a.direction_to(b),route.kind)
 		if route.both:
 			marker(b,color,b.direction_to(a),route.kind)
@@ -384,17 +403,6 @@ func _draw():
 			draw_set_transform(Vector2.ZERO)
 	for station in stations:
 		marker(point(station),Color(Colors.Subway),Vector2.UP,"M%02d" % station.id)
-
-
-func lift_car(canvas: Node2D, pos: Vector2, tint: Color):
-	var diamond := PackedVector2Array([pos+Vector2(-78,0),pos-Vector2(0,34),pos+Vector2(78,0),pos+Vector2(0,34),pos+Vector2(-78,0)])
-	canvas.draw_polyline(diamond,Color("251d45"),12,true)
-	canvas.draw_colored_polygon(diamond.slice(0,4),Color("3f3165"))
-	canvas.draw_polyline(diamond,tint,3,true)
-	for i in [-1,1]:
-		var side := pos+Vector2(66*i,0)
-		canvas.draw_line(side,side+Vector2.UP*45,Color("15162c"),10,true)
-		canvas.draw_line(side,side+Vector2.UP*45,tint,4,true)
 
 
 func marker(p: Vector2, color: Color, dir: Vector2, kind: String):
@@ -414,14 +422,13 @@ func marker(p: Vector2, color: Color, dir: Vector2, kind: String):
 
 func _labels():
 	var p = director._player()
-	if not p or director.arena:
-		return
+	if not p: return
+	if not director.arena:
+		transit.signs(screen,p.global_position-Vector2.DOWN*(p.height+p._vault_lift))
 	if journey:
 		var at: Vector2 = p.global_position-Vector2.DOWN*(p.height+p._vault_lift)
 		var tone := Color(Colors[journey.kind])
-		if journey.kind=="Elevator":
-			lift_car(screen,at,tone)
-		elif journey.kind!="Zip line":
+		if journey.kind not in ["Zip line","Grind","Elevator","Wall run"]:
 			for i in 5:
 				screen.draw_line(at+Vector2(-20+i*9,0),at+Vector2(-50+i*16,18+sin(time*36+i)*12),tone,2,true)
 	if not choices:
@@ -435,8 +442,10 @@ func _labels():
 	if choices.size()>1:
 		label += "    [C]  %d/%d" % [selected+1,choices.size()]
 	var origin: Vector2 = p.global_position+Vector2(-240,100.-p.height)
-	var accent := Color(Colors[route.kind])
-	if route.kind!="Subway":
+	if choices.any(func(item): return item.kind in ["Elevator","Jump pad"]):
+		origin.y += 65.
+	var accent := Grind.HOT if route.kind=="Grind" else Color(Colors[route.kind])
+	if route.kind not in ["Subway","Grind","Jump pad","Elevator","Wall run"]:
 		var start := point(route.a)
 		var delta := point(route.b)-start
 		var heading := delta.normalized()
@@ -446,4 +455,8 @@ func _labels():
 	screen.draw_rect(Rect2(origin+Vector2(45,-26),Vector2(5,36)),accent)
 	var font := ThemeDB.fallback_font
 	screen.draw_string_outline(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,480,20,6,Color("110d22"))
-	screen.draw_string(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,480,20,Color(Colors[route.kind]))
+	screen.draw_string(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,480,20,accent)
+	if route.kind!="Grind" and choices.any(func(item): return item.kind=="Grind"):
+		var hint := origin+Vector2.DOWN*36.
+		screen.draw_rect(Rect2(hint+Vector2(109,-26),Vector2(262,34)),Color("1b0c22",.95))
+		screen.draw_string(font,hint,"[C]  CYCLE TO GRIND",HORIZONTAL_ALIGNMENT_CENTER,480,21,Grind.HOT)

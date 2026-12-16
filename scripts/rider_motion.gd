@@ -190,7 +190,13 @@ var blend := preload("res://scripts/pose_blend.gd").new()
 
 func advance(p, delta: float) -> void:
 	var reload_t: float = 1.-p.reload_timer/p.reload_length if p.reload_timer>0 and p.reload_length>0 else -1.
-	step(p,delta,p.state,p.facing_vector(),reload_t,p._vaulting)
+	if p.wall_direction!=Vector2.ZERO:
+		phase = fposmod(p.wall_distance/(210.*p.base_scale.x*scale.x),1.)
+		step(p,delta,"wall",p.wall_direction,reload_t)
+	elif p.grind_direction!=Vector2.ZERO:
+		step(p,delta,"grind",p.grind_direction,reload_t)
+	else:
+		step(p,delta,p.state,p.facing_vector(),reload_t,p._vaulting)
 	# The idle sprite pivots at the soles. Keep the shift visual only.
 	if gunslinger and not visible and action=="idle":
 		breath = fposmod(breath+delta*TAU/2.6,TAU)
@@ -213,14 +219,16 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 	special = maxf(0,special-delta)
 	cast_time = maxf(0,cast_time-delta)
 	reload_phase = reload_t
-	sprint = state=="sprint" and moving
+	sprint = (state=="sprint" and moving) or state=="wall"
 	# Blend the stride geometry as the rider accelerates and brakes.
 	var target_pace := 1. if sprint else 0.
 	pace = lerpf(pace,target_pace,1.-exp(-19.*delta)) if delta>0 else target_pace
 	low = move_toward(low,1. if state=="crouch" else 0.,delta*10.)
 	if sprint or state in ["dash","crouch"] or shot>0 or vaulting:
 		skid = 0.
-	if moving and skid<=0 and state!="dash":
+	if state=="grind":
+		phase = fposmod(phase+delta*2.6,1.)
+	elif moving and skid<=0 and state!="dash":
 		var desired: Vector2 = p.velocity.normalized()
 		if delta<=0. or stride<.05 or travel.dot(desired)<-.95:
 			travel = desired
@@ -238,6 +246,16 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 	if shot>0: next = "fire"
 	if state in ["crouch","dash"]: next = state
 	if vaulting: next = "vault"
+	if state=="wall":
+		next = "wall"
+		travel = look
+		stride = 1.
+		pace = 1.
+	if state=="grind":
+		next = "grind"
+		travel = look
+		stride = 0.
+		skid = 0.
 	if next=="dash":
 		if action!="dash" or dash_restart:
 			# A collision may already have removed the launch velocity.
@@ -266,7 +284,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 		drive = (target-momentum).limit_length()
 	_transition(next,delta)
 	var baked := state=="crouch" and not trio
-	visible = not vaulting and (next=="dash" or remaining>0 or (not baked and (stride>0 or skid>0 or shot>0 or reload_phase>=0 or cast_time>0 or special>0 or low>0)))
+	visible = not vaulting and (next in ["dash","grind"] or remaining>0 or (not baked and (stride>0 or skid>0 or shot>0 or reload_phase>=0 or cast_time>0 or special>0 or low>0)))
 	p.sprite.self_modulate.a = 0. if visible else 1.
 	if path in ILLUSTRATIONS:
 		var renderer = ILLUSTRATIONS[path]
@@ -343,6 +361,16 @@ func _transition(next: String, dt: float) -> void:
 	var old_extension := dash_extension
 	dash_extension = float(next=="dash")
 	_pose()
+	if next=="wall":
+		hip = Vector2(-look.x*9.,-55.+5.*cos(phase*TAU*2.))
+		pitch = look.x*(.35+.045*sin(phase*TAU))
+		reach = Vector2(look.x*11.*sin(phase*TAU),-5.)
+	if next=="grind":
+		# Balance over planted boots, with knees absorbing the rail vibration.
+		var sway := sin(phase*TAU)
+		hip = Vector2(-look.x*8.,-50.+3.*sway)
+		pitch = look.x*(.24+.04*sway)
+		stance = .35
 	if next=="dash":
 		dash.sample(hero,dash_progress)
 		hip = Vector2(launch_dir.x*5.,-dash.body.x)
@@ -513,7 +541,7 @@ func _panel(frames: SpriteFrames, facing: String) -> void:
 		clip = "run_unarmed" if panel_weapon=="" else ("run" if panel_weapon=="pistol" else "run_rifle")
 	sheet = frames.get_frame_texture(clip+"_"+facing,0).base_texture
 	edge = []
-	planted = dash_extension<=0 and low<=0 and action!="dash" and stride<=0 and skid<=0 and cast_time<=0 and not run
+	planted = dash_extension<=0 and low<=0 and action not in ["dash","grind"] and stride<=0 and skid<=0 and cast_time<=0 and not run
 	mirror = 1.
 	art_scale = 1.
 	if trio:
@@ -679,6 +707,20 @@ func _leg(which: int, near: bool) -> void:
 		socket = socket.lerp(hip+Vector2(spread*16.,-3.),dash_extension)
 		dir = lerpf(dir,launch_dir.x,dash_extension)
 		turn = lerpf(turn,deg_to_rad(dash.toes.x if leading else dash.toes.y)*launch_dir.x,dash_extension)
+	if action=="wall":
+		# The planted boot travels backward relative to the hips at the
+		# runner's speed. The other leg lifts and reaches for the next step.
+		var u := maxf(0.,(t-.4)/.6)
+		var reach_along := 42.-210.*t if t<.4 else lerpf(-42.,42.,smoothstep(0.,1.,u))
+		var fold := sin(PI*u)
+		ankle = travel*reach_along-Vector2(0,11.+fold*36.)
+		knee = socket.lerp(ankle,.46)+Vector2(look.x*(20.+fold*14.),-9.-fold*9.)
+		turn = atan2(travel.y*signf(travel.x),absf(travel.x))+look.x*fold*.5
+	if action=="grind":
+		var deck := Vector2(travel.x,travel.y*.52).normalized()
+		ankle = deck*which*31.-Vector2(0,11)
+		knee = socket.lerp(ankle,.45)+Vector2(look.x*17.+deck.x*which*7.,-6.)
+		turn = atan2(deck.y*signf(deck.x),absf(deck.x))
 	var shadow := Color.WHITE if near or front>.9 else Color(.70,.67,.79)
 	var width := 19. if hero in ["hotwire","protagonist","photographer"] else 17.
 	if hero=="highscore": width = 20.

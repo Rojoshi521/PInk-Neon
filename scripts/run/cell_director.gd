@@ -397,6 +397,8 @@ func _load_arena(cell: Dictionary) -> void:
 	arena.position = ARENA_ORIGIN
 	arena.add_child(preload("res://tests/floor_grid.gd").ring_body(Vector2i.ZERO,cell.size))
 	_world().add_child(arena)
+	if arena.has_node("Rim"):
+		routes.pending_rims.append(arena.get_node("Rim"))
 	_relocate(arena.get_node("PlayerStart").global_position)
 	await _rebake_nav()
 

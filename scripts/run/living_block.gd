@@ -98,12 +98,14 @@ func setup(block: Node2D, terrain, key: int, number: int):
 	for i in 74:
 		var p := CB.tile_pos(rng.randf_range(-.4,6.4),rng.randf_range(-.4,6.4))
 		drops.append(Vector3(p.x,p.y,rng.randf()))
-	layer(back,-11,_back)
+	# The train passes behind the skyline, clear of the playable facade.
+	layer(back,-12,_back)
 	layer(stains,-7,_stains)
 	layer(ground,-6,_street)
 	layer(sky,3,_sky)
 	for canvas in [back,stains,ground,sky]:
 		canvas.position.y = -lift
+	back.position.y -= 285.
 	# Keep the center of each edge free for the four traversal lanes.
 	shop.position = CB.tile_pos(1.52,.03)
 	signboard.position = CB.tile_pos(.02,4.62)
@@ -149,11 +151,17 @@ func animate(time: float, player, combat: bool):
 	if dressing:
 		if has_shop:
 			look = clampf((relative.x-shop.position.x)*.005,-1,1)
+		var director = get_tree().get_first_node_in_group("run_director")
+		var wall = director.routes.active_wall() if director else null
 		for prop in [shop,signboard,signal_lamp]:
 			if not is_instance_valid(prop):
 				continue
 			var d: Vector2 = relative-prop.position-Vector2.DOWN*(player.height-lift)
-			prop.modulate.a = .23 if absf(d.x)<178 and d.y>-290 and d.y<122 else 1.
+			var faded := absf(d.x)<178 and d.y>-290 and d.y<122
+			if is_instance_valid(wall):
+				var box := Rect2(prop.global_position-Vector2(145,245+lift),Vector2(290,306))
+				faded = faded or wall.blocked_by(box)
+			prop.modulate.a = .23 if faded else 1.
 		for face in faces:
 			face.queue_redraw()
 	for i in lamps.size():

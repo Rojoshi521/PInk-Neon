@@ -176,10 +176,20 @@ func _run():
 	var entry := Vector2i(63,3)
 	var exit := entry+Vector2i(20,0)
 	check(field.tiles[entry].ends==[entry,exit],"Disconnected corridor rail")
+	d._relocate(Terrain.center(entry)+Vector2(0,48))
+	check(field.use_transport(p),"Off-center boarding")
+	for i in 10: await physics_frame
+	var projection := Geometry2D.get_closest_point_to_segment(p.position,Terrain.center(entry),Terrain.center(exit))
+	check(projection.distance_to(p.position)<2 and p.grind_skate.visible,"Skate missed the street rail")
+	check(field.use_transport(p),"Early grind exit")
+	await physics_frame
+	await physics_frame
+	check(not p.grind_skate.visible and field.ride==Vector2.INF and p.grind_direction==Vector2.ZERO,"Skate stayed after dismount")
 	d._relocate(Terrain.center(entry))
 	check(field.use_transport(p),"Failed to start corridor grind")
 	for i in 128:
 		await physics_frame
 	check(p.global_position.distance_to(Terrain.center(exit))<22,"Missed corridor exit")
+	check(not p.grind_skate.visible,"Skate stayed at corridor exit")
 	print("Terrain types ",seen.size(),", failures ",failures)
 	quit(1 if failures else 0)
