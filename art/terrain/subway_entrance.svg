@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="620" viewBox="0 0 320 310">
+<!-- Cut stone apron and recessed stairwell -->
+<path fill="#0a0b1f" opacity=".65" d="M0 223l160-80 160 80-160 84Z"/>
+<g stroke="#090e20" stroke-width="4" stroke-linejoin="round">
+ <path fill="#364559" d="M7 213l153-77 153 77v14l-80 48H87L7 227Z"/>
+ <path fill="#8195a5" d="M7 213l153-77 153 77-80 50H87Z"/>
+ <path fill="#1a2c40" d="M29 208V75h262v133l-60 49H89Z"/>
+ <path fill="#0b1023" d="M54 213V82h212v131l-41 42H95Z"/>
+ <path fill="#253d51" d="M51 95h38v55l26 41-27 64-37-43Z"/>
+ <path fill="#253d51" d="M269 95h-38v55l-26 41 27 64 37-43Z"/>
+ <path fill="#101828" d="M85 204v-65l25-27h100l25 27v65Z"/>
+</g>
+<path d="M61 116v91l32 33m166-124v91l-32 33" stroke="#439297" stroke-width="6" fill="none"/>
+<path d="M75 132v60m170-60v60" stroke="#77ffdf" stroke-width="4"/>
+<path d="M92 181v-40l22-23h92l22 23v40" stroke="#50728e" stroke-width="6" fill="none"/>
+<path d="M107 177v-30l15-15h76l15 15v30" stroke="#25334c" stroke-width="4" fill="none"/>
+<path d="M122 121h76" stroke="#caffff" stroke-width="5"/>
+<path d="M135 135h50" stroke="#47999c" stroke-width="3"/>
+<path fill="#05091c" d="M113 186h94l29 76H84Z"/>
+<!-- Treads get darker toward the platform -->
+<path fill="#1d3046" d="M117 187h86l4 5h-94Z"/>
+<path fill="#263a53" d="M113 195h94l4 6H109Z"/>
+<path fill="#354e61" d="M109 205h102l4 6H105Z"/>
+<path fill="#466177" d="M105 216h110l5 7H100Z"/>
+<path fill="#577388" d="M100 229h120l5 8H95Z"/>
+<path fill="#7891a0" d="M95 244h130l6 9H89Z"/>
+<path stroke="#172235" stroke-width="3" fill="none" d="M160 186v70m-22-64-10 63m54-63 10 63"/>
+<path fill="#f8b835" d="M88 255h144l11 11H77Z"/>
+<path d="M95 260h130" stroke="#513732" stroke-width="4" stroke-dasharray="5 6"/>
+<!-- Steel arch and roof -->
+<g stroke="#080e20" stroke-width="4" stroke-linejoin="round">
+ <path fill="#294457" d="M9 29L65 4h190l56 25v42L257 96H63L9 71Z"/>
+ <path fill="#526e85" d="M9 29L65 4h190l56 25Z"/>
+ <path fill="#172238" d="M18 55h38v153l-16 10-22-10Zm284 0h-38v153l16 10 22-10Z"/>
+ <path fill="#385871" d="M18 64h21v150l-21-8Zm284 0h-21v150l21-8Z"/>
+ <path fill="#344e63" d="M14 78h292l-15 22H29Z"/>
+</g>
+<g stroke="#293d51" stroke-width="5"><path d="M85 6L48 27m72-21-21 21m61-21v21m40-21 21 21m14-21 37 21"/></g>
+<path d="M32 94h256" stroke="#77ffe4" stroke-width="5"/>
+<path d="M62 95h75m46 0h75" stroke="#f0fff9" stroke-width="4"/>
+<path d="M28 107v65m264-65v65" stroke="#ffcc4c" stroke-width="7"/>
+<path d="M28 111v53m264-53v53" stroke="#fff4b5" stroke-width="2"/>
+<!-- Enameled side walls with continuous handrails -->
+<g stroke="#090e20" stroke-width="4" stroke-linejoin="round">
+ <path fill="#213345" d="M8 195l41-18 59 33-28 62-72-40Zm304 0-41-18-59 33 28 62 72-40Z"/>
+ <path fill="#486a7d" d="M8 195l40-18 60 33-28 29Zm304 0-40-18-60 33 28 29Z"/>
+ <path fill="#182539" d="M13 176l20-11 18 11v51l-19 10-19-10Zm294 0-20-11-18 11v51l19 10 19-10Z"/>
+ <path fill="#355267" d="M56 206l25-13 18 11v53l-19 14-24-13Zm208 0-25-13-18 11v53l19 14 24-13Z"/>
+</g>
+<path d="M67 218v35m186-35v35M23 186v35m274-35v35" stroke="#74d6c9" stroke-width="5"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M81 234v-13l27-60v-12m131 85v-13l-27-60v-12" stroke="#080d20" stroke-width="12"/>
+ <path d="M81 234v-13l27-60v-12m131 85v-13l-27-60v-12" stroke="#f2aa31" stroke-width="6"/>
+ <path d="M80 221l27-60m133 60-27-60" stroke="#fff4ad" stroke-width="2"/>
+</g>
+<path d="M33 155v30m254-30v30" stroke="#090e20" stroke-width="14"/>
+<path d="M22 177h22m232 0h22" stroke="#e3ab40" stroke-width="6"/>
+<g stroke="#111126" stroke-width="4" fill="#ffcd51">
+ <circle cx="33" cy="151" r="20"/><circle cx="287" cy="151" r="20"/>
+</g>
+<path stroke="#0c1628" stroke-width="4" d="M14 155h38m216 0h38"/>
+<path stroke="#fff9d9" stroke-width="6" stroke-linecap="round" d="M25 145l4-4m250 4 4-4"/>
+</svg>

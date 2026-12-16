@@ -202,6 +202,12 @@ func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
 	var start: Dictionary = link.b if reverse else link.a
 	var goal: Dictionary = link.a if reverse else link.b
 	var wall = start.wall
+	var gun := "" if tag=="back" else ("pistol" if tag=="left" else "rifle")
+	p.weapon_index = p.weapon_slots.find(gun)
+	if gun:
+		p.ammo[gun] = p.mag_size(gun)
+		p.fire_timer = 0.
+		p.aim_override = wall.to_global(Vector2(wall.span*.7,450))
 	d._relocate(start.pos,start.deck)
 	if not preview: p.position.y += 23.
 	r.scan(p)
@@ -215,6 +221,8 @@ func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
 	check(r.use(r.choices[index]),"Wall run refused")
 	var sampled := false
 	var steps := 0
+	var traveled := false
+	if gun=="rifle": Input.action_press("fire")
 	for i in 180:
 		await process_frame
 		if not p._vaulting: break
@@ -222,9 +230,29 @@ func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
 		var local: Vector2 = wall.to_local(p.global_position+p.sprite.position)
 		check(absf(local.y)<1. and local.x>=-1. and local.x<=wall.span+1.,"Feet left the wall")
 		steps += 1
+		if gun=="pistol" and steps==1: Input.action_press("fire")
+		if gun:
+			if p.motion.shot>0.:
+				for child in p.get_parent().get_children():
+					if child.get_script()==p.Bullet and child.info.get("player") and child._traveled>60.:
+						traveled = true
+		else:
+			check(not p.can_shoot(),"Unarmed wall runner can shoot")
 		if not sampled and absf(local.x/wall.span-.5)<.14:
 			sampled = true
+			if gun:
+				check(p.can_shoot() and p.motion.travel.is_equal_approx(p.wall_direction),"Wall aim interrupted stride")
+				var tip: Vector2 = p.muzzle_position()
+				var path: Dictionary = p.shot_path(tip)
+				var end_height: float = path.height+path.rate*path.distance
+				check(absf(end_height+tip.y+p.height+p._vault_lift)<1.,"Wall shot stayed above floor targets")
 			if preview: await shot("wall_"+tag+"_run")
+	Input.action_release("fire")
+	p.aim_override = null
+	if gun:
+		var used: int = p.mag_size(gun)-p.ammo[gun]
+		check(used==1 if gun=="pistol" else used>=2,"Wall fire cadence "+tag)
+		check(traveled,"Wall stopped every shot "+tag)
 	check(sampled and steps>4 and p.wall_direction==Vector2.ZERO,"Missing wall-running stride")
 	check(p.position.distance_to(goal.pos)<3. and p.collision_mask!=0 and p.on_piece==goal.deck,"Unsafe wall exit")
 	if preview:
@@ -265,6 +293,59 @@ func wall_check(preview: bool):
 	check(not is_instance_valid(old.a.wall) and not r.links.has(old),"Joined edge kept a wall run")
 
 
+func subway_check(preview: bool):
+	check(r.stations.size()>=2 and r.entrances.size()==r.stations.size(),"Missing station entrance")
+	if r.stations.size()<2: return
+	for stop in r.stations:
+		var entry = r.entrances[stop.id]
+		check(entry.global_position.is_equal_approx(r.point(stop)),"Subway misaligned with floor")
+		check(entry.ENTRANCE and entry.MARQUEE,"Missing subway artwork")
+	var a: Dictionary = r.stations[0]
+	var b: Dictionary = r.stations[1]
+	b.visited = false
+	for stop in [a,b]:
+		var entry = r.entrances[stop.id]
+		if preview:
+			var offset := Vector2(220,0)
+			for side in [1,-1]:
+				var approach: Vector2 = stop.pos+Vector2(side*220,0)
+				if r.clear(r.stop(approach,stop.deck)):
+					offset = approach-stop.pos
+					break
+			d._relocate(stop.pos+offset,stop.deck)
+			for frame in 32: await process_frame
+			await shot("subway_%d_street"%stop.id)
+			var action := "move_left" if offset.x>0 else "move_right"
+			Input.action_press(action)
+			for step in 25:
+				await physics_frame
+				if p.position.distance_to(stop.pos)<65.: break
+			Input.action_release(action)
+		if not preview or not r.close_to(p,stop):
+			d._relocate(stop.pos,stop.deck)
+		r.scan(p)
+		if stop==a: check(a.visited and not r.arrive(a,b),"Discovery gate")
+		for frame in (40 if preview else 21): await process_frame
+		check(stop.visited and entry.gate>.99,"Subway gate did not open")
+		check(p.z_index+p.sprite.z_index>r.z_index+entry.z_index,"Entrance hides rider")
+		if preview: await shot("subway_%d_open"%stop.id)
+	check(r.entrances[a.id].gate==0.,"Subway gate did not close")
+	check(r.use(r.choices[r.selected]),"Open subway")
+	check(paused,"Subway pause")
+	if not paused: return
+	if preview:
+		for frame in 27: await process_frame
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_ENTER
+	r.travel_menu._input(key)
+	check(not paused and p.position.distance_to(a.pos)<1,"Subway arrival")
+	check(r.entrances[a.id].pulse>0. and r.entrances[a.id].gate==1.,"Missing arrival animation")
+	if preview:
+		for frame in 10: await process_frame
+		await shot("subway_arrival")
+
+
 func _run():
 	root.get_node("Run").loadout_done = true
 	root.get_node("Settings").loading = true
@@ -297,11 +378,13 @@ func _run():
 	d._attach(PB.from_cell(DB.get_cell("street/0000")),Vector2i(6,0))
 	await d._rebake_nav()
 	var args := OS.get_cmdline_user_args()
-	if "--zip" in args or "--grind" in args or "--transit" in args or "--wall" in args:
+	if "--zip" in args or "--grind" in args or "--transit" in args or "--wall" in args or "--subway" in args:
 		d._banner_t = 0.
 		scene.get_node("HUD").hide()
 		d._ui.hide()
-		if "--wall" in args:
+		if "--subway" in args:
+			await subway_check(true)
+		elif "--wall" in args:
 			await wall_check(true)
 		elif "--transit" in args:
 			await transit_check(true)
@@ -346,23 +429,7 @@ func _run():
 	for kind in ["Grind","Zip line","Jump pad","Wall run","Elevator","Drop"]:
 		check(used.has(kind),"Not generated: "+kind)
 	print("Routes ",used," stations ",r.stations.size())
-	check(r.stations.size()>=2,"Missing stations")
-	if r.stations.size()>=2:
-		var a: Dictionary = r.stations[0]
-		var b: Dictionary = r.stations[1]
-		b.visited = false
-		d._relocate(a.pos,a.deck)
-		r.scan(p)
-		check(a.visited and not r.arrive(a,b),"Discovery gate")
-		d._relocate(b.pos,b.deck)
-		r.scan(p)
-		check(b.visited and r.subway(b),"Open subway")
-		check(paused,"Subway pause")
-		var key := InputEventKey.new()
-		key.pressed = true
-		key.physical_keycode = KEY_ENTER
-		r.travel_menu._input(key)
-		check(not paused and p.position.distance_to(a.pos)<1,"Subway arrival")
+	await subway_check(false)
 	var panels := get_nodes_in_group("shortcut_panel")
 	check(not panels.is_empty(),"No weak panel")
 	if panels:

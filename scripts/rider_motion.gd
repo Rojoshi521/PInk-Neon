@@ -192,7 +192,8 @@ func advance(p, delta: float) -> void:
 	var reload_t: float = 1.-p.reload_timer/p.reload_length if p.reload_timer>0 and p.reload_length>0 else -1.
 	if p.wall_direction!=Vector2.ZERO:
 		phase = fposmod(p.wall_distance/(210.*p.base_scale.x*scale.x),1.)
-		step(p,delta,"wall",p.wall_direction,reload_t)
+		var aim: Vector2 = p.facing_vector() if p.weapon()!="" else p.wall_direction
+		step(p,delta,"wall",aim,reload_t)
 	elif p.grind_direction!=Vector2.ZERO:
 		step(p,delta,"grind",p.grind_direction,reload_t)
 	else:
@@ -219,7 +220,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 	special = maxf(0,special-delta)
 	cast_time = maxf(0,cast_time-delta)
 	reload_phase = reload_t
-	sprint = (state=="sprint" and moving) or state=="wall"
+	sprint = (state=="sprint" and moving) or (state=="wall" and weapon=="")
 	# Blend the stride geometry as the rider accelerates and brakes.
 	var target_pace := 1. if sprint else 0.
 	pace = lerpf(pace,target_pace,1.-exp(-19.*delta)) if delta>0 else target_pace
@@ -248,7 +249,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 	if vaulting: next = "vault"
 	if state=="wall":
 		next = "wall"
-		travel = look
+		travel = p.wall_direction
 		stride = 1.
 		pace = 1.
 	if state=="grind":
@@ -362,9 +363,11 @@ func _transition(next: String, dt: float) -> void:
 	dash_extension = float(next=="dash")
 	_pose()
 	if next=="wall":
-		hip = Vector2(-look.x*9.,-55.+5.*cos(phase*TAU*2.))
-		pitch = look.x*(.35+.045*sin(phase*TAU))
-		reach = Vector2(look.x*11.*sin(phase*TAU),-5.)
+		# Boots follow the wall while the armed torso keeps its aim and recoil.
+		hip = Vector2(-travel.x*9.,-55.+5.*cos(phase*TAU*2.))
+		if weapon=="":
+			pitch = travel.x*(.35+.045*sin(phase*TAU))
+			reach = Vector2(travel.x*11.*sin(phase*TAU),-5.)
 	if next=="grind":
 		# Balance over planted boots, with knees absorbing the rail vibration.
 		var sway := sin(phase*TAU)
@@ -714,8 +717,8 @@ func _leg(which: int, near: bool) -> void:
 		var reach_along := 42.-210.*t if t<.4 else lerpf(-42.,42.,smoothstep(0.,1.,u))
 		var fold := sin(PI*u)
 		ankle = travel*reach_along-Vector2(0,11.+fold*36.)
-		knee = socket.lerp(ankle,.46)+Vector2(look.x*(20.+fold*14.),-9.-fold*9.)
-		turn = atan2(travel.y*signf(travel.x),absf(travel.x))+look.x*fold*.5
+		knee = socket.lerp(ankle,.46)+Vector2(travel.x*(20.+fold*14.),-9.-fold*9.)
+		turn = atan2(travel.y*signf(travel.x),absf(travel.x))+travel.x*fold*.5
 	if action=="grind":
 		var deck := Vector2(travel.x,travel.y*.52).normalized()
 		ankle = deck*which*31.-Vector2(0,11)

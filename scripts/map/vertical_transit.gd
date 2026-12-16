@@ -93,6 +93,9 @@ func _process(delta: float):
 
 
 func _overlaps(feet: Vector2) -> bool:
+	var rider := Rect2(feet-Vector2(48,184),Vector2(96,190))
+	for entry in routes.entrances.values():
+		if rider.intersects(Rect2(entry.position-entry.ORIGIN,entry.SIZE)): return true
 	var area := Rect2(feet-Vector2(155,244),Vector2(310,404))
 	for group in [stops,pads]:
 		for pos in group:

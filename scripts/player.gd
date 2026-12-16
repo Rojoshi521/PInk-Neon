@@ -219,6 +219,8 @@ var terrain_kind := ""
 var grind_direction := Vector2.ZERO
 var wall_direction := Vector2.ZERO
 var wall_distance := 0.
+var _wall_origin := Vector2.ZERO
+var _wall_slope := 0.
 var grind_skate := preload("res://scripts/map/grind_skate.gd").new()
 var _street_lift := 0.
 var steam_hidden := false
@@ -469,7 +471,11 @@ func _physics_process(delta: float) -> void:
 	motion.brake(input_dir,velocity,sprint_speed)
 	_update_run(delta, crouching)
 	if _vaulting:
-		if state not in ["sprint","dash"]:
+		if state == "wall":
+			update_facing(dash_direction)
+			update_shooting(delta)
+			passives.frame_targets(delta)
+		elif state not in ["sprint","dash"]:
 			update_facing(screen_input)
 		update_animation(delta)
 		return
@@ -837,14 +843,17 @@ func shot_path(muzzle: Vector2) -> Dictionary:
 	# toward it - so you can shoot down from stairs and landings (or up at someone on them).
 	var target := aim_point()
 	var start_height := -muzzle.y                     # gun height, including how high he stands
-	var target_height := start_height - height        # someone standing on the floor, chest high
+	var chest := start_height - height
+	if state == "wall":
+		chest -= _vault_lift
+	var target_height := chest
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if npc.get("dead") == true or npc.get("steam_hidden")==true:
 			continue
 		var nh: float = npc.get("height") if npc.get("height") != null else 0.0
 		var feet: Vector2 = npc.global_position
 		if absf(target.x - feet.x) < 56.0 and target.y < feet.y - nh + 14.0 and target.y > feet.y - nh - 210.0:
-			target_height = (start_height - height) + nh   # aiming at a henchman: his chest
+			target_height = chest + nh
 			break
 	# Aim at the hovering sprite while tracing the shot along the floor beneath it.
 	for eye in get_tree().get_nodes_in_group("seer_drone"):
@@ -855,11 +864,18 @@ func shot_path(muzzle: Vector2) -> Dictionary:
 			break
 	var target_floor := target + Vector2(0.0, target_height)
 	var start_floor := global_position + Vector2(muzzle.x, 0.0)
+	if state == "wall":
+		# On an angled edge the muzzle can project outside the cell. Move
+		# its floor ray just inside, preserving the on-screen muzzle point.
+		var edge_y := _wall_origin.y + (start_floor.x - _wall_origin.x) * _wall_slope
+		var inset := maxf(0., edge_y + 4. - start_floor.y)
+		start_floor.y += inset
+		start_height += inset
 	var to_target := target_floor - start_floor
 	var dir := to_target.normalized()
 	if to_target.length() < 40.0:
 		dir = facing_vector()
-	return {"direction":dir, "distance":to_target.length(), "floor":start_floor,
+	return {"direction":dir, "distance":to_target.length(), "floor":start_floor, "height":start_height,
 		"rate":(target_height - start_height) / maxf(to_target.length(),60.)}
 
 
@@ -895,7 +911,7 @@ func fire(stats: Dictionary) -> void:
 
 	var path := shot_path(muzzle)
 	var dir: Vector2 = path.direction
-	var start_height := -muzzle.y
+	var start_height: float = path.height
 	var aim_dir := dir
 	if trio.specialized():
 		trio.attack(dir)
@@ -1057,7 +1073,8 @@ func update_facing(input_dir: Vector2) -> void:
 	elif state == "dash":
 		look = dash_direction
 	elif aiming or face_mouse_when_unarmed:
-		look = aim_point() - (global_position + Vector2(0, -AIM_HEIGHT - height))
+		var lift := _vault_lift if state == "wall" else 0.
+		look = aim_point() - (global_position + Vector2(0, -AIM_HEIGHT - height - lift))
 		using_mouse = true
 	else:
 		look = input_dir
@@ -1937,7 +1954,11 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 	var start := global_position
 	_vaulting = true
 	velocity = Vector2.ZERO
-	state = "sprint" if mode=="Wall run" else ("dash" if mode in ["Grind","Jump pad","Zip line"] else "walk")
+	state = "dash" if mode in ["Grind","Jump pad","Zip line"] else "walk"
+	if mode=="Wall run":
+		state = "wall"
+		_wall_origin = anchor
+		_wall_slope = (far_anchor.y-anchor.y)/(far_anchor.x-anchor.x)
 	_street_lift = 0.
 	if mode=="Grind":
 		grind_direction = (anchor if anchor!=Vector2.INF else start).direction_to(spot-Vector2.DOWN*rise)
@@ -1989,6 +2010,7 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 	tw.tween_callback(func():
 		grind_direction = Vector2.ZERO
 		wall_direction = Vector2.ZERO
+		if state=="wall": state = "idle"
 		grind_skate.hide()
 		_vaulting = false
 		_vault_lift = 0.

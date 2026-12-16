@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="144" viewBox="0 0 320 72">
+<path d="M4 14L15 3h290l11 11v47l-9 8H13l-9-8Z" fill="#2e4256" stroke="#0c0c20" stroke-width="5"/>
+<path d="M10 16l8-8h284l8 8v40l-7 6H17l-7-6Z" fill="#ffce4d" stroke="#101325" stroke-width="3"/>
+<path d="M57 12h242l6 6v34l-6 6H57Z" fill="#10172d"/>
+<path d="M58 13h239" stroke="#59617c" stroke-width="2"/>
+<path d="M232 19v33" stroke="#eeb442" stroke-width="3"/>
+<!-- Subway train and tracks -->
+<g fill="#11172c">
+ <rect x="19" y="16" width="30" height="31" rx="7"/>
+ <path d="M25 43h6l-8 12h-6Zm18 0h-6l8 12h6Z"/>
+ <path d="M21 50h26v3H21Z"/>
+</g>
+<g fill="#ffe073">
+ <rect x="23" y="23" width="10" height="10" rx="1"/><rect x="35" y="23" width="10" height="10" rx="1"/>
+ <rect x="29" y="18" width="10" height="3" rx="1"/>
+ <circle cx="26" cy="39" r="3"/><circle cx="42" cy="39" r="3"/>
+</g>
+<g fill="#fff8db" fill-rule="evenodd" transform="translate(65 21) scale(.985 1)">
+ <path d="M5 0h17v6H7v5h11l5 5v8l-5 5H0v-6h16v-6H5l-5-5V5Z"/>
+ <path d="M26 0h7v22h9V0h7v23l-6 6H32l-6-6Z"/>
+ <path d="M53 0h18l5 5v7l-3 2 3 3v7l-5 5H53Zm7 6v5h9V6Zm0 11v6h9v-6Z"/>
+ <path d="M78 0h7l2 18 5-13h5l4 13 3-18h7l-5 29h-8l-4-12-4 12h-8Z"/>
+ <path d="M110 29l8-29h11l8 29h-7l-2-6h-10l-1 6Zm10-12h7l-4-12Z"/>
+ <path d="M134 0h8l6 11 6-11h8l-11 18v11h-7V18Z"/>
+</g>
+</svg>

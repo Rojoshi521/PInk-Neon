@@ -9,12 +9,14 @@ const Colors := {"Grind":"ff56b2","Zip line":"77e5ff","Elevator":"b896ff",
 const MAX_USE := 146.
 var director
 const WallRun = preload("res://scripts/map/wall_run.gd")
+const SubwayEntrance = preload("res://scripts/map/subway_entrance.gd")
 var pending_rims := []
 var arena_links := []
 var pending := []
 var roofs := []
 var links := []
 var stations := []
+var entrances := {}
 var subway_blocks := {}
 var rooftop_blocks := {}
 const Bonuses = preload("res://scripts/map/cell_bonuses.gd")
@@ -145,10 +147,13 @@ func build(cell: Node2D):
 	if not roof and deck:
 		roof = sites.pop_front()
 	if (processed%3==0 and sites.size()>=2) or location=="Subway":
-		var station: Dictionary = sites.pop_back() if sites else roof.duplicate()
+		var station := _station_site(cell,sites,roof)
 		station.id = stations.size()+1
 		station.visited = false
 		stations.append(station)
+		var entrance := SubwayEntrance.new()
+		entrance.mount(self,station)
+		entrances[station.id] = entrance
 		if location=="Subway":
 			subway_blocks[grid] = station
 			for other in Bonuses.adjacent(director.layout.pieces,grid):
@@ -192,6 +197,27 @@ func build(cell: Node2D):
 				if not links.any(func(l): return l.kind=="Zip line" and l.a==end and l.b==roof):
 					link("Zip line",end,roof)
 	roofs.append(roof)
+
+
+func _station_site(cell: Node2D, sites: Array, roof: Dictionary) -> Dictionary:
+	if sites.is_empty(): return roof.duplicate()
+	# Leave the streetlights visible and keep the marquee beside shortcut labels.
+	var lamps := cell.get_children().filter(func(n): return n.is_in_group("light_fixture"))
+	var panels := cell.get_children().filter(func(n): return n.is_in_group("shortcut_panel"))
+	for i in range(sites.size()-1,-1,-1):
+		var site: Dictionary = sites[i]
+		for panel in panels:
+			var offset: Vector2 = panel.global_position-site.pos
+			if absf(offset.x)<200 and absf(offset.y)<120 and not is_zero_approx(offset.x):
+				var curb := stop(site.pos-Vector2(signf(offset.x)*80,0),site.deck)
+				if clear(curb) and not director.terrain.at(curb.pos,curb.lift):
+					site = curb
+					break
+		var bounds := Rect2(site.pos-Vector2(200,260),Vector2(400,420))
+		if not lamps.any(func(lamp): return bounds.has_point(lamp.global_position)):
+			sites.remove_at(i)
+			return site
+	return sites.pop_back()
 
 
 # Choose a free edge away from stairs. Both marks stay inside the cell.
@@ -250,7 +276,7 @@ func scan(p):
 		if close_to(p,station):
 			if not station.visited:
 				station.visited = true
-				p._say("STATION %02d DISCOVERED" % station.id,"orange")
+				entrances[station.id].announce("STATION %02d DISCOVERED" % station.id)
 			choices.append({"kind":"Subway","a":station,"b":station})
 	for route in (arena_links if director.arena else links):
 		if close_to(p,route.a):
@@ -342,7 +368,7 @@ func use(route: Dictionary) -> bool:
 func subway(origin: Dictionary) -> bool:
 	var destinations := stations.filter(func(s): return s.visited and s!=origin)
 	if not destinations:
-		director._player()._say("DISCOVER ANOTHER STATION","orange")
+		entrances[origin.id].announce("DISCOVER ANOTHER STATION")
 		return false
 	travel_menu = preload("res://scripts/run/subway_menu.gd").new()
 	travel_menu.destinations = destinations
@@ -356,10 +382,10 @@ func arrive(origin: Dictionary, place: Dictionary) -> bool:
 	if not available(p) or not close_to(p,origin) or not stations.has(place) or not place.visited or not origin.visited or place==origin:
 		return false
 	if not clear(place):
-		p._say("STATION BLOCKED","orange")
+		entrances[origin.id].announce("STATION BLOCKED")
 		return false
 	director._relocate(place.pos,place.deck)
-	p._say("STATION %02d" % place.id,"orange")
+	entrances[place.id].announce("STATION %02d" % place.id,true)
 	return true
 
 
@@ -393,31 +419,26 @@ func _draw():
 				Grind.draw_run(self,a,b,time,active,active and not journey.is_empty())
 			continue
 
-		marker(a,color,a.direction_to(b),route.kind)
+		marker(a,color,a.direction_to(b))
 		if route.both:
-			marker(b,color,b.direction_to(a),route.kind)
+			marker(b,color,b.direction_to(a))
 	for stop in zip_line.docks:
 		if view.has_point(camera*stop):
 			draw_set_transform(stop,0,Vector2(1,.5))
 			draw_arc(Vector2.ZERO,68,0,TAU,40,Color(Colors["Zip line"]),3,true)
 			draw_set_transform(Vector2.ZERO)
-	for station in stations:
-		marker(point(station),Color(Colors.Subway),Vector2.UP,"M%02d" % station.id)
 
 
-func marker(p: Vector2, color: Color, dir: Vector2, kind: String):
+func marker(p: Vector2, color: Color, dir: Vector2):
 	draw_set_transform(p,0,Vector2(1,.5))
 	draw_circle(Vector2.ZERO,53,Color("111128",.8))
 	draw_circle(Vector2.ZERO,52,color,false,4,true)
 	draw_arc(Vector2.ZERO,60,time*2,time*2+PI,22,color,2,true)
 	draw_set_transform(Vector2.ZERO)
-	if kind.begins_with("M"):
-		draw_string(ThemeDB.fallback_font,p+Vector2(-54,8),kind,HORIZONTAL_ALIGNMENT_CENTER,108,22,color)
-	else:
-		var n := dir.orthogonal()*10
-		for i in [-1,1]:
-			var tip: Vector2 = p+dir*(6+i*9)
-			draw_polyline([tip-dir*12+n,tip,tip-dir*12-n],color,4,true)
+	var n := dir.orthogonal()*10
+	for i in [-1,1]:
+		var tip: Vector2 = p+dir*(6+i*9)
+		draw_polyline([tip-dir*12+n,tip,tip-dir*12-n],color,4,true)
 
 
 func _labels():
