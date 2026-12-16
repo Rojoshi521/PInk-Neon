@@ -1252,6 +1252,7 @@ signal shield_absorbed(amount, source_name)
 signal circuit_breaker_triggered(amount, source_name)
 signal kill_recorded(npc, info)
 signal damage_recorded(amount)
+signal zip_motion(progress: float, feet: Vector2)
 
 func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null, origin := "Unknown") -> void:
 	var before := health
@@ -1912,7 +1913,7 @@ func _try_vault(input_dir: Vector2, automatic := false) -> bool:
 	return false
 
 
-func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact := false, mode := ""):
+func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact := false, mode := "", anchor := Vector2.INF):
 	if _vaulting or dead:
 		return
 	var rise: float = (deck.height_at(spot) if deck else 0.)-height
@@ -1934,7 +1935,13 @@ func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact 
 		elif mode=="Wall run":
 			_vault_lift = rise*k+arc*smoothstep(0.,.22,minf(k,1.-k))
 		elif mode=="Zip line":
-			_vault_lift = rise*k
+			# Reel in from anywhere inside the boarding radius, then brake
+			# and lower the rider onto the destination deck.
+			var zip_progress := lerpf(k,smoothstep(0.,1.,k),.4)
+			var boarding := start.lerp(anchor,smoothstep(0.,.17,k)) if anchor!=Vector2.INF else start
+			global_position = boarding.lerp(spot,zip_progress)
+			_vault_lift = rise*zip_progress+arc*smoothstep(0.,.19,minf(k,1.-k))
+			zip_motion.emit(zip_progress,global_position-Vector2(0,height+_vault_lift))
 		queue_redraw(),0.,1.,duration/Pace.MOVEMENT)
 	tw.tween_callback(func():
 		_vaulting = false

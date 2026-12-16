@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="580" viewBox="0 0 144 290">
+<defs>
+ <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#91abc6"/><stop offset=".22" stop-color="#4d6285"/><stop offset="1" stop-color="#28304f"/></linearGradient>
+ <linearGradient id="charge" x2="0" y2="1"><stop stop-color="#eeffff"/><stop offset="1" stop-color="#18dfea"/></linearGradient>
+</defs>
+<g stroke="#0c1025" stroke-width="3" stroke-linejoin="round">
+ <!-- Four-sided rooftop footing and inset service plates. -->
+ <path fill="#31354f" d="M4 256l35-17 35 17v14l-35 17-35-17Z"/>
+ <path fill="#657196" d="M4 256l35-17 35 17-35 17Z"/>
+ <path fill="#171c35" d="M39 273l35-17v14l-35 17Z"/>
+ <path stroke="#ffae48" stroke-width="4" d="M10 261l5 10m4-6 5 10m4-6 5 10"/>
+ <path stroke="#5fefef" d="M44 276l24-12"/>
+ <path fill="#181f3a" d="M19 255l6-44V40h27v171l7 44-19 9Z"/>
+ <path fill="url(#steel)" d="M24 248V57l15 6v193Z"/>
+ <path fill="#38425f" d="M39 63l14-6v192l-14 7Z"/>
+ <path fill="#313b59" d="M18 212v-12l21 7 21-7v12l-21 8Z"/>
+ <path fill="#202743" d="M18 96l21 6 21-6v94l-21 8-21-8Z"/>
+ <path fill="#2186aa" d="M24 105l9 3v79l-9-3Zm21 3 9-3v79l-9 3Z"/>
+ <path fill="url(#charge)" stroke="none" d="M26 108l5 2v74l-5-2Zm21 2 5-2v74l-5 2Z"/>
+ <path fill="#576783" d="M16 89l23 7 23-7v10l-23 8-23-8Z"/>
+ <path fill="#475679" d="M15 231l24 9 24-9v14l-24 10-24-10Z"/>
+ <path fill="#273051" d="M46 87V69l36-36 13 9Z"/>
+ <path stroke="#83a4c4" stroke-width="2" d="M53 73l25-25"/>
+ <!-- Cantilever, safety chevrons, overhead beacon and cable socket. -->
+ <path fill="#1d3450" d="M30 30V12h18v18Z"/>
+ <path fill="#69faff" d="M30 14V8l5-4h8l5 4v6Z"/>
+ <path fill="url(#steel)" d="M12 29l13-11h68l24 13v16L34 58 12 48Z"/>
+ <path fill="#8791a9" d="M12 29l13-11h68l18 10-77 11Z"/>
+ <path fill="#25304c" d="M12 29l22 10v19L12 48Z"/>
+ <path fill="#14203d" d="M40 41l46-7v13l-46 7Z"/>
+ <path fill="none" stroke="#ffb44e" stroke-width="4" d="M45 43l6 4-6 5m12-11 6 4-6 5m12-11 6 4-6 5"/>
+ <path fill="#637699" d="M86 21l11-8h20l12 13v20l-11 11H96L86 47Z"/>
+ <circle cx="107" cy="35" r="17" fill="#101932"/>
+ <circle cx="107" cy="35" r="11" stroke="#65f6ff" fill="#2e708e"/>
+ <circle cx="107" cy="35" r="5" fill="#edffff" stroke="none"/>
+ <path fill="#e89837" d="M18 36l9 4v9l-9-4Z"/>
+</g>
+</svg>

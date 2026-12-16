@@ -26,6 +26,58 @@ func idle():
 	check(false,"Traversal timeout")
 
 
+func zip_check(preview: bool):
+	var cables: Array = r.links.filter(func(item): return item.kind=="Zip line")
+	check(not cables.is_empty(),"Expected a rooftop cable")
+	if cables.is_empty(): return
+	var rig = r.zip_line
+	var docks := {}
+	var line: Dictionary = cables[0]
+	for item in cables:
+		docks[r.point(item.a)] = true
+		docks[r.point(item.b)] = true
+		if item.a.pos.distance_to(item.b.pos)>line.a.pos.distance_to(line.b.pos):
+			line = item
+	check(docks.size()==rig.docks.size(),"Shared roof has duplicate masts")
+	for pos in docks:
+		check(rig.docks.has(pos) and rig.docks[pos].texture==rig.ANCHOR,"Missing mast sprite")
+	var a: Vector2 = r.point(line.a)
+	var b: Vector2 = r.point(line.b)
+	for reverse in [false,true]:
+		var start: Dictionary = line.b if reverse else line.a
+		var goal: Dictionary = line.a if reverse else line.b
+		d._relocate(start.pos,start.deck)
+		if not preview and reverse: p.global_position.x += r.MAX_USE-2
+		r.scan(p)
+		r.selected = r.choices.find_custom(func(item): return item.kind=="Zip line" and item.b==goal)
+		check(r.selected>=0,"Missing zip line direction")
+		if r.selected<0: return
+		if preview:
+			for i in 25: await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("res://tests/results/zip_dock_%d.png"%int(reverse))
+		check(r.use(r.choices[r.selected]),"Zip line refused")
+		var sampled := false
+		for i in 210:
+			await process_frame
+			if not p._vaulting: break
+			if rig.progress<.42 or sampled: continue
+			sampled = true
+			rig._process(0.)
+			var t: float = 1.-rig.progress if reverse else rig.progress
+			check(rig.trolley.visible and rig.trolley.texture==rig.CAR,"Missing trolley sprite")
+			check(rig.trolley.global_position.distance_to(rig.on_wire(a,b,t))<.1,"Trolley left cable")
+			check(absf(p.global_position.x-rig.trolley.global_position.x)<.1,"Detached rider")
+			check(rig.rotation_phase>0.,"Rollers stalled")
+			if preview:
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("res://tests/results/zip_ride_%d.png"%int(reverse))
+		check(sampled,"Ride skipped")
+		rig._process(0.)
+		check(not rig.trolley.visible and rig.arrival>0.,"Docking did not finish")
+		check(p.global_position.distance_to(goal.pos)<5 and p.on_piece==goal.deck and p.collision_mask!=0,"Zip landing")
+
+
 func _run():
 	root.get_node("Run").loadout_done = true
 	root.get_node("Settings").loading = true
@@ -57,6 +109,17 @@ func _run():
 	d._attach(factory,Vector2i(5,0))
 	d._attach(PB.from_cell(DB.get_cell("street/0000")),Vector2i(6,0))
 	await d._rebake_nav()
+	if "--zip" in OS.get_cmdline_user_args():
+		d._banner_t = 0.
+		scene.get_node("HUD").hide()
+		d._ui.hide()
+		await zip_check(true)
+		for i in 24: await process_frame
+		scene.queue_free()
+		for i in 3: await process_frame
+		print("Zip line failures ",failures)
+		quit(1 if failures else 0)
+		return
 	if "--preview" in OS.get_cmdline_user_args():
 		var roof: Dictionary = r.roofs[1]
 		d._relocate(roof.pos,roof.deck)
@@ -69,6 +132,7 @@ func _run():
 			await process_frame
 		quit()
 		return
+	await zip_check(false)
 	var used := {}
 	for route in r.links:
 		if used.has(route.kind):

@@ -21,6 +21,7 @@ var dirty := false
 var time := 0.
 var processed := 0
 var screen := Node2D.new()
+var zip_line := preload("res://scripts/map/zip_line.gd").new()
 var travel_menu
 var query := PhysicsShapeQueryParameters2D.new()
 
@@ -32,6 +33,7 @@ func _ready():
 	var mat := CanvasItemMaterial.new()
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material = mat
+	add_child(zip_line)
 	screen.material = mat
 	screen.z_index = 5
 	add_child(screen)
@@ -90,6 +92,9 @@ static func dist(a: Vector2,b: Vector2) -> float:
 
 func link(kind: String, a: Dictionary, b: Dictionary, both := true):
 	links.append({"kind":kind,"a":a,"b":b,"both":both})
+	if kind=="Zip line":
+		zip_line.mount(point(a))
+		zip_line.mount(point(b))
 
 
 func build(cell: Node2D):
@@ -301,10 +306,11 @@ func use(route: Dictionary) -> bool:
 		"Zip line":
 			duration = clampf(duration*.76,.3,1.6)
 			arc = 36.
+			zip_line.depart(p,point(route.a),point(goal))
 		"Grind":
 			arc = 15.
 	journey = route
-	p.traverse_to(goal.pos,goal.deck,duration,arc,route.kind in ["Jump pad","Drop"],route.kind)
+	p.traverse_to(goal.pos,goal.deck,duration,arc,route.kind in ["Jump pad","Drop"],route.kind,route.a.pos)
 	return true
 
 
@@ -345,9 +351,14 @@ func _draw():
 		var a := point(route.a)
 		var b := point(route.b)
 		var color := Color(Colors[route.kind])
+		if route.kind=="Zip line":
+			var lift := Vector2.UP*zip_line.HEIGHT
+			if view.intersects(Rect2(camera*(a+lift),Vector2.ONE).expand(camera*(b+lift))):
+				zip_line.cable(self,a,b)
+			continue
 		if not view.intersects(Rect2(camera*a,Vector2.ONE).expand(camera*b)):
 			continue
-		var rise := Vector2.UP*({"Zip line":155.,"Wall run":93.,"Grind":12.}.get(route.kind,0.) as float)
+		var rise := Vector2.UP*({"Wall run":93.,"Grind":12.}.get(route.kind,0.) as float)
 		if route.kind not in ["Jump pad","Drop"]:
 			var from := a+rise
 			var to := b+rise
@@ -360,15 +371,17 @@ func _draw():
 					draw_line(from+normal*side*16,to+normal*side*16,Color(color,.6),2,true)
 				if not journey or journey.kind!="Elevator":
 					lift_car(self,from,color)
-			if route.kind=="Zip line":
-				draw_line(a,from,color,3,true)
-				draw_line(b,to,color,3,true)
 			for i in 3:
 				var t := fmod(time*.52+i*.333,1.)
 				draw_line(from.lerp(to,t),from.lerp(to,minf(t+.035,1.)),Color.WHITE,3,true)
 		marker(a,color,a.direction_to(b),route.kind)
 		if route.both:
 			marker(b,color,b.direction_to(a),route.kind)
+	for stop in zip_line.docks:
+		if view.has_point(camera*stop):
+			draw_set_transform(stop,0,Vector2(1,.5))
+			draw_arc(Vector2.ZERO,68,0,TAU,40,Color(Colors["Zip line"]),3,true)
+			draw_set_transform(Vector2.ZERO)
 	for station in stations:
 		marker(point(station),Color(Colors.Subway),Vector2.UP,"M%02d" % station.id)
 
@@ -408,9 +421,7 @@ func _labels():
 		var tone := Color(Colors[journey.kind])
 		if journey.kind=="Elevator":
 			lift_car(screen,at,tone)
-		elif journey.kind=="Zip line":
-			screen.draw_line(at-Vector2(0,105),at-Vector2(0,155),tone,5,true)
-		else:
+		elif journey.kind!="Zip line":
 			for i in 5:
 				screen.draw_line(at+Vector2(-20+i*9,0),at+Vector2(-50+i*16,18+sin(time*36+i)*12),tone,2,true)
 	if not choices:
