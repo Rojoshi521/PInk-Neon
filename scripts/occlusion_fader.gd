@@ -6,8 +6,8 @@ extends Node2D
 ## Pieces made of several strips (walls, big structures) fade together: strips carry a
 ## "piece" tag (metadata) naming the piece they belong to.
 
-@export_range(0.0, 1.0) var hidden_alpha := 0.45   ## How see-through hidden-behind terrain gets.
-@export var fade_speed := 6.0                       ## How quickly it fades in and out.
+@export_range(0.0, 1.0) var hidden_alpha := 0.26   ## How see-through hidden-behind terrain gets.
+@export var fade_speed := 9.0                       ## How quickly it fades in and out.
 
 var _groups := {}     # piece name -> [nodes]
 
@@ -61,18 +61,20 @@ func _process(delta: float) -> void:
 		return
 	var raised: float = player.get("height") if player.get("height") != null else 0.0
 	var on_piece = player.get("on_piece")
+	if player.get("_vault_lift")!=null:
+		raised += player._vault_lift
 	# The player's body on screen.
-	var body := Rect2(player.global_position + Vector2(-28, -185 - raised), Vector2(56, 180))
+	var body := Rect2(player.global_position + Vector2(-44, -202 - raised), Vector2(88, 198))
 	var feet_y := player.global_position.y
 	var step := fade_speed * delta
 	for key in _groups:
 		var hide := false
-		# Standing on top of something: he's drawn over everything, nothing needs fading.
-		if on_piece == null:
-			for n in _groups[key]:
-				if is_instance_valid(n) and n.global_position.y > feet_y and _screen_rect(n).intersects(body):
-					hide = true
-					break
+		for n in _groups[key]:
+			if not is_instance_valid(n) or n==on_piece:
+				continue
+			if n.global_position.y > feet_y and _screen_rect(n).intersects(body):
+				hide = true
+				break
 		var target := hidden_alpha if hide else 1.0
 		for n in _groups[key]:
 			if is_instance_valid(n):

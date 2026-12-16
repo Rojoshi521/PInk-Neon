@@ -29,7 +29,14 @@ func _ready():
 	audit.events = []
 	audit.chests = []
 	run = get_node("/root/Run")
-	player.health_lost.connect(_loss)
+	player.damage_source_recorded.connect(_loss)
+	audit.shield_sources = {}
+	audit.breaker_sources = {}
+	audit.breaker_count = 0
+	player.shield_absorbed.connect(func(amount, who): inc(audit.shield_sources,who,amount))
+	player.circuit_breaker_triggered.connect(func(amount, who):
+		inc(audit.breaker_sources,who,amount)
+		audit.breaker_count += 1)
 	player.damage_recorded.connect(func(amount): audit.outgoing += amount)
 	player.kill_recorded.connect(_kill)
 	get_tree().node_added.connect(_watch)
@@ -52,8 +59,12 @@ func _kill(actor,info):
 	if info.get("player",false):
 		inc(audit.credited,label(actor))
 
-func _loss(amount,kind,attacker):
-	var who = label(attacker)
+func _loss(amount,kind,who):
+	if not audit.has("by_kind"):
+		audit.by_kind = {}
+	if not audit.by_kind.has(kind):
+		audit.by_kind[kind] = {}
+	inc(audit.by_kind[kind],who,amount)
 	inc(audit.loss,kind,amount)
 	inc(audit.sources,who,amount)
 	inc(audit.hits,who)
@@ -66,6 +77,7 @@ func _physics_process(delta):
 		if previous != run.round_num and director.phase == director.Phase.FIGHT:
 			previous = run.round_num
 			audit.rounds.append({"r":previous,"t":run.combat_seconds,"hp":player.health,"kills":run.kills,"augs":run.augments.duplicate(),"chips":run.chips.duplicate(),"scrap":run.scrap})
+			audit.rounds.back()["enemies"] = director.alive.size()
 			for machine in director.stations.machines:
 				if is_instance_valid(machine) and not machine.has_meta("counted"):
 					machine.set_meta("counted",true)

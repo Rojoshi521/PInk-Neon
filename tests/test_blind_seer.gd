@@ -68,7 +68,7 @@ func _run():
 	var before := Vector2(m.global_position)
 	m.hue = "green"
 	m._reveal()
-	check(m.global_position == before and m.buffs.has("light_mutation") and lamps[0].colour == "green","Green reveal mutates in place")
+	check(m.global_position == before and m.buffs.has("light_armor") and lamps[0].colour == "green","Green reveal grants armor in place")
 	m.clear_light_buffs()
 	hero.invulnerable = 0.
 	hp = hero.health

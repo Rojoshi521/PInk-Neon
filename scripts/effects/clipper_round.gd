@@ -10,7 +10,7 @@ func _impact(target: Object, at: Vector2, lift: float) -> void:
 		var floor_at := at+Vector2.DOWN*lift
 		var hero = get_tree().get_first_node_in_group("player")
 		var close_height: bool = hero != null and absf(hero.height+85.-lift) < 55.
-		Burst.blast(get_parent(),floor_at,108.,damage*2.,color,{},close_height)
+		Burst.blast(get_parent(),floor_at,108.,damage*2.,color,{"source_name":info.get("source_name","Clipper")},close_height)
 
 
 func _draw():

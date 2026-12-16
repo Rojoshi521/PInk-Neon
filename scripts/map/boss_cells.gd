@@ -2,11 +2,23 @@ extends RefCounted
 ## Self-contained arenas. Never pass these through the seven-tile run layout.
 const SIZE := Vector2i(9,9)
 const SPECS := {
+	"sold_out":["Sold Out","The Food Court","district",Vector2(4,2)],
+	"rummage":["Rummage","The Rotten Mile","yard",Vector2(4,1)],
+	"crescendo":["Crescendo","The Ivory Hall","district",Vector2(4,1)],
+	"toxolotl":["Toxolotl","The Spillway","yard",Vector2(4,4)],
+	"pinch": ["Pinch", "The Prize Pit", "yard", Vector2(3,3)],
+	"madame_static": ["Madame Static", "Channel Zero", "district", Vector2(3,3)],
 	"rampage": ["Rampage", "Breaker Yard", "yard", Vector2(2.65,2.65)],
 	"prism": ["DJ Prism", "Afterimage", "district", Vector2(3.25,3.25)],
 	"rgb01": ["RGB-01", "Spectrum Heliport", "roof", Vector2(3.7,3.7)],
 }
 const RIGS := {
+	"sold_out":preload("res://scenes/characters/sold_out.tscn"),
+	"rummage":preload("res://scenes/characters/rummage.tscn"),
+	"crescendo":preload("res://scenes/characters/crescendo.tscn"),
+	"toxolotl":preload("res://scenes/characters/toxolotl.tscn"),
+	"pinch": preload("res://scenes/characters/pinch.tscn"),
+	"madame_static": preload("res://scenes/characters/madame_static.tscn"),
 	"rampage": preload("res://scenes/characters/rampage.tscn"),
 	"prism": preload("res://scenes/characters/prism.tscn"),
 	"rgb01": preload("res://scenes/characters/rgb01.tscn"),
@@ -23,6 +35,12 @@ static func make(id: String) -> Dictionary:
 			var p := Vector2i(x,y)
 			var d := (p-Vector2i(4,4)).abs()
 			match id:
+				"sold_out","crescendo": cell.special[p] = "marble"
+				"rummage","toxolotl": cell.special[p] = "steel"
+				"pinch":
+					cell.special[p] = "grille" if d.x*d.y == 0 else "steel"
+				"madame_static":
+					cell.special[p] = "marble" if d.x*d.y == 0 else "rain"
 				"rampage":
 					cell.special[p] = "grille" if d.x == 3 or d.y == 3 else ("metal" if d.x*d.y == 0 else "steel")
 				"prism":
@@ -30,6 +48,16 @@ static func make(id: String) -> Dictionary:
 				"rgb01":
 					cell.special[p] = "roof" if d.x+d.y < 5 else ("vents" if d.x == 4 or d.y == 4 else "tar")
 	match id:
+		"toxolotl":
+			cell.spot = Vector2(7,8)
+			for x in [2,6]:
+				for y in [2,5]:
+					cell.props.append(["rise:walk1",x,y,1,0,true])
+				cell.props.append(["rise:pad1",x,7,1,0,true])
+				for y in [1,7]:
+					cell.props.append(["rise:ramp1",1 if x==2 else 7,y,1,1 if x==2 else 3])
+			for y in [1,3,5,7]:
+				cell.props.append(["rise:walk1",4,y,1,1,true])
 		"rampage":
 			# Two loading docks flank a long unobstructed charging lane.
 			cell.props = [

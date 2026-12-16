@@ -20,6 +20,9 @@ var _stuck_t := 0.0
 var _side_t := 0.0
 var _stuck_count := 0
 var _escape := Vector2.RIGHT
+var _progress_origin := Vector2.INF
+var _progress_time := 0.0
+var _wide_route := false
 var _path: PackedVector2Array = []
 var _path_t := 0.0
 var _path_goal := Vector2.INF
@@ -286,19 +289,56 @@ func _go_to_chest(delta: float) -> void:
 # ---------------------------------------------------------------- moving
 
 # The way to go toward a point, along the enemies' navigation (refreshed every half second).
-func _path_dir(goal: Vector2, delta: float) -> Vector2:
+func _path_dir(goal: Vector2, delta: float, destination: Node = null) -> Vector2:
 	var pos: Vector2 = player.global_position
+	# Ground paths don't describe how to leave a landing. Feed screen-space
+	# input through the same stair guidance used by a human player.
+	var deck = player.on_piece
+	if deck and deck.district and deck.height_at(goal) < 0.0 and (not destination or not destination.modular):
+		var exit_route: Array = deck.route_to_ground()
+		if exit_route.size() > 1:
+			var exit_edge: Vector2 = deck.connections[exit_route[1]]
+			if pos.distance_to(exit_edge) < 110.0:
+				return pos.direction_to(exit_edge.move_toward(exit_route[1].global_position,40.0))
+			goal = exit_edge.move_toward(deck.global_position,65.0)
+	if destination and destination != deck:
+		if deck and deck.modular and destination.modular:
+			var connected: Array = deck.route_to(destination)
+			if connected.size() > 1:
+				var seam: Vector2 = deck.connections[connected[1]]
+				if not deck.district or pos.distance_to(seam) < 110.0:
+					return pos.direction_to(seam.move_toward(connected[1].global_position, 40.0))
+				goal = seam.move_toward(deck.global_position, 65.0)
+		elif not deck:
+			if destination.modular:
+				var down: Array = destination.route_to_ground()
+				if not down.is_empty():
+					destination = down.back()
+			goal = destination.entry_point()
+			if pos.distance_to(goal) < 75.0:
+				return destination.drawn_up_dir(pos)
+	if deck and not deck.district and deck.height_at(goal) < 0.0:
+		_path_t = 0.0
+		if deck.modular:
+			var route: Array = deck.route_to_ground()
+			if route.size() > 1:
+				var edge: Vector2 = deck.connections[route[1]]
+				return pos.direction_to(edge.move_toward(route[1].global_position, 24.0))
+		if not deck.on_landing(pos) or pos.distance_to(deck.high_global()) < 35.0:
+			return -deck.drawn_up_dir(pos)
+		return pos.direction_to(deck.high_global())
 	_path_t -= delta
 	if _path_t <= 0.0 or _path_goal.distance_to(goal) > 120.0 or _path.is_empty():
 		_path_t = 0.5
 		_path_goal = goal
 		var map := player.get_world_2d().navigation_map
-		_path = NavigationServer2D.map_get_path(map, pos, goal, true)
+		_path = NavigationServer2D.map_get_path(map, pos, goal, not _wide_route)
 		# off the walkable mesh (squeezed somewhere narrow): get back onto it first
 		var on_mesh := NavigationServer2D.map_get_closest_point(map, pos)
 		if pos.distance_to(on_mesh) > 12.0 and (_path.is_empty() or _path[_path.size() - 1].distance_to(goal) > 80.0):
 			_path = PackedVector2Array([on_mesh])
-	while _path.size() > 1 and pos.distance_to(_path[0]) < 40.0:
+	var turn_distance := clampf(player.walk_speed * delta * .65, 14.0, 38.0)
+	while _path.size() > 1 and pos.distance_to(_path[0]) < turn_distance:
 		_path.remove_at(0)
 	if _path.is_empty():
 		return (goal - pos).normalized()
@@ -307,9 +347,28 @@ func _path_dir(goal: Vector2, delta: float) -> Vector2:
 
 # Caught on a corner: step sideways for a moment.
 func _unstick(want: Vector2, delta: float) -> Vector2:
+	Input.action_release("vault")
 	if want == Vector2.ZERO:
 		return want
 	var pos: Vector2 = player.global_position
+	# Catch oscillation at corners as well as complete immobility.
+	if pos.distance_to(_progress_origin) > 100.0:
+		_progress_origin = pos
+		_progress_time = 0.0
+	_progress_time += delta
+	if _progress_time > 2.0:
+		_progress_time = 0.0
+		_path_t = 0.0
+		_wide_route = not _wide_route
+		_stuck_count = 3
+		_side_t = 0.65
+		_escape = want.orthogonal() * _strafe
+		if player.get_slide_collision_count() > 0:
+			var normal: Vector2 = player.get_last_slide_collision().get_normal()
+			_escape = (normal * .5 + normal.orthogonal() * _strafe).normalized()
+		if player.on_piece or player.get_slide_collision_count() > 0:
+			Input.action_press("vault")
+			return want
 	_stuck_t += delta
 	if _stuck_t > 0.3:
 		if pos.distance_to(_last_pos) < 6.0 and _side_t <= 0.0:
@@ -344,6 +403,7 @@ func _move(dir: Vector2) -> void:
 
 
 func _release_all() -> void:
+	Input.action_release("vault")
 	_move(Vector2.ZERO)
 	for a in ["fire", "aim", "sprint", "dash", "crouch"]:
 		Input.action_release(a)

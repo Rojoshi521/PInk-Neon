@@ -14,7 +14,7 @@ func _explode() -> void:
 	if ((p.global_position-to)*Vector2(1,2)).length() <= radius:
 		var mult := Run.enemy_damage_mult()
 		p.hit(damage*mult,p.global_position-Vector2(0,100+p.height),(to-from).normalized(),
-			{"kind":"explosive","poison":poison_dps*mult,"attacker":thrower if is_instance_valid(thrower) else null})
+			{"kind":"explosive","poison":poison_dps*mult,"source_name":source_name,"attacker":thrower if is_instance_valid(thrower) else null})
 
 
 func _draw() -> void:

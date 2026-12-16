@@ -15,6 +15,7 @@ var fuse := 0.9                 ## seconds on the floor before it goes off
 var radius := 120.0             ## blast size (the ring)
 var damage := 40.0
 var detonation_sound := "h3_blast"
+var source_name := "Unknown"
 var thrower: Node = null        ## Source of the hit for player effects.
 var fire_time := 2.5            ## leaves the ground burning this long (0 = no fire)
 
@@ -23,6 +24,8 @@ var _boom_t := -1.0
 
 
 func _ready() -> void:
+	if is_instance_valid(thrower) and thrower.get("display_name"):
+		source_name = str(thrower.display_name)
 	flight_time /= Run.Pace.PROJECTILE # Leave the fuse and burning time alone.
 	z_index = 25
 	z_as_relative = false
@@ -52,13 +55,16 @@ func _explode() -> void:
 	remove_from_group("enemy_grenade")
 	_boom_t = 0.0
 	var centre := to
+	var city = get_tree().get_first_node_in_group("city_life")
+	if city and damage>0:
+		city.blast(centre,radius,to_height)
 	var player := get_tree().get_first_node_in_group("player")
 	if player and player.get("dead") != true:
 		var d: Vector2 = player.global_position - centre
 		var inside := Vector2(d.x, d.y * 2.0).length() <= radius   # the ring is an ellipse on the floor
 		var level_ok := absf(float(player.get("height")) - to_height) < 70.0
 		if inside and level_ok:
-			player.hit(damage * Run.enemy_damage_mult(), player.global_position - Vector2(0, 100.0 + to_height), d.normalized(), {"kind": "explosive", "attacker": thrower, "knockback": 280.0})
+			player.hit(damage * Run.enemy_damage_mult(), player.global_position - Vector2(0, 100.0 + to_height), d.normalized(), {"kind": "explosive", "attacker": thrower if is_instance_valid(thrower) else null, "source_name": source_name, "knockback": 280.0})
 	for i in 4:
 		var s := Sparks.new()
 		s.global_position = centre - Vector2(0, to_height + 10.0)
@@ -69,13 +75,14 @@ func _explode() -> void:
 		get_parent().add_child(s)
 	# the ground keeps burning for a moment (an environmental hazard)
 	if fire_time > 0.0:
+		get_tree().call_group("street_terrain","blast",centre,radius,to_height)
 		var f = load("res://scripts/effects/damage_field.gd").new()
 		f.radius = radius * 0.6
 		f.dps = 14.0 * Run.enemy_damage_mult()
 		f.duration = fire_time
 		f.color = Color(1.0, 0.45, 0.1)
 		f.hurts_player = true
-		f.info = {"kind": "hazard"}
+		f.info = {"kind": "hazard", "source_name": source_name}
 		get_parent().add_child(f)
 		f.global_position = centre - Vector2(0, to_height)
 	# loud: henchmen come to look

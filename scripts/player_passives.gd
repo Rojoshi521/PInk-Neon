@@ -86,7 +86,7 @@ func tick(delta: float) -> void:
 
 
 func _hostile(foe: Node) -> bool:
-	return not foe.dead and foe.get("_hijacked") != true and foe.get("_hidden") != true
+	return not foe.dead and foe.get("_hijacked") != true and foe.get("_hidden") != true and foe.get("steam_hidden") != true
 
 
 # Passing through the unarmed slot counts only if the next gun is different.

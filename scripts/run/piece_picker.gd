@@ -3,8 +3,11 @@ const Metro = preload("res://scripts/metro_ui.gd")
 ## Pick an open edge on the map, then one of the compatible cells.
 signal picked(index: int)
 
+const Inspector = preload("res://scripts/run/cell_inspector.gd")
+const Rules = preload("res://scripts/map/cell_bonuses.gd")
 const CellDB = preload("res://scripts/map/cell_db.gd")
 const CellBuilder = preload("res://scripts/map/cell_builder.gd")
+const Expansion = preload("res://scripts/map/city_expansion.gd")
 const PieceBuilder = preload("res://scripts/map/piece_builder.gd")
 const THEME_COLORS := {
 	"district": Color(1.0, 0.49, 0.74),
@@ -18,6 +21,10 @@ const PICTURE := Vector2i(352, 300)
 ## standing at the back.
 const FRAME := Rect2(-1006, -434, 2012, 1369)
 
+var generator
+var map_seed := 0
+var locations := {}
+var detail := Inspector.new()
 var sites := {}
 var selected := Vector2i.ZERO
 var player_site := Vector2i.ZERO
@@ -81,6 +88,8 @@ class Card extends Control:
 	var appear := 0.0
 	var picture: SubViewport = null
 	var tag_list: Array = []
+	var services: Array = []
+	var terrain_names := ""
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -89,8 +98,11 @@ class Card extends Control:
 		mouse_exited.connect(func(): hover = false)
 
 	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			picker.choose(index)
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_RIGHT:
+				picker.inspect(index)
+			elif event.button_index==MOUSE_BUTTON_LEFT:
+				picker.choose(index)
 
 	func _process(delta: float) -> void:
 		appear = minf(1.0, appear + delta * 3.0)
@@ -99,6 +111,12 @@ class Card extends Control:
 	func _draw() -> void:
 		var font := ThemeDB.fallback_font
 		var col: Color = picker.THEME_COLORS.get(piece.theme, Color.WHITE)
+		match piece.get("kind"):
+			"Risk and reward": col = Color("ff765e")
+			"Sanctuary": col = MINT
+			"Landmark": col = Color("ffda60")
+		if piece.has("rarity"):
+			col = Color(Rules.TIERS[piece.rarity][0])
 		var lift := -12.0 if hover else 0.0
 		var r := Rect2(Vector2(0, lift + (1.0 - appear) * 60.0), size)
 		var a := clampf(appear, 0.0, 1.0)
@@ -109,9 +127,15 @@ class Card extends Control:
 		var y := r.position.y + 24.0
 		draw_string(font, Vector2(x0 + 14, y), "[%d]" % (index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.5 * a))
 		y += 22.0
-		_center(font, CellDB.THEMES[piece.theme][0], y, 30, Color(col, a))
-		y += 22.0
-		_center(font, String(piece.layout).to_upper(), y, 13, Color(1, 1, 1, 0.5 * a))
+		var kind: String = piece.get("kind","Standard")
+		var title: String = CellDB.THEMES[piece.theme][0] if kind == "Standard" else kind.to_upper()
+		var subtitle := String(piece.layout).to_upper()
+		if piece.has("rarity"):
+			title = piece.location.to_upper() if kind=="Standard" else kind.to_upper()
+			subtitle = piece.rarity.to_upper() + "    /    " + (CellDB.THEMES[piece.theme][0] if kind=="Standard" else piece.location.to_upper())
+		_center(font,title,y,27,Color(col,a))
+		y += 24.0
+		_center(font,subtitle,y,16,Color(.92,.89,1,a))
 		y += 12.0
 		# the picture
 		var pr := Rect2(Vector2(x0 + (size.x - picker.PICTURE.x) / 2.0, y), Vector2(picker.PICTURE))
@@ -120,52 +144,37 @@ class Card extends Control:
 			draw_texture_rect(picture.get_texture(), pr, false, Color(1, 1, 1, a))
 		draw_rect(pr, Color(col, 0.35 * a), false, 1.0)
 		y = pr.end.y + 30.0
-		# what it plays like
-		var widths := []
-		var total := 0.0
-		for t in tag_list:
-			var w := font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
-			widths.append(w)
-			total += w + 6.0
-		var tx := x0 + (size.x - total + 6.0) / 2.0
-		for k in tag_list.size():
-			var tc: Color = tag_list[k][1]
-			var tr := Rect2(Vector2(tx, y - 17), Vector2(widths[k], 24))
-			draw_rect(tr, Color(tc, 0.14 * a))
-			draw_rect(tr, Color(tc, 0.8 * a), false, 1.0)
-			draw_string(font, Vector2(tx + 8, y), tag_list[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(tc, a))
-			tx += widths[k] + 6.0
-		y += 34.0
-		# the cells in it
-		for c in piece.cells:
-			var cell := CellDB.get_cell(c.id)
-			var tag := "" if cell.theme == piece.theme else "  (%s)" % String(CellDB.THEMES[cell.theme][0]).to_lower()
-			var machine := ""
-			for prop in PieceBuilder.resolve_cell(piece, c.id).props:
-				if prop[0].begins_with(PieceBuilder.Stations.PREFIX):
-					machine = PieceBuilder.Stations.info(PieceBuilder.Stations.kind(prop[0]))[0]
-					break
-			if machine != "":
-				_center(font, machine.to_upper(), y, 17, Color("ffcf73",a))
-			else:
-				_center(font, String(cell.name) + tag, y, 17, Color(0.95, 0.9, 1.0, 0.85 * a))
-			y += 23.0
-
-		if piece.has("site"):
-			var code := PieceBuilder.levels(piece)
-			_map(Vector2(96, y+19), code, a)
-			for row in 2:
-				var baseline := y + 10 + row * 26
-				draw_string(font, Vector2(190,baseline), ["BACK","FRONT"][row], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(.82,.81,.94,a))
-				for side in 2:
-					var level := int(code[2 - row*2 + side])
-					var ink: Color = Color(.58,.56,.7) if not level else CellBuilder.Elevation.LIGHTS[level-1]
-					var label := "—" if not level else "L%d" % level
-					draw_string(font, Vector2(270 + side*45,baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(ink,a))
+		var message := " + ".join(services)
+		var effect: String = piece.layout
+		if piece.has("rarity"):
+			effect = Rules.tier_text(piece)
+			if piece.unlocks:
+				message = Rules.PAIRS[piece.unlocks[0]][2]
+				if piece.unlocks.size()>1:
+					message += "  (+%d)" % (piece.unlocks.size()-1)
+		if not message:
+			message = "   /   ".join(tag_list.map(func(t): return t[0]))
+		_center(font,terrain_names,y,18,Color(.94,.9,1,a))
+		_center(font,effect,y+28,18,Color(col,a))
+		_center(font,message,y+56,17,Color(MINT,a))
+		if not piece.has("site"):
+			return
+		var code := PieceBuilder.levels(piece)
+		_map(Vector2(96,y+111),code,a)
+		for row in 2:
+			var baseline := y+104+row*26
+			draw_string(font,Vector2(187,baseline),["BACK","FRONT"][row],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color(.82,.81,.94,a))
+			for side in 2:
+				var edge := 2-row*2+side
+				var level := int(code[edge])
+				var tint: Color = CellBuilder.Elevation.LIGHTS[level-1] if level else Color("aea7c6")
+				draw_string(font,Vector2(264+side*51,baseline),Inspector.entrance(piece,edge),HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color(tint,a))
 
 	func _map(center: Vector2, code: String, alpha: float) -> void:
 		var cells: Dictionary = picker.existing.duplicate()
 		cells[piece.site] = code
+		for part in piece.get("extensions",[]):
+			cells[part.site] = PieceBuilder.levels(part)
 		var positions := {}
 		var bounds := Rect2()
 		for spot in cells:
@@ -178,7 +187,7 @@ class Card extends Control:
 			var u := Vector2(unit,0)
 			var v := Vector2(0,unit*.5)
 			var ring := PackedVector2Array([p-u,p-v,p+u,p+v,p-u])
-			var fresh: bool = spot == piece.site
+			var fresh: bool = not picker.existing.has(spot)
 			draw_colored_polygon(ring.slice(0,4),Color("804166" if fresh else "272b44",alpha))
 			draw_polyline(ring,Color("ff69ad" if fresh else "686889",alpha),2 if fresh else 1,true)
 			for i in 4:
@@ -191,6 +200,8 @@ class Card extends Control:
 				draw_circle(p,3,Color(1,1,1,alpha))
 
 	func _center(font: Font, text: String, y: float, fs: int, c: Color) -> void:
+		var original := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+		fs = mini(fs,floori(fs*348./maxf(1.,original)))
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(font, Vector2((size.x - w) / 2.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
@@ -209,6 +220,10 @@ func _ready() -> void:
 	_map_panel.position = Vector2(22,153)
 	_map_panel.size = Vector2(495,560)
 	_board.add_child(_map_panel)
+	detail.picker = self
+	detail.size = BASE
+	detail.visible = false
+	_board.add_child(detail)
 	_map_panel.draw.connect(_draw_map)
 	_map_panel.gui_input.connect(_map_input)
 	_map_panel.mouse_exited.connect(func(): _hover = null; _map_panel.queue_redraw())
@@ -233,6 +248,7 @@ func select_site(spot: Vector2i) -> void:
 		return
 	if is_node_ready() and spot != selected:
 		MenuAudio.play("page")
+	detail.hide()
 	selected = spot
 	choices = sites[spot]
 	_clear_cards()
@@ -259,19 +275,29 @@ func _show_cards() -> void:
 		card.index = i
 		card.picker = self
 		card.tag_list = tags(choices[i])
+		card.services = Inspector.machines(card.piece)
+		card.terrain_names = CellDB.get_cell(card.piece.cells[0].id).name
+		if generator and card.piece.has("rarity"):
+			generator.preview(card.piece,map_seed)
+			var types := Inspector.terrain(card.piece)
+			card.terrain_names = "  •  ".join(types.slice(0,3).map(func(k): return Inspector.LEGEND[k][0]))
+			if types.size()>3:
+				card.terrain_names += "  +%d" % (types.size()-3)
+			elif not types:
+				card.terrain_names = "Clear floor"
 		card.position = Vector2(1165 - total * .5 + i * (CARD.x + gap),153)
 		card.size = CARD
 		card.appear = -0.15 * i
 		_board.add_child(card)
 		_cards.append(card)
 		if pictures:
-			card.picture = _picture(choices[i])
+			card.picture = _picture(choices[i],existing)
 			card.add_child(card.picture)     # (in the tree now, so the lamps have joined their groups)
 			_quiet(card.picture)
 
 
 # The piece, built off screen in its own little world, framed to fit the card.
-func _picture(piece: Dictionary) -> SubViewport:
+static func _picture(piece: Dictionary, occupied := {}) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.world_2d = World2D.new()
 	vp.size = PICTURE
@@ -282,13 +308,72 @@ func _picture(piece: Dictionary) -> SubViewport:
 	vp.msaa_2d = Viewport.MSAA_4X
 	var holder := Node2D.new()
 	holder.y_sort_enabled = true
-	var z := minf(PICTURE.x / FRAME.size.x, PICTURE.y / FRAME.size.y)
-	holder.scale = Vector2(z, z)
+	var frame := FRAME
+	var grid: Dictionary = occupied.duplicate()
+	var blocks := Expansion.blocks(piece)
+	for part in blocks:
+		grid[part.get("site",Vector2i.ZERO)] = true
+	for part in blocks:
+		var delta: Vector2i = (part.get("site",Vector2i.ZERO)-piece.get("site",Vector2i.ZERO))*PieceBuilder.SIZE
+		var pos := CellBuilder.tile_pos(delta.x,delta.y)
+		var node := PieceBuilder.build(part,part.get("seed",0))
+		node.get_node("Rim").connect_grid(part.get("site",Vector2i.ZERO),grid)
+		if part.get("terrain_plan",[]):
+			var floor_art := Node2D.new()
+			floor_art.z_index = -8
+			floor_art.draw.connect(_draw_terrain.bind(floor_art,part))
+			node.add_child(floor_art)
+		node.position = pos
+		holder.add_child(node)
+		for corner in PieceBuilder.outline():
+			frame = frame.expand(pos+corner).expand(pos+corner-Vector2(0,360))
+	# Include the outboard skyline, raised floor and lower facade in the card.
 	var lift: float = piece.get("base_level",0) * CellBuilder.Elevation.STEP
-	holder.position = Vector2(PICTURE) / 2.0 - (FRAME.get_center() - Vector2.DOWN * lift * .7) * z
+	frame = frame.grow_individual(80,64+lift,80,145)
+	var z := minf(PICTURE.x / frame.size.x, PICTURE.y / frame.size.y)
+	holder.scale = Vector2(z, z)
+	holder.position = Vector2(PICTURE) / 2.0 - frame.get_center() * z
 	vp.add_child(holder)
-	holder.add_child(PieceBuilder.build(piece, piece.get("seed", 0)))
+
 	return vp
+
+
+static func _draw_terrain(c: Node2D, part: Dictionary):
+	for tile in part.terrain_plan:
+		var key: Vector2i = tile.key-part.site*PieceBuilder.SIZE
+		var pos: Vector2 = CellBuilder.tile_pos(key.x,key.y)-Vector2.DOWN*tile.lift
+		Inspector.Paint.floor_tile(c,tile,pos,.6,false)
+
+
+func inspect(i: int):
+	if i<0 or not choices[i].has("rarity"):
+		detail.hide()
+		return
+	detail.index = i
+	detail.move_to_front()
+	detail.show()
+	detail.queue_redraw()
+
+
+func _input(event: InputEvent):
+	if not event is InputEventKey or not event.pressed or event.echo or not _cards:
+		return
+	var key: int = event.physical_keycode
+	if detail.visible:
+		match key:
+			KEY_ESCAPE,KEY_I: inspect(-1)
+			KEY_ENTER,KEY_KP_ENTER: choose(detail.index)
+			KEY_LEFT,KEY_RIGHT: inspect(posmod(detail.index+(1 if key==KEY_RIGHT else -1),_cards.size()))
+			KEY_1,KEY_2,KEY_3:
+				if key-KEY_1<_cards.size():
+					inspect(key-KEY_1)
+			_: return
+	elif key==KEY_I:
+		var hovered := _cards.filter(func(c): return c.hover)
+		inspect(hovered[0].index if hovered else 0)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 # Lamps and stairs in the picture mustn't count as part of the real map (the player's light
@@ -316,6 +401,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func choose(i: int) -> void:
+	detail.hide()
 	_clear_cards()
 	get_tree().paused = false
 	MenuAudio.play("route")
@@ -333,7 +419,7 @@ func _headings() -> void:
 	_board.draw_string(Metro.font(), Vector2(22,64), "EXPAND THE CITY", HORIZONTAL_ALIGNMENT_LEFT,-1,46,PINK)
 	_board.draw_string(font, Vector2(22,122), "01    CHOOSE A LOCATION", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
 	_board.draw_string(font, Vector2(568,122), "02    PICK A MATCHING CELL", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
-	_board.draw_string(font, Vector2(568,759), "Click a card or press its number to build.   •   Colored routes mark elevated connections.", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
+	_board.draw_string(font, Vector2(568,759), "Right-click or I to inspect    •    Click or press 1 – 3 to build    •    L0 is street level", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
 	_board.draw_string(font, Vector2(22,759), "Click a + or use the left and right arrows", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
 
 
@@ -369,6 +455,14 @@ func _draw_map() -> void:
 			_diamond(at,_centers[at])
 	if _centers.has(selected):
 		_diamond(selected,_centers[selected])
+	var neighbors := []
+	for j in Rules.Layout.JOINS:
+		if locations.has(selected+j[0]):
+			neighbors.append(j[1].to_upper()+"  "+locations[selected+j[0]])
+	if neighbors:
+		var line := "    •    ".join(neighbors)
+		var fs := mini(18,floori(18.*456./font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x))
+		m.draw_string(font,Vector2(17,485),line,HORIZONTAL_ALIGNMENT_CENTER,461,fs,MINT)
 	m.draw_circle(Vector2(32,519),7,Color.WHITE)
 	m.draw_string(font,Vector2(49,526),"You",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 	m.draw_string(font,Vector2(131,526),"+  Open",HORIZONTAL_ALIGNMENT_LEFT,-1,18,MINT)
@@ -406,7 +500,7 @@ func _layout_map() -> void:
 		var v := Vector2(at.x-at.y, (at.x+at.y)*.5)
 		_centers[at] = v
 		bounds = bounds.expand(v)
-	_unit = minf(453.0/(bounds.size.x+2),395.0/(bounds.size.y+1))
+	_unit = minf(453.0/(bounds.size.x+2),360.0/(bounds.size.y+1))
 	for at in _centers:
-		var pos: Vector2 = Vector2(247,267) + (_centers[at] - bounds.get_center()) * _unit
+		var pos: Vector2 = Vector2(247,253) + (_centers[at] - bounds.get_center()) * _unit
 		_centers[at] = pos

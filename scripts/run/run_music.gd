@@ -38,6 +38,8 @@ func _voice() -> AudioStreamPlayer:
 
 
 func fight(id := "") -> void:
+	id = {"pinch":"rampage","madame_static":"prism","sold_out":"rampage","rummage":"rampage",
+		"crescendo":"prism","toxolotl":"rgb01"}.get(id,id)
 	fighting = true
 	theme = id
 	if boss and not id.is_empty():

@@ -283,12 +283,19 @@ func _select(i: int):
 			rows = row.effects
 			stats = row.stats
 		7:
-			var machine := Data.Station.Art.sprite("station_"+row.id,252,Vector2(.5,.5))
-			var height := machine.get_rect().size.y*machine.scale.y
-			if height>220:
-				machine.scale *= 220./height
-			machine.position = Vector2(154,136)
-			stage.add_child(machine)
+			if row.get("surface",false):
+				var art := Node2D.new()
+				stage.add_child(art)
+				var tile := {"kind":row.id,"axis":Vector2i.RIGHT,"charge":0.,"burn":0.,"heat":.75}
+				art.draw.connect(func():
+					preload("res://scripts/map/terrain_paint.gd").floor_tile(art,tile,Vector2(154,136),1.,false))
+			else:
+				var machine := Data.Station.Art.sprite("station_"+row.id,252,Vector2(.5,.5))
+				var height := machine.get_rect().size.y*machine.scale.y
+				if height>220:
+					machine.scale *= 220./height
+				machine.position = Vector2(154,136)
+				stage.add_child(machine)
 			stats = row.stats
 			rows = row.effects
 		6:
@@ -391,7 +398,7 @@ func _enemy(stage: Control, data: Dictionary, stats: Array, rows: Array):
 			var profile: Dictionary = rivals.PROFILES[id]
 			rows.append([Run.CHARACTERS[id].name+"   /   "+Run.ChipDB.get_chip(profile.chip).name,profile.tip])
 		return
-	var boss: bool = data.id in Data.Difficulty.BOSSES.values()
+	var boss: bool = data.id in Data.Director.CellDB.BossCells.SPECS
 	var foe
 	if boss:
 		foe = Data.Director.ArenaBoss.new()

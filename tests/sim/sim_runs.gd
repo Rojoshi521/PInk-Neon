@@ -22,6 +22,7 @@ extends SceneTree
 ## SIM_FOCUS=event starts alternating vault/beacon challenges at the first chest.
 ## SIM_CASES=20:6,34:5 selects original run indices and stops after their specified rounds.
 ## SIM_WAIT_FROM=N preserves legacy chest movement until round N for paired replays.
+## SIM_FOCUS=mix SIM_BALANCE=1 runs a balanced schedule, one fresh process per index.
 
 const AugDB = preload("res://scripts/run/augment_db.gd")
 const EqDB = preload("res://scripts/run/equipment_db.gd")
@@ -108,6 +109,30 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		_shuffle(augs,schedule)
 		run.augments = [augs[block%augs.size()]]
 	var focus := OS.get_environment("SIM_FOCUS")
+	var initial := {}
+	if focus=="mix":
+		assert(balance and not stress)
+		initial = _mix(run,n,pick)
+		start_round = run.round_num
+	var boss_hp := 0.0
+	if focus == "matched":
+		initial = JSON.parse_string(OS.get_environment("SIM_BUILD"))
+		run.new_run(initial.hero)
+		run.augments = initial.augs.duplicate()
+		run.equipment = initial.gear
+		run.add_chips(initial.chips)
+		for id in initial.gold:
+			var installed: bool = run.install_gold(id)
+			assert(installed)
+		var chosen: bool = run.choose_prestige(initial.form)
+		assert(chosen and run.chips == initial.chips)
+		start_round = int(initial.round)
+		boss_start = start_round in run.Difficulty.BOSSES
+		if not boss_start:
+			run.round_num = start_round
+		run.combat_seconds = initial.clock
+		initial.trans = run.transcendent
+		seed(run_seed)
 	var snapshot := {}
 	if focus == "prism":
 		var source := FileAccess.open(OS.get_environment("SIM_SOURCE"),FileAccess.READ)
@@ -149,7 +174,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	var weapon: String = WEAPONS[pick.randi() % WEAPONS.size()]
 	if focus == "prism":
 		weapon = snapshot.gun
-	elif focus in ["early","skill"]:
+	elif focus in ["early","skill","matched"]:
 		weapon = "rifle"
 	if not run.CHARACTERS[run.character].weapons.has(weapon):
 		weapon = "rifle"
@@ -158,6 +183,9 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	await process_frame
 	await process_frame
 	var scene := current_scene
+	if focus in ["mix","matched"] and DisplayServer.get_name() == "headless":
+		scene.hide()
+		scene.get_node("HUD").hide()
 	var player = scene.get_node("Player")
 	print("HERO ", run.character, " ", run.equipment, " ", run.augments)
 	player.weapon_index = player.weapon_slots.find(weapon)
@@ -176,7 +204,16 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		director.alive.clear()
 		director.history.clear()
 		run.round_num = start_round
-		await director._enter_arena(run.Difficulty.BOSSES[start_round])
+		var encounter: String = initial.get("boss",run.Difficulty.BOSSES[start_round])
+		await director._enter_arena(encounter)
+		if focus == "matched":
+			var boss = director.alive.front()
+			boss_hp = boss.max_health * initial.factor
+			boss.max_health = boss_hp
+			boss.health = boss_hp
+			boss.nameplate.max_health = boss_hp
+			boss.nameplate.health = boss_hp
+			run.combat_seconds = initial.clock
 	if focus == "prism":
 		player.health = minf(player.max_health,snapshot.hp)
 		if OS.get_environment("SIM_PRISM_HP") != "":
@@ -190,10 +227,11 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	var moves := {}
 	var last_action := ""
 	var entry_hp: float = player.health
+	var entry_shield: float = player.shield
 	var bot
-	if focus == "skill":
+	if focus in ["skill","mix","matched"]:
 		bot = load("res://tests/sim/skill_bot.gd").new()
-		bot.rank = (n/4)%4
+		bot.rank = int(initial.rank) if focus in ["mix","matched"] else (n/4)%4
 	else:
 		bot = load("res://tests/sim/balance_bot.gd").new() if balance else Bot.new()
 	bot.player = player
@@ -201,7 +239,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	bot.tactical_mobility = OS.get_environment("SIM_TACTICAL") == "1"
 	if OS.get_environment("SIM_LONG_AIM") == "1":
 		bot.range_factor = 1.
-	if focus == "skill":
+	if focus in ["skill","mix","matched"]:
 		bot.tactical_mobility = bot.rank>=2
 		bot.range_factor = [.75,.85,.94,1.][bot.rank]
 	bot.director = director
@@ -222,6 +260,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	var alive_at_death := []
 	var stall_info := []
 	var probe_round := int(OS.get_environment("SIM_PROBE_ROUND"))
+	var trace_nav := OS.get_environment("SIM_TRACE_NAV") == "1"
 	var patrol_test := OS.get_environment("SIM_LOCAL_ONLY") != "1"
 	var samples := []
 	if probe_round > 0:
@@ -241,7 +280,10 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		if focus == "event" and run.round_num > 1:
 			result = "cleared" if event_started and run.chips.size() >= 2 else "missing_reward"
 			break
-		if focus == "prism":
+		if focus == "matched" and not boss_start and director.phase == director.Phase.CHEST:
+			result = "died" if player.dead else "cleared"
+			break
+		if focus == "prism" or (focus == "matched" and boss_start):
 			if director.alive.is_empty():
 				result = "cleared" if not player.dead else "died"
 				break
@@ -298,6 +340,10 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 			else:
 				stall += 1.0 / 60.0
 			last_enemy_hp = hp
+			if trace_nav and stall > 10.0 and frames % 600 == 0 and not director.alive.is_empty() and is_instance_valid(director.alive[0]):
+				var foe = director.alive[0]
+				print("NAV ", run.round_num, " player ",player.global_position, " h ",player.height, " deck ",player.on_piece, " input ",Input.get_vector("move_left","move_right","move_up","move_down"), " foe ",foe.global_position, " h ",foe.height," deck ",foe.get("on_piece")," target ",foe.get("target")," state ",foe.get("state"))
+				print("ROUTE ",NavigationServer2D.map_get_path(player.get_world_2d().navigation_map,player.global_position,foe.global_position,true).slice(0,5))
 			if stall > STALL_SECONDS:
 				stall_info = _stall_info(director, player)
 				result = "stalled"
@@ -348,7 +394,29 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 			rec.entry_hp = entry_hp
 			rec.source = snapshot.source
 			rec.boss_hp = 0 if director.alive.is_empty() else director.alive[0].health
-		if focus == "skill":
+		if focus == "matched":
+			rec.boss_start_hp = boss_hp
+			rec.moves = moves
+			rec.entry_hp = entry_hp
+			rec.entry_shield = entry_shield
+			rec.end_shield = player.shield
+			rec.initial = initial
+			rec.combat_elapsed = run.combat_seconds-initial.clock
+			rec.prestige = run.prestige
+			rec.transcendent = run.transcendent
+			rec.rounds_cleared = int(result == "cleared")
+		if focus=="mix":
+			rec.initial = initial
+			rec.prestige = run.prestige
+			rec.transcendent = run.transcendent
+			rec.active = run.active_augments()
+			rec.hits_taken = run.hits_taken
+			rec.combat_elapsed = run.combat_seconds-initial.clock
+			rec.phase = director.Phase.keys()[director.phase]
+			rec.catalog = {}
+			for chip in ChipDB.CHIPS:
+				rec.catalog[chip.id] = [chip.name,chip.color]
+		if focus in ["skill","mix","matched"]:
 			rec.skill = bot.LEVELS[bot.rank]
 			rec.unlocks = bot.unlocks
 			rec.dodges = bot.dodges
@@ -373,6 +441,69 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	bot._release_all()
 	bot.queue_free()
 	return rec
+
+
+func _mix(run,n: int,rng: RandomNumberGenerator) -> Dictionary:
+	var h := n%6
+	var hero: String = run.CHARACTERS.keys()[h]
+	run.new_run(hero)
+	var kit: Array = AugDB.BY_RIDER[hero].duplicate()
+	var block := n/6
+	var rank := (block+h)%4
+	var clock := 0.
+	if n<140:
+		for id in AugDB.NEEDS_ANOTHER: kit.erase(id)
+		run.augments = [kit[block%kit.size()]]
+		run.equipment = EqDB.STARTERS[hero][(block+h)%3]
+		rank = (block+block/4+h)%4
+	else:
+		# Ten possible three-augment sets, each once per rank of the prestige.
+		var j := (n-140)/6
+		var form := j%3
+		var rep := j/3
+		var path: String = run.PrestigeDB.PATHS[hero][form]
+		var combos := []
+		for a in 5:
+			for b in range(a+1,5):
+				for c in range(b+1,5): combos.append([kit[a],kit[b],kit[c]])
+		var trio: Array = combos[rep%10]
+		_shuffle(trio,rng)
+		if trio[0] in AugDB.NEEDS_ANOTHER: trio.reverse()
+		run.augments = trio
+		run.equipment = EqDB.STARTERS[hero][(rep+form+h)%3]
+		rank = (rep+form+h)%4
+		run.loadout_done = true
+		var pool := []
+		for chip in ChipDB.CHIPS: pool.append(chip.id)
+		_shuffle(pool,rng)
+		var chips := []
+		var hues: Array = run.PrestigeDB.FORMS[path].slice(3,5)
+		if rep>=10:
+			for hue in hues:
+				var need: int = 6-run.synergy_points(hue)
+				for id in pool:
+					if need>0 and ChipDB.get_chip(id).color==hue:
+						chips.append(id)
+						need -= 1
+		var black := 0
+		for id in pool:
+			if chips.size()==12: break
+			if id in chips: continue
+			var hue = ChipDB.get_chip(id).color
+			if hue=="corrupted":
+				if black>=2: continue
+				black += 1
+			if rep<10 and hue==hues[0] and run.synergy_points(hue)+chips.filter(func(k): return ChipDB.get_chip(k).color==hue).size()>=5: continue
+			chips.append(id)
+		run.add_chips(chips,rng.randi_range(0,2))
+		var chosen: bool = run.choose_prestige(path)
+		assert(chosen and run.transcendent==(rep>=10) and run.chips.size()==12)
+		run.round_num = 11
+		clock = 240.
+		run.combat_seconds = clock
+	run.loadout_done = true
+	return {"rank":rank,"clock":clock,"chips":run.chips.duplicate(),"augs":run.augments.duplicate(),
+		"form":run.prestige,"trans":run.transcendent}
 
 
 func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:

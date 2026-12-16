@@ -97,9 +97,10 @@ func _transform_view() -> void:
 	if cell.is_empty() or size.x <= 0 or size.y <= 0:
 		return
 	var bounds := CB.outline(cell.size)
-	var center := (bounds[0] + bounds[2]) * .5 - Vector2(0, 132)
-	var scale_by := minf((size.x - 60) / (bounds[1].x - bounds[3].x + 130),
-		(size.y - 44) / (bounds[2].y - bounds[0].y + 350)) * _zoom
+	var arena := cell.has("boss")
+	var center := (bounds[0] + bounds[2]) * .5 - Vector2(0, 166 if arena else 132)
+	var scale_by := minf((size.x - 60) / (bounds[1].x - bounds[3].x + (182 if arena else 130)),
+		(size.y - 44) / (bounds[2].y - bounds[0].y + (628 if arena else 350))) * _zoom
 	view.canvas_transform = Transform2D(0, Vector2.ONE * scale_by, 0, size * .5 - center * scale_by + _pan)
 	_redraw()
 
@@ -635,10 +636,12 @@ func play() -> void:
 			run.add_chip(id)
 	if cell.has("boss"):
 		DB.BossCells.preview(cell,built)
-	if cell.size == DB.BIG or cell.has("boss"):
+		rim = built.get_node("Rim")
+	elif cell.size == DB.BIG:
 		rim = preload("res://scripts/map/city_rim.gd").new()
 		rim.z_index = -8
 		rim.corners = CB.outline(cell.size)
+		rim.style = rim.Border.style(cell)
 		rim.position.y = -cell.get("base_level",0)*CB.Elevation.STEP
 		view.add_child(rim)
 	boundary = Grid.ring_body(Vector2i.ZERO, cell.size)

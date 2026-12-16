@@ -52,13 +52,17 @@ func _ready() -> void:
 
 
 func _hurt() -> void:
+	if damage>0:
+		var city = get_tree().get_first_node_in_group("city_life")
+		if city:
+			city.blast(global_position,radius)
 	var clean := info.duplicate()
 	clean.erase("exclude")
 	if hurts_player:
 		var p := get_tree().get_first_node_in_group("player")
 		if p and p.get("dead") != true and _inside(p.global_position):
 			if damage > 0.0:
-				var pi := {"kind": "explosive", "knockback": knockback}
+				var pi := {"kind": "explosive", "knockback": knockback, "source_name":info.get("source_name","Unknown")}
 				p.hit(damage, p.global_position - Vector2(0, 100), (p.global_position - global_position).normalized(), pi)
 		return
 	for n in get_tree().get_nodes_in_group("npc"):

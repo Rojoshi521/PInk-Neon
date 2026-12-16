@@ -376,7 +376,7 @@ func target_enemy() -> Node:
 	var best: Node = null
 	var best_d := 230.0
 	for n in get_tree().get_nodes_in_group("npc"):
-		if n.get("dead") == true:
+		if n.get("dead") == true or n.get("steam_hidden")==true:
 			continue
 		var d: float = (n.global_position - Vector2(0, 100.0 + n.height)).distance_to(m)
 		if d < best_d:
@@ -388,7 +388,7 @@ func target_enemy() -> Node:
 	var dir: Vector2 = (mouse_floor() - player.global_position).normalized()
 	var best_far := 750.0
 	for n in get_tree().get_nodes_in_group("npc"):
-		if n.get("dead") == true:
+		if n.get("dead") == true or n.get("steam_hidden")==true:
 			continue
 		var to: Vector2 = n.global_position - player.global_position
 		if to.length() < best_far and dir.dot(to.normalized()) > 0.85:
@@ -416,7 +416,7 @@ func _nearest_enemy(within: float) -> Node:
 	var best: Node = null
 	var best_d := within
 	for n in get_tree().get_nodes_in_group("npc"):
-		if n.get("dead") == true:
+		if n.get("dead") == true or n.get("steam_hidden")==true:
 			continue
 		var d: float = n.global_position.distance_to(player.global_position)
 		if d < best_d:
@@ -432,6 +432,9 @@ func _world() -> Node:
 # ---------------------------------------------------------------- the augments
 
 func _activate(id: String, eff: float, target) -> void:
+	if id in ["spectral_pulse","life_drain","contagion","repulsion","singularity","neural_hijack",
+			"kinetic_slam","rupture","bullet_storm","deathmark","ricochet_array","execution"] and player.has_method("terrain_attack"):
+		player.terrain_attack()
 	player.sfx.cast(id,eff < 1.0)
 	var p = player
 	var info := _info()
@@ -832,6 +835,7 @@ func use_equipment() -> void:
 			_world().add_child(orb)
 			orb.global_position = p.global_position - Vector2(0, 150.0 + p.height)
 		"rail_cannon":
+			p.terrain_attack()
 			var rc = load("res://scripts/effects/rail_cannon.gd").new()
 			rc.damage = damage
 			rc.aim = _aim_dir()

@@ -182,7 +182,7 @@ func cast(id: String, factor := 1.):
 			_effect(id,6.*factor,point,340)
 		"cellular_repair": _effect(id,6.*factor,here)
 		"life_drain": _effect(id,5.*factor,here)
-		"contagion": actor._add_status("poison",scaled(damage),5.*factor)
+		"contagion": actor._add_status("poison",scaled(damage),5.*factor,e.display_name)
 		"adrenal_surge","velocity": _effect(id,6.*factor,here)
 		"mutation":
 			_effect(id,8.*factor,here)

@@ -56,6 +56,8 @@ func _run():
 			break
 		if n%10 == 0:
 			var boss = d.alive[0]
+			var base_hp: float = {"rampage":3600., "prism":4800., "rgb01":5000.}[boss.boss_id]
+			check(boss.HEALTH[boss.boss_id] == base_hp, "Boss base health "+boss.boss_id)
 			check(d.arena != null and boss.boss_id == run.Difficulty.BOSSES[n],"Boss round")
 			check(actor.position.distance_to(boss.position)<1050,"Arena entry")
 			if n == 10:
@@ -117,7 +119,9 @@ func _run():
 			check(d.chest.golden,"Golden boss chest")
 			d.chest_opened()
 			check(d.picker.choices.size()==3,"Three legendary choices")
-			d.picker.choose(0)
+			# Exercise damage windows without the random 50% bullet reflection.
+			# Mirror Universe has its own coverage in test_legendaries.
+			d.picker.choose(1 if d.picker.choices[0] == "mirror_universe" else 0)
 			check(run.gold.size()==n/10 and d.picker.get_script()==d.ChipPicker,"Boss grants both reward types")
 			d.picker._finish()
 		else:
@@ -149,6 +153,23 @@ func exercise_attacks(boss,actor):
 	actor.invulnerable = 0
 	actor.shield = 0
 	actor.height = boss.height
+	boss._cast(boss.ROTATIONS[boss.boss_id][0])
+	boss._update_animation(.1)
+	check(is_equal_approx(boss.rig.elapsed,.2), "Double ability clock "+boss.boss_id)
+	check(is_equal_approx(boss.cooldown,.225 if boss.boss_id == "prism" else .41), "Double recovery rate")
+	if boss.boss_id != "rampage":
+		var threshold := .3 if boss.boss_id == "prism" else .25
+		actor.global_position = boss.global_position + Vector2(80,0)
+		for remaining in [2,1]:
+			boss.health = boss.max_health * (threshold * remaining + .01)
+			check(not boss._ultimate_ready(),"Ultimate fired early")
+			boss.health = boss.max_health * threshold * remaining
+			boss.rig.play_action("idle","e")
+			boss.cooldown = 0.
+			boss._chase(.016)
+			check(boss.rig.action == ("blackout" if boss.boss_id == "prism" else "meltdown"),"Ultimate missed")
+			check(not boss._ultimate_ready(),"Repeated ultimate threshold")
+		boss.health = boss.max_health
 	boss.facing = "e"
 	if boss.boss_id == "rampage":
 		boss._cast("shield")
@@ -162,8 +183,7 @@ func exercise_attacks(boss,actor):
 	if boss.boss_id == "prism":
 		check(boss.ROTATIONS.prism.slice(0,3) == ["mirror","bass","spotlight"],"Prism opening")
 		boss._cast("mirror")
-		check(boss.HEALTH.prism == 2400., "Prism base health")
-		check(is_equal_approx(boss.cooldown,.45),"Prism cooldown")
+		check(is_equal_approx(boss.cooldown,.225),"Prism cooldown")
 		boss.rig.elapsed = boss.Prism.VOLLEY + .02
 		boss._attack_tick(Vector2.LEFT * 300)
 		check(boss.rig.facing == "w" and boss.aim.is_equal_approx(Vector2.LEFT),"Mirror turns before next pulse")
@@ -173,7 +193,7 @@ func exercise_attacks(boss,actor):
 		boss.facing = "e"
 		boss.health = boss.max_health * .3
 		boss._cast("spotlight")
-		check(is_equal_approx(boss.cooldown,.25),"Prism low health cooldown")
+		check(is_equal_approx(boss.cooldown,.125),"Prism low health cooldown")
 		boss.health = boss.max_health
 	if boss.boss_id == "rgb01":
 		boss.health = boss.max_health*.6

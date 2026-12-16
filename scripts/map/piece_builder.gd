@@ -5,7 +5,15 @@ const CellBuilder = preload("res://scripts/map/cell_builder.gd")
 const Rim = preload("res://scripts/map/city_rim.gd")
 const Stations = preload("res://scripts/run/station_db.gd")
 
+const Templates = preload("res://scripts/workshop/terrain_templates.gd")
 const SIZE := CellDB.Network.SIZE
+# Dress the free corner without changing exits or displacing a scheduled shop.
+const STREET_FRONT := {
+	"Arcade":"kit:capsule", "Power plant":"kit:power", "Hospital":"city:hq",
+	"Residential":"city:flats", "Subway":"city:metro", "Factory":"city:factory",
+	"Warehouse":"kit:cargo", "Nightclub":"city:club", "Park":"city:sakura",
+	"Water":"kit:chill", "Market":"kit:stall", "Rooftop":"kit:solar",
+}
 
 
 static func generate(theme: String, rng: RandomNumberGenerator) -> Dictionary:
@@ -18,7 +26,7 @@ static func from_cell(cell: Dictionary) -> Dictionary:
 	var layout: String = "Network " + cell.get("signature","0000")
 	if cell.has("base_level"):
 		layout = "District floor L%d" % floor_level if floor_level else "Street access"
-	return {"theme":cell.theme, "layout":layout, "base_level":floor_level,
+	return {"kind":"Standard", "theme":cell.theme, "layout":layout, "base_level":floor_level,
 		"cells":[{"id":cell.id, "at":Vector2i.ZERO}]}
 
 
@@ -200,12 +208,72 @@ static func segment_runs(piece: Dictionary, side: String, index: int) -> Array:
 ## Resolve the same station and terrain for the card and the live map.
 static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 	var cell := CellDB.get_cell(id)
+	var location: String = piece.get("location","")
+	if piece.get("kind")=="Standard" and cell.has("station_slot") and not piece.has("station"):
+		var front: String = STREET_FRONT.get(location,"")
+		if front or location=="Casino":
+			cell = cell.duplicate(true)
+			var slot: int = cell.station_slot
+			if location=="Casino":
+				cell.props[slot] = Stations.prop("slots",Vector2(5,1))
+			elif front.begins_with("city:"):
+				var prop: Array = Templates.ITEMS[front][1].duplicate()
+				prop[1] = 5
+				prop[2] = 1
+				cell.props[slot] = prop
+			else:
+				cell.props[slot] = [front,5,1,1,0]
 	if piece.has("station") and cell.has("station_slot"):
 		# Reuse the furniture bay away from the four routes. Never edit the library.
 		cell = cell.duplicate()
 		cell.props = cell.props.duplicate()
 		var bay: Array = cell.props[cell.station_slot]
 		cell.props[cell.station_slot] = Stations.prop(piece.station, Vector2(bay[1],bay[2]))
+	if piece.get("kind","Standard") != "Standard":
+		cell = cell.duplicate(true)
+		if not piece.base_level:
+			cell.props.remove_at(0) # Elevated districts already have clear lanes.
+			cell.station_slot -= 1
+		var building := ""
+		match piece.kind:
+			"Mega":
+				building = ["factory","diner","club","flats"][piece.sector]
+			"Landmark":
+				building = "arcade"
+			"Risk and reward", "Sanctuary":
+				var safe: bool = piece.kind == "Sanctuary"
+				building = "diner" if safe else "workshop"
+				for i in range(1,6):
+					cell.special[Vector2i(i,3)] = "blue" if safe else "hatched"
+					cell.special[Vector2i(3,i)] = "blue" if safe else "hatched"
+			"Corridor", "Intersection":
+				for i in SIZE:
+					for j in SIZE:
+						var lane: int = j if piece.get("horizontal",false) else i
+						var cross: bool = piece.kind == "Intersection"
+						cell.special[Vector2i(i,j)] = "double" if lane == 3 or (cross and j == 3) else "lane"
+						if cross and (i == 3 or j == 3) and (abs(i-3)+abs(j-3) == 2):
+							cell.special[Vector2i(i,j)] = "zebra"
+		if building != "":
+			var prop: Array = Templates.ITEMS["city:"+building][1].duplicate()
+			prop[1] = 1.2
+			prop[2] = 1.2
+			cell.props[0] = prop
+	var perks: Dictionary = piece.get("perks",{})
+	if perks and cell.has("station_slot"):
+		cell = cell.duplicate(true)
+		if perks.has("shops"):
+			var shops := ["microchips","fence"]
+			if piece.get("station") in shops:
+				shops[shops.find(piece.station)] = "workbench"
+			for i in shops.size():
+				var slot: int = cell.station_slot+1+i
+				var bay: Array = cell.props[slot]
+				cell.props[slot] = Stations.prop(shops[i],Vector2(bay[1],bay[2]))
+		if perks.has("power") or perks.has("pink"):
+			var hue := "pink" if perks.has("pink") else "blue"
+			cell.props.append(["Streetlamp",.35,4.1,0,false,0,{"hue":hue}])
+			cell.props.append(["Streetlamp",5.85,2.05,0,true,0,{"hue":hue}])
 	return cell
 
 
@@ -219,6 +287,7 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 	rim.name = "Rim"
 	rim.z_index = -8
 	rim.corners = outline()
+	rim.style = Rim.Border.style(piece)
 	rim.position.y = -piece.get("base_level",0) * CellBuilder.Elevation.STEP
 	root.add_child(rim)
 	var k := 0

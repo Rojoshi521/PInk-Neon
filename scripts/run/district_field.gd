@@ -1,6 +1,9 @@
 extends Node2D
 const CB = preload("res://scripts/map/cell_builder.gd")
-const Art = preload("res://scripts/map/city_art.gd")
+const LocalEvent = preload("res://scripts/run/district_event.gd")
+var event := LocalEvent.new()
+var scenery := preload("res://scripts/map/district_scenery.gd").new()
+var ambience := preload("res://scripts/run/district_audio.gd").new()
 const COURSE := [Vector2(1,7),Vector2(1,1),Vector2(7,1),Vector2(4,4)]
 const MUSIC := {"sakura":[100,330],"meat":[150,110],"net":[135,294],"club":[120,220],"growth":[90,147],"sky":[160,247],"zero":[60,55]}
 const ISO := Vector2(1,.5)
@@ -17,6 +20,7 @@ var flash := 0.
 var cooldown := 0.
 var lamps := []
 var dancers := []
+var cars := []
 var overlay: ShaderMaterial
 
 static func cell(key: String, data: Array) -> Dictionary:
@@ -33,9 +37,12 @@ static func cell(key: String, data: Array) -> Dictionary:
 				"growth": c.special[p] = "grime" if x*y%2==0 else "crack"
 				"sky": c.special[p] = "metal" if x%2==0 else "tar"
 				"zero": c.special[p] = "marble" if (x+y)%3==0 else "plate"
+	# Keep the Skyway lanes and corner gates clear of solid fixtures.
+	if key=="sky": return c
+	var fixture: String = {"sakura":"Streetlamp","meat":"Flood","net":"Pylon","club":"Spot","growth":"Halo","zero":"Twin"}[key]
 	for xy in [Vector2(.3,4),Vector2(4,.3),Vector2(8,4),Vector2(4,8)]:
-		if key!="sky": c.props.append(["Streetlamp",xy.x,xy.y,0,xy.x>xy.y])
-	var kit: String = {"sakura":"bench","meat":"cargo","net":"power","club":"booth","growth":"cooler","zero":"case","sky":"vent"}[key]
+		c.props.append([fixture,xy.x,xy.y,0,xy.x>xy.y])
+	var kit: String = {"sakura":"bench","meat":"cargo","net":"power","club":"booth","growth":"cooler","zero":"case"}[key]
 	for xy in [Vector2(.35,.35),Vector2(7.9,.35),Vector2(.35,7.9)]:
 		c.props.append(["kit:"+kit,xy.x,xy.y,1,int(xy.x>xy.y)])
 	if key=="meat": c.props.append_array([["kit:power",3,5,1,0],["kit:power",5,3,1,1]])
@@ -49,20 +56,23 @@ func _ready():
 		if get_parent().is_ancestor_of(lamp) and lamp.has_method("set_grid"):
 			lamps.append(lamp)
 			lamp.set_grid(false,{"sakura":"pink","meat":"red","net":"blue","club":"purple","growth":"green","zero":"blue"}[id])
-	var art: Array = {"sakura":["sakura","ramen"],"meat":["factory","plant"],"net":["server","holo"],"club":["club","arcade"],"growth":["plant","sakura"],"sky":["tickets","holo"],"zero":["office","hq"]}[id]
-	for i in 10:
-		var point := CB.tile_pos(-1.,i%5*2.) if i<5 else CB.tile_pos(i%5*2.,-1.)
-		var building := Art.sprite(art[i%2],340)
-		building.position = point
-		if id=="growth": building.modulate = Color(.36,1,.48)
-		if id=="net": building.modulate = Color(.28,.81,1,.74)
-		if id=="zero": building.skew = .3*sin(i*7.)
-		get_parent().add_child(building)
+	add_child(scenery)
+	add_child(ambience)
+	if id=="sky":
+		for i in 6:
+			var car := scenery.Art.sprite(["coupe","van","patrol","truck","buggy","coupe"][i],203,Vector2(.5,.68))
+			car.flip_h = i<3
+			car.position = _car(i)
+			car.z_index = -3
+			get_parent().add_child(car)
+			cars.append(car)
 	if id=="club":
 		for i in 6:
 			var dancer := AnimatedSprite2D.new()
 			dancer.sprite_frames = actor.sprite.sprite_frames
 			dancer.play("walk_s")
+			dancer.scale = actor.base_scale*.9
+			dancer.offset = actor.sprite.offset
 			dancer.modulate = Color(.8,.35,1,.5)
 			dancer.position = CB.tile_pos(.1,1+i) if i%2==0 else CB.tile_pos(1+i,.1)
 			get_parent().add_child(dancer)
@@ -108,12 +118,17 @@ func status() -> String:
 func _hit(damage: float):
 	if cooldown<=0 and actor.dash_timer<=0:
 		cooldown = .55
-		actor.hit(damage,actor.global_position-Vector2(0,actor.height+90),Vector2.ZERO,{"kind":"hazard"})
+		actor.hit(damage,actor.global_position-Vector2(0,actor.height+90),Vector2.ZERO,{"kind":"hazard","source_name":LocalEvent.DATA[id][1]})
 
 func _car(i: int) -> Vector2:
 	var lane := 1.+3.*(i%3)
-	var x := fposmod(elapsed*(3.3+.36*i)+i*2.17,11.)-1.
-	return CB.tile_pos(x,lane) if i<3 else CB.tile_pos(lane,8.-x)
+	var speed := 3.3+.36*i
+	var distance := elapsed*speed+i*2.17
+	if event.picked:
+		# Cars re-enter via the edge after Green Wave, never on the player.
+		distance = maxf(0.,event.age-4.-i*.24)*speed
+	var x := fposmod(distance,11.)-1.
+	return CB.tile_pos(x,lane) if i<3 else CB.tile_pos(lane,x)
 
 func _pool(i: int) -> Vector2:
 	return CB.tile_pos(4,4)+Vector2.RIGHT.rotated(i*TAU/5.+elapsed*.33)*ISO*(495.+155.*sin(i+elapsed))
@@ -139,18 +154,25 @@ func _process(delta):
 				fired_at = lock
 				var dist := (pos-lock)/ISO
 				if absf(dist.x)<98 or absf(dist.y)<105:
+					if beat>=8 and beat<=24 and actor.dash_timer<=0 and actor.invulnerable<=0:
+						event.encore_failed = true
 					_hit(24)
 				MenuAudio.play("beacon")
 			if beat%4==0: lock = pos
 			if id=="club" and beat>=32 and not actor.dead:
 				host.finish(true)
 				return
+	event.tick(self,delta,pos)
+	if actor.dead: return
 	match id:
 		"zero":
 			overlay.set_shader_parameter("rider",(actor.get_global_transform_with_canvas().origin-Vector2(0,78))/get_viewport_rect().size)
 		"club":
 			for i in dancers.size(): dancers[i].rotation = .17*sin(TAU*elapsed*2.+i)
 		"growth":
+			if event.relief>0.:
+				queue_redraw()
+				return
 			for e in host.d.alive:
 				e.health = minf(e.max_health,e.health+delta*e.max_health*.025)
 				e.nameplate.health = e.health
@@ -160,10 +182,15 @@ func _process(delta):
 			if elapsed>=25:
 				host.finish(false)
 				return
-			for i in 6:
-				if ((pos-_car(i))/ISO).length()<120: _hit(17)
+			for i in cars.size():
+				cars[i].visible = event.relief<=0.
+				cars[i].position = _car(i)
+				if cars[i].visible and ((pos-_car(i))/ISO).length()<120: _hit(17)
 			if not actor.dead and ((pos-target())/ISO).length()<162:
 				checkpoint += 1
+				if checkpoint==1:
+					event.green_wave(actor)
+					for car in cars: car.hide()
 				MenuAudio.play("upgrade")
 				if checkpoint==4:
 					host.finish(true)
@@ -183,10 +210,6 @@ func _draw():
 		if id in ["net","sky","meat","zero"]:
 			draw_dashed_line(a,b,Color(tint,.55),4,38)
 			if id=="net" or id=="zero": draw_line(CB.tile_pos(0,i),CB.tile_pos(8,i),Color(tint,.47),3)
-		if id=="sakura":
-			for k in 6:
-				var start := a+Vector2(k*12-36,-300+fmod(270*elapsed+k*31,270.))
-				draw_line(start,start+Vector2(0,80),Color(tint,.45),6)
 		if id=="meat" and i%3==1:
 			for j in 9:
 				var p := a.lerp(b,fposmod(j+elapsed*1.8,9.)/9.)
@@ -195,33 +218,43 @@ func _draw():
 			for j in 9:
 				var p := CB.tile_pos(i,j)
 				draw_colored_polygon(PackedVector2Array([p+Vector2(0,-63),p+Vector2(126,0),p+Vector2(0,63),p-Vector2(126,0)]),Color(tint,.22+.21*cos(elapsed*TAU*2-i-j)))
-	if id=="sakura":
-		for i in 86:
-			var p := CB.tile_pos(fposmod(i*3.33+elapsed*.42,9.),fposmod(i*2.41+elapsed*.33,9.))
-			draw_line(p,p+Vector2(10,5*sin(i+elapsed)),tint,6)
-	if id=="growth":
+	if id=="growth" and event.relief<=0.:
 		for i in 5:
 			draw_set_transform(_pool(i),0,ISO)
 			draw_circle(Vector2.ZERO,176,Color(tint,.34))
 			draw_arc(Vector2.ZERO,176,0,TAU,48,tint,7)
 			for j in 9: draw_circle(Vector2.RIGHT.rotated(j*2.)*130,6.+4.*sin(elapsed*6+j),tint)
 	if id=="sky":
-		for i in 6:
+		for i in (0 if event.relief>0. else 6):
 			var p := _car(i)
-			draw_set_transform(p,(-.46 if i>=3 else .46)+(PI if i>=3 else 0.))
-			draw_line(Vector2(-320,0),Vector2.ZERO,Color(tint,.4),14)
-			draw_colored_polygon(PackedVector2Array([Vector2(-89,-25),Vector2(47,-31),Vector2(99,-4),Vector2(76,24),Vector2(-75,24)]),Color("321e47"))
-			draw_rect(Rect2(-51,-25,88,34),Color("4ddcff"))
-			draw_rect(Rect2(63,-12,21,23),Color.WHITE)
-		draw_set_transform(target(),0,ISO)
-		draw_arc(Vector2.ZERO,162,0,TAU,48,tint,14)
-		draw_string(ThemeDB.fallback_font,Vector2(-30,36),str(checkpoint+1),0,-1,106,Color.WHITE)
+			var dir := Vector2(1,.5) if i<3 else Vector2(-1,.5)
+			draw_line(p-dir*313,p,Color(tint,.25),14)
+			draw_colored_polygon([p,p+dir*330+Vector2(40,12),p+dir*330-Vector2(40,12)],Color(tint,.18))
+			draw_set_transform(p,0,ISO)
+			draw_circle(Vector2.ZERO,120,Color("0a101c99"))
+			draw_arc(Vector2.ZERO,120,0,TAU,40,Color(tint,.6),3)
+			draw_set_transform(Vector2.ZERO)
 	if id=="club":
 		var fire := flash>0
 		var aim := fired_at if fire else lock
 		for dir in [Vector2.RIGHT,Vector2.DOWN]:
 			draw_line(aim-1600*dir,aim+1600*dir,Color(tint,.28),190 if dir==Vector2.DOWN else 102)
 			draw_line(aim-1600*dir,aim+1600*dir,Color.WHITE if fire else tint,20 if fire else 5)
+	draw_set_transform(Vector2.ZERO)
+	event.draw(self)
+
+
+func draw_event(c: Control):
+	if event.message.is_empty(): return
+	var text: String = LocalEvent.DATA[id][0].to_upper()+"   /   "+event.message
+	var font := ThemeDB.fallback_font
+	var view := c.get_viewport_rect().size
+	var w := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+	var y := 186. if id=="zero" else 137.
+	var pos := Vector2((view.x-w)*.5,y)
+	c.draw_rect(Rect2(pos-Vector2(14,23),Vector2(w+28,32)),Color("0a091dda"))
+	c.draw_rect(Rect2(pos-Vector2(14,23),Vector2(4,32)),tint)
+	c.draw_string(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 
 
 func score() -> AudioStreamWAV:

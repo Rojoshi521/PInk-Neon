@@ -70,7 +70,7 @@ func _land() -> void:
 	var hero = get_tree().get_first_node_in_group("player")
 	if hero and not hero.dead and covers(hero.global_position,hero.height):
 		hero.hit(14.*Run.enemy_damage_mult(),hero.global_position-Vector2(0,hero.height+75),
-			global_position.direction_to(hero.global_position),{"kind":"explosive"})
+			global_position.direction_to(hero.global_position),{"kind":"explosive","source_name":"Lamplighter"})
 
 
 func is_lit() -> bool:

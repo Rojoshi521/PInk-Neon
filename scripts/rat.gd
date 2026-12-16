@@ -59,11 +59,12 @@ func _chase(delta: float) -> void:
 				_begin("")
 		"shock":
 			if before < WINDUP and elapsed >= WINDUP:
+				terrain_attack()
 				EnemyAudio.play(self,"rat_shock")
 				if _in_range(REACH+RADIUS) and ((player.global_position-mark)*Vector2(1,2)).length() <= RADIUS:
 					connected = true
 					player.hit(shock_damage*Run.enemy_damage_mult(),player.global_position-Vector2(0,75+player.height),
-						axis,{"kind":"beam","attacker":self,"knockback":110.0})
+						axis,{"kind":"beam","electric":true,"attacker":self,"knockback":110.0})
 			if elapsed >= WINDUP+.52:
 				_begin("")
 		_:

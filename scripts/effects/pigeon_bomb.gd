@@ -15,7 +15,7 @@ func _explode() -> void:
 	if not get_world_2d().direct_space_state.intersect_ray(ray).is_empty():
 		return
 	p.hit(damage*Run.enemy_damage_mult(),p.global_position-Vector2(0,85+p.height),offset.normalized(),
-		{"kind":"explosive","attacker":thrower if is_instance_valid(thrower) else null})
+		{"kind":"explosive","source_name":source_name,"attacker":thrower if is_instance_valid(thrower) else null})
 
 
 func _draw() -> void:

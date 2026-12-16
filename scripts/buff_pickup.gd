@@ -36,6 +36,7 @@ var _away := 0.0        # > 0 while it's been picked up and is waiting to come b
 
 
 func _ready() -> void:
+	add_to_group("loose_pickup")
 	_time = randf() * 10.0
 	if kind == "health":
 		add_to_group("health_pack")

@@ -20,27 +20,158 @@ var zoom := 1.0
 var show_map := true
 var blocks := []
 
-func _ready() -> void:
-	terrain.show_behind_parent = true
-	terrain.draw.connect(_draw_terrain)
-	add_child(terrain)
+const Art = preload("res://scripts/run/city_symbols.gd")
+const MapInk = preload("res://scripts/run/city_cartography.gd")
+const CityPath = preload("res://scripts/run/city_path.gd")
+const Atlas = preload("res://scripts/run/city_atlas.gd")
+const CLIP := Rect2(0,32,348,212)
+var visited := {}
+var marks := []
+var pins := []
+var city_pins := []
+var expanded
+var route := CityPath.new()
+var reachable := false
+var trail_on := true
+var trail := Node2D.new()
+var factor := 1.
+var focus := Vector2.ZERO
+var symbols := Node2D.new()
+var pen := MapInk.new()
+var timer := 0.
+var last_pos := Vector2.INF
+var last_nav := -1
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_M:
-		show_map = not show_map
-		get_viewport().set_input_as_handled()
 
-func _process(_delta: float) -> void:
-	position = Vector2(get_viewport_rect().size.x - SIZE.x - 24, 74)
-	visible = show_map and director.phase in [director.Phase.FIGHT, director.Phase.CHEST]
-	if not visible:
+func _ready():
+	var clip := Control.new()
+	clip.position = CLIP.position
+	clip.size = CLIP.size
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(clip)
+	for item in [terrain,symbols]:
+		item.position = -CLIP.position
+		clip.add_child(item)
+	terrain.draw.connect(func(): pen.draw(self,terrain,self))
+	symbols.draw.connect(_markers)
+	trail.z_as_relative = false
+	trail.z_index = 1
+	trail.draw.connect(_trail)
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	trail.material = mat
+	director.add_child(trail)
+
+
+func _unhandled_input(event: InputEvent):
+	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	match event.physical_keycode:
+		KEY_M:
+			if is_instance_valid(expanded):
+				expanded.close_map()
+			elif event.shift_pressed:
+				show_map = not show_map
+			elif not get_tree().paused and not actor.dead and director.phase in [director.Phase.FIGHT,director.Phase.CHEST]:
+				refresh()
+				if route.sync(director):
+					repath()
+				expanded = Atlas.new()
+				expanded.mini = self
+				visible = false
+				get_parent().add_child(expanded)
+		KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
+			set_zoom(factor*(2. if event.physical_keycode==KEY_BRACKETRIGHT else .5))
+		KEY_T:
+			trail_on = not trail_on
+			trail.queue_redraw()
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func set_zoom(value: float):
+	factor = clampf(value,1.,8.)
+	focus = actor.global_position-Vector2.DOWN*actor.height
+	terrain.queue_redraw()
+	symbols.queue_redraw()
+	queue_redraw()
+
+
+func _process(delta: float):
+	position = Vector2(get_viewport_rect().size.x-SIZE.x-24,74)
+	var live: bool = director.phase in [director.Phase.FIGHT,director.Phase.CHEST]
+	visible = live and show_map and not is_instance_valid(expanded)
+	trail.visible = live and trail_on and not pins.is_empty() and not is_instance_valid(expanded)
+	if not live:
+		return
+	timer -= delta
+	refresh()
+	if pins and not actor._vaulting:
+		if actor.global_position.distance_to(pins[0].pos)<68. and absf(actor.height-pins[0].lift)<28.:
+			pins.pop_front()
+			repath()
+		elif timer<=0 and (actor.global_position.distance_to(last_pos)>46 or route.sync(director)):
+			repath()
+	if timer<=0:
+		timer = .38
+	if trail.visible:
+		trail.queue_redraw()
+	if visible:
+		queue_redraw()
+		symbols.queue_redraw()
+
+
+func refresh():
 	var key: int = director.arena.get_instance_id() if director.arena else 0
-	if key != arena_id or piece_count != director.order.size():
+	if key!=arena_id or piece_count!=director.order.size():
+		if key!=arena_id:
+			if not arena_id:
+				city_pins = pins
+			pins = [] if key else city_pins
 		arena_id = key
 		piece_count = director.order.size()
 		_rebuild()
-	queue_redraw()
+		repath()
+	var iteration := NavigationServer2D.map_get_iteration_id(get_world_2d().navigation_map)
+	if last_nav!=iteration:
+		last_nav = iteration
+		terrain.queue_redraw()
+		if pins:
+			repath()
+	var here := preload("res://scripts/run/city_patrol.gd").block(actor.global_position)
+	if not arena_id and not actor._vaulting and director.layout.has_piece(here) and not visited.has(here):
+		visited[here] = true
+		terrain.queue_redraw()
+	var center: Vector2 = actor.global_position-Vector2.DOWN*actor.height
+	if factor>1. and center.distance_to(focus)*zoom*factor>2.:
+		focus = center
+		terrain.queue_redraw()
+	marks = Art.collect(director)
+
+
+func repath():
+	route.legs.clear()
+	reachable = false
+	last_pos = actor.global_position
+	if pins:
+		route.sync(director)
+		reachable = route.find(actor,pins[0])
+	trail.queue_redraw()
+
+
+func pin(place: Dictionary, append := false) -> bool:
+	route.sync(director)
+	var goal := route.snap(place)
+	if not goal:
+		return false
+	if not append:
+		pins.clear()
+	pins.append(goal)
+	repath()
+	return true
+
 
 func _rebuild() -> void:
 	blocks.clear()
@@ -77,136 +208,128 @@ func _surfaces(block: Node) -> Array:
 	list.sort_custom(func(a,b): return a.global_position.y < b.global_position.y)
 	return list
 
-func project(point: Vector2, lift := 0.0) -> Vector2:
-	return CENTER + (point - Vector2(0,lift) - bounds.get_center()) * zoom
+func project(point: Vector2,lift := 0.) -> Vector2:
+	var center := bounds.get_center() if factor==1. else focus
+	return CENTER+(point-Vector2.DOWN*lift-center)*zoom*factor
 
-func _polygon(points: PackedVector2Array, color: Color, edge: Color) -> void:
-	terrain.draw_colored_polygon(points, color)
-	points.append(points[0])
-	terrain.draw_polyline(points, edge, 1.25, true)
 
-func _deck(base: PackedVector2Array, top: PackedVector2Array, level: float, ramp := false) -> void:
-	var tint := Color("#332c54").lerp(Color("#4dcedc"),clampf(level/6.0,0,1))
-	for i in 4:
-		var j := (i+1)%4
-		var delta := base[j] - base[i]
-		# Only the two faces facing the viewer are visible.
-		if delta.x >= 0:
-			continue
-		var wall := PackedVector2Array([base[i],base[j]])
-		if not base[j].is_equal_approx(top[j]):
-			wall.append(top[j])
-		if not base[i].is_equal_approx(top[i]):
-			wall.append(top[i])
-		if wall.size() > 2:
-			_polygon(wall,tint.darkened(.58 if delta.y < 0 else .4),INK)
-	_polygon(top,Color("#a97657") if ramp else tint, CYAN if level > 0 else Color("#9986d6"))
-	if ramp:
-		for t in [.2,.4,.6,.8]:
-			terrain.draw_line(top[0].lerp(top[1],t),top[3].lerp(top[2],t),GOLD,1.4,true)
-
-func _draw_terrain() -> void:
-	Metro.frame(terrain,Rect2(Vector2.ZERO,SIZE),10)
-	terrain.draw_rect(Rect2(Vector2.ZERO,SIZE),Color("#785ea7"),false,1.5)
-	terrain.draw_rect(Rect2(0,0,SIZE.x,32),Color("#261a3a"))
-	terrain.draw_rect(Rect2(0,0,5,32),PINK)
+func _draw():
+	Metro.frame(self,Rect2(Vector2.ZERO,SIZE),10)
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("785ea7"),false,1.5)
+	draw_rect(Rect2(0,0,SIZE.x,32),Color("261a3a"))
+	draw_rect(Rect2(0,0,5,32),PINK)
+	var title := ("DISTRICT" if director.districts.active!="" else "ARENA") if arena_id else "CITY"
+	draw_string(Metro.font(),Vector2(14,22),title,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 	var font := ThemeDB.fallback_font
-	terrain.draw_string(Metro.font(),Vector2(15,22),("DISTRICT" if director.districts.active!="" else "ARENA") if arena_id else "CITY MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
-	terrain.draw_string(font,Vector2(SIZE.x-81,22),"[M]  HIDE",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#d3bfe8"))
-	for block in blocks:
-		var level: int = block.get_meta("piece",{}).get("base_level",0)
-		var lift := level * CB.Elevation.STEP
-		var base := PackedVector2Array()
-		var top := PackedVector2Array()
-		for corner in _outline():
-			base.append(project(block.global_position + corner))
-			top.append(project(block.global_position + corner,lift))
-		_deck(base,top,level)
-		var tiles: int = CB.CellDB.BossCells.SIZE.x if arena_id else CB.CellDB.Network.SIZE
-		for i in range(1,tiles):
-			var t := float(i)/tiles
-			for j in 2:
-				terrain.draw_line(top[j].lerp(top[j+1],t),top[(j+3)%4].lerp(top[j+2],t),Color("#ffffff19"),.75,true)
-		for body in block.find_children("Footprint*", "CollisionPolygon2D", true, false):
-			if body.disabled:
-				continue
-			var poly := PackedVector2Array()
-			for corner in body.polygon:
-				poly.append(project(body.to_global(corner),lift))
-			if poly.size() >= 3:
-				terrain.draw_colored_polygon(poly,Color("#161329"))
-		for surface in _surfaces(block):
-			var art = surface.get_node("Sprite")
-			base.clear()
-			top.clear()
-			for i in 4:
-				base.append(project(art.to_global(art.base[i])))
-				top.append(project(art.to_global(art.top[i])))
-			_deck(base,top,surface.height/CB.Elevation.STEP,art.start_level != art.level)
+	draw_string(font,Vector2(109,22),"L%d" % roundi(actor.height/CB.Elevation.STEP),HORIZONTAL_ALIGNMENT_LEFT,-1,16,CYAN)
+	draw_string(font,Vector2(158,22),"[ ]  %dx" % int(factor),HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
+	draw_string(font,Vector2(249,22),"[M]  MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("d3bfe8"))
 
-func _draw() -> void:
+
+func _markers():
 	if not is_instance_valid(actor):
 		return
-	var level := roundi(actor.height/CB.Elevation.STEP)
-	draw_string(ThemeDB.fallback_font,Vector2(130,22),"LEVEL %d" % level,HORIZONTAL_ALIGNMENT_LEFT,-1,16,CYAN)
-	if not arena_id:
-		for machine in director.stations.machines:
-			if is_instance_valid(machine) and not machine.get_meta("spent",false):
-				var pos := project(machine.global_position,machine.get_meta("floor_lift",0.0))
-				draw_rect(Rect2(pos-Vector2(6,6),Vector2(12,12)),INK)
-				draw_rect(Rect2(pos-Vector2(4,4),Vector2(8,8)),CYAN,false,2)
-	for foe in get_tree().get_nodes_in_group("npc"):
-		if foe.dead or foe.get("_hidden") == true or foe.get("_hijacked") == true:
-			continue
-		var point := project(foe.global_position,foe.height)
-		if not Rect2(Vector2(6,35),SIZE-Vector2(12,41)).has_point(point):
-			continue
-		if foe.is_in_group("corrupted_rival"):
-			var diamond := PackedVector2Array([point+Vector2.UP*10,point+Vector2.RIGHT*10,point+Vector2.DOWN*10,point+Vector2.LEFT*10,point+Vector2.UP*10])
-			draw_colored_polygon(diamond.slice(0,4),INK)
-			draw_polyline(diamond,Color.WHITE,2.)
-			draw_circle(point,5.,Color("#ff2546"))
-			continue
-		var radius := 7.0 if foe.get("boss_id") != null else 4.5
-		draw_circle(point,radius+1.7,INK)
-		draw_circle(point,radius,Color("#ff4c60"))
 	var here := project(actor.global_position,actor.height)
+	var inset := CLIP.grow(-15.)
 	if not arena_id:
-		for room in director.secrets.rooms:
-			var door = room.markers[0]
-			if not room.spent and door.seen:
-				var marker := project(door.global_position,door.lift)
-				if marker.distance_to(here)<24:
-					marker.y += 24 if marker.y<CENTER.y else -24
-				draw_circle(marker,11,INK)
-				draw_string(ThemeDB.fallback_font,marker+Vector2(-6,7),"?",HORIZONTAL_ALIGNMENT_LEFT,-1,20,door.tint)
-	if arena_id and director.districts.active=="sky" and is_instance_valid(director.districts.field):
-		var field = director.districts.field
-		var target := project(field.to_global(field.target()))
-		draw_circle(target,10,INK)
-		draw_circle(target,7,GOLD)
-	if director.events.supply_available:
-		var drop := project(director.events.point,director.events.lift)
-		if drop.distance_to(here)<24:
-			var offset := Vector2(24 if here.x<CENTER.x else -24,0)
-			draw_line(drop,drop+offset,Color("59ffce"),2,true)
-			drop += offset
-		draw_circle(drop,11,INK)
-		draw_line(drop-Vector2(7,0),drop+Vector2(7,0),Color("59ffce"),4)
-		draw_line(drop-Vector2(0,7),drop+Vector2(0,7),Color("59ffce"),4)
-	if is_instance_valid(director.chest):
-		var at := project(director.chest.global_position,director.chest.lift)
-		# Chest drops are deliberately close to the player. Keep the gold
-		# marker readable even when both points project to the same pixel.
-		if here.distance_to(at) < 23:
-			var offset := Vector2(0,-24 if at.y > CENTER.y else 24)
-			draw_line(at,at+offset,GOLD,2,true)
+		for block in blocks:
+			if visited.has(block.get_meta("grid")):
+				var v := project(block.global_position+CB.tile_pos(3,3),block.get_meta("piece").base_level*CB.Elevation.STEP)
+				symbols.draw_polyline([v+Vector2(-5,0),v+Vector2(-2,3),v+Vector2(5,-4)],CYAN,2,true)
+	draw_route(symbols,self,2.)
+	var near_count := 0
+	for m in marks:
+		var at := project(m.pos,m.lift)
+		var hostile := Art.hostile(m.kind)
+		var level := 0
+		if hostile and absf(m.lift-actor.height)>CB.Elevation.STEP*.5:
+			level = signi(roundi(m.lift-actor.height))
+		var outside := not inset.has_point(at)
+		var direction := here.direction_to(at)
+		if outside:
+			if not hostile and m.kind not in ["chest","objective","supply"]:
+				continue
+			at = edge(here,direction,inset)
+		if hostile:
+			var onscreen := get_viewport_rect().has_point(actor.get_global_transform_with_canvas()*(m.pos-actor.global_position-Vector2.DOWN*(m.lift+65)))
+			if outside or not onscreen:
+				pointer(at,direction,Color(Art.COLORS[m.kind]))
+		if here.distance_to(at)<22. and m.kind in ["chest","supply","objective","secret","district","shop","subway"]:
+			var offset := Vector2(0,-25 if here.y>CENTER.y else 25).rotated(near_count*PI*.5)
+			near_count += 1
+			symbols.draw_line(at,at+offset,CYAN,1.5)
 			at += offset
-		draw_circle(at,10,INK)
-		draw_colored_polygon(PackedVector2Array([at+Vector2.UP*9,at+Vector2.RIGHT*9,at+Vector2.DOWN*9,at+Vector2.LEFT*9]),GOLD)
-	var dir: Vector2 = actor.facing_vector()
-	var side := dir.orthogonal()
-	var arrow := PackedVector2Array([here+dir*12,here-dir*8+side*8,here-dir*4,here-dir*8-side*8])
-	draw_circle(here,13,INK)
-	draw_colored_polygon(arrow,Color.WHITE)
-	draw_circle(here,3,PINK)
+		if m.get("primary",false):
+			Art.objective(symbols,at,10.)
+		Art.icon(symbols,at,m.kind,false,level)
+	for pin_data in pins:
+		var at := project(pin_data.pos,pin_data.lift)
+		if not inset.has_point(at):
+			var dir := here.direction_to(at)
+			at = edge(here,dir,inset)
+			pointer(at,dir,PINK)
+		Art.icon(symbols,at,"pin")
+	Art.player(symbols,here,actor.facing_vector())
+
+
+static func edge(start: Vector2,dir: Vector2,rect: Rect2) -> Vector2:
+	var t := INF
+	if absf(dir.x)>.0001:
+		t = ((rect.end.x if dir.x>0 else rect.position.x)-start.x)/dir.x
+	if absf(dir.y)>.0001:
+		t = minf(t,((rect.end.y if dir.y>0 else rect.position.y)-start.y)/dir.y)
+	return start+dir*t if is_finite(t) else start
+
+
+func pointer(at: Vector2,dir: Vector2,color: Color):
+	var n := dir.orthogonal()*5
+	symbols.draw_colored_polygon([at+dir*14,at+dir*8+n,at+dir*8-n],color)
+
+
+func draw_route(c: CanvasItem,view,width: float):
+	for leg in route.legs:
+		var path := PackedVector2Array()
+		for point in leg.path:
+			path.append(view.project(point))
+		if path.size()<2:
+			continue
+		if leg.mode=="Walk":
+			c.draw_polyline(path,INK,width+2,true)
+			c.draw_polyline(path,CYAN,width,true)
+		else:
+			c.draw_dashed_line(path[0],path[-1],PINK,width,6.)
+			c.draw_circle(path[0],width+1,PINK)
+
+
+func _trail():
+	if not trail_on or not pins or not reachable:
+		return
+	var dest := CityPath.screen(pins[0])
+	var offset := fmod(Time.get_ticks_msec()*.075,74.)
+	for leg in route.legs:
+		if leg.mode!="Walk":
+			dest = leg.path[0]
+			var key := "F" if leg.mode in ["Air vent","Manhole","Neon rail"] else "V"
+			if key=="V" and director.routes.choices and director.routes.choices[director.routes.selected].kind==leg.mode:
+				break
+			var label := "[%s]  %s" % [key,leg.mode.to_upper()]
+			var text_at := dest+Vector2(-135,-45)
+			trail.draw_string_outline(ThemeDB.fallback_font,text_at,label,HORIZONTAL_ALIGNMENT_CENTER,270,19,5,INK)
+			trail.draw_string(ThemeDB.fallback_font,text_at,label,HORIZONTAL_ALIGNMENT_CENTER,270,19,PINK)
+			break
+		for i in range(1,leg.path.size()):
+			var a: Vector2 = leg.path[i-1]
+			var b: Vector2 = leg.path[i]
+			var dir := a.direction_to(b)
+			var n := dir.orthogonal()*7
+			var span := a.distance_to(b)
+			while offset<span:
+				var pt := a+dir*offset
+				var chev := PackedVector2Array([pt+n-dir*10,pt,pt-n-dir*10])
+				trail.draw_polyline(chev,INK,6,true)
+				trail.draw_polyline(chev,CYAN,3,true)
+				offset += 74.
+			offset -= span
+	trail.draw_set_transform(dest,0,Vector2(1,.5))
+	trail.draw_circle(Vector2.ZERO,48.,PINK,false,5,true)
+	trail.draw_set_transform(Vector2.ZERO)

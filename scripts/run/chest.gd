@@ -17,6 +17,7 @@ var _drop := 1.0                      # 1 = still up in the air, 0 = landed
 var _opened := false
 var _near := false
 var lift := 0.
+var _level_mismatch := 0.0
 
 
 func _ready() -> void:
@@ -54,6 +55,16 @@ func _process(delta: float) -> void:
 	_near = false
 	if p and not _opened and _drop <= 0.01:
 		_near = within_reach(p)
+		# A last-hit dash can carry the player off the drop's landing.
+		# Recover only after lingering directly beside it on another level.
+		var beside := ((p.global_position - global_position) * Vector2(1, 2)).length() <= open_radius
+		_level_mismatch = _level_mismatch + delta if beside and not _near else 0.0
+		if _level_mismatch >= 4.0:
+			global_position = p.global_position
+			lift = p.height
+			z_index = 1 if p.on_piece else 0
+			_level_mismatch = 0.0
+			_near = true
 	queue_redraw()
 
 
@@ -97,6 +108,8 @@ func _draw() -> void:
 	if _near:
 		var font := ThemeDB.fallback_font
 		var txt := "[E] GOLD + MICROCHIP" if golden else "[E] OPEN CHEST"
+		if director and director.get("resting"):
+			txt = "[E] CHOOSE NEXT AREA"
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var y := -height_px - 30.0
 		draw_string_outline(font, Vector2(-tw / 2.0, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.9))

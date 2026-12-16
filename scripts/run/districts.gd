@@ -189,14 +189,19 @@ func finish(win: bool):
 	if active=="zero": await get_tree().create_timer(.68,false).timeout
 	d.music.clear()
 	var id := active
-	# Travel is immediate, so collect leftover district salvage before unloading.
-	for item in d.get_parent().get_children():
-		if item.get_script()==preload("res://scripts/run/scrap_pickup.gd") and not item.is_queued_for_deletion() and item.global_position.distance_to(d.ARENA_ORIGIN)<1800:
-			Run.scrap += item.value
-			item.queue_free()
 	await d._leave_arena()
 	field = null
 	await d._rebake_nav()
+	# The last enemy defers its drops until after it reports the kill.
+	# Sweep the shared arena site once those drops have entered the tree.
+	for item in get_tree().get_nodes_in_group("loose_pickup"):
+		if item.is_queued_for_deletion():
+			continue
+		if not Geometry2D.is_point_in_polygon(item.global_position-d.ARENA_ORIGIN,CB.outline(Vector2i(9,9))):
+			continue
+		if item.get_script()==preload("res://scripts/run/scrap_pickup.gd"):
+			Run.scrap += item.value
+		item.queue_free()
 	var msg := "Transit missed   /   Time expired"
 	if win:
 		d.award_mastery(Run.mastery.DISTRICT)

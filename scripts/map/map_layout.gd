@@ -58,7 +58,8 @@ func spots_for(piece: Dictionary) -> Array:
 
 
 func can_attach(piece: Dictionary, spot: Vector2i) -> bool:
-	if pieces.has(spot):
+	# Keep expanded streets clear of the boss arena to the north.
+	if spot.x + spot.y < -27 or pieces.has(spot):
 		return false
 	if pieces.is_empty():
 		return true

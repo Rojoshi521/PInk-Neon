@@ -11,6 +11,12 @@ const Rooms = preload("res://scripts/run/secret_rooms.gd")
 const SYNERGY_TAB := 8
 const CityEvents = preload("res://scripts/run/city_events.gd")
 const TACTICS := {
+	"sold_out":["Sold Out","Dodge sideways when his feet lock. Attack the hatch while the cabinet is down.","Six-Pack releases every soda flavor below half health. Clear the green and blue helpers first."],
+	"rummage":["Rummage","Follow the three striped tails to the real trash can.","Hit the rattling can to interrupt his dive and stun him. Decoys only shake."],
+	"crescendo":["Crescendo","Step on a colored note to choose the piano attack. Stand still on green.","Play three distinct colors to stun him. The center column is safe during Final Chord."],
+	"toxolotl":["Toxolotl","Keep moving on the bridges. Acid splashes stay on their own level.","Hold a glowing valve to flush the pool during healing, or damage his exposed gills."],
+	"pinch":["Pinch","Watch the belts and sidestep the claw in front of a lit prize chute.","A jam opens the dome for 30% extra damage. Avoid the rim, belts and center during Jackpot."],
+	"madame_static":["Madame Static","Dodge the solid beam. Copies have dashed smiles and dashed beams.","Hold the white relay to mute a broadcast. Stay on the center cross during Signal Lost."],
 	"rival":["Corrupted Rivals","An elite version of another rider hunts you during a regular wave. Find the white diamond on the minimap. Watch the red ring and the ability warning above their head.","At half health, Overload speeds up attacks by 25%. A rival cannot invade again for the next two rounds."],
 	"h1":["Henchman · Pistol","Fires single pistol shots while closing the distance.","Purple light triggers a rush and a quick burst of fire."],
 	"h2":["Henchman · SMG","Fires five shots per burst. Move across his aim while he fires.","Close the distance or change cover during the pause between bursts."],
@@ -132,6 +138,8 @@ static func catalog() -> Array:
 	for id in TACTICS:
 		var row: Array = TACTICS[id]
 		var round_no = Difficulty.BOSSES.find_key(id)
+		if id in Difficulty.ENCORE: round_no = Difficulty.ENCORE[id]
+		if round_no == null: round_no = Difficulty.ALTERNATES.find_key(id)
 		var tag := "Elite" if id in Difficulty.ENDLESS_ELITES else "Standard"
 		if id=="rival": tag = "Elite"
 		if round_no != null:
@@ -191,7 +199,7 @@ static func light_rows(id: String, p, npc) -> Array:
 		"orange":["Movement speed drops by %d%% for %d seconds." % [roundi(p.light_slow*100),p.light_slow_time],"Move %d%% faster for %d seconds." % [roundi(npc.light_speed_boost*100),npc.light_speed_time]],
 		"blue":["Weapon range drops by %d%% for %d seconds." % [roundi(p.light_range_cut*100),p.light_range_time],"Gain a shield that absorbs %d damage." % npc.light_shield],
 		"purple":["Dash recharge takes %d× as long for %d seconds." % [p.light_cooldown_slow,p.light_cooldown_time],"Triggers a special ability. The effect depends on the enemy."],
-		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Mutation lasts %d seconds. Enemies grow, gain %d%% max health and take %d%% less knockback. Repeated exposure refreshes the timer." % [npc.light_mutation_time,roundi(npc.light_mutation_health*100),roundi(npc.light_mutation_resist*100)]],
+		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Armor reduces incoming damage by %d%% for %d seconds. Repeated exposure refreshes the timer." % [roundi(npc.light_armor*100),npc.light_armor_time]],
 	}
 	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."]]
 
@@ -256,6 +264,23 @@ const Station = preload("res://scripts/run/station_menu.gd")
 const Stations = preload("res://scripts/run/station_db.gd")
 
 
+const PAVEMENT := {
+	"water":["Water","Current","Walk","Electricity travels through touching water tiles on the same floor. A rat shock or a live floor can charge the pool.","Step out before the connected grid flashes. Enemies in the water take damage too."],
+	"oil":["Oil","Fire","Shoot","Shots and incendiary grenades ignite oil. Flames spread one tile at a time through connected slicks.","Fire lasts four seconds. Leave a gap between yourself and the burning tiles."],
+	"ice":["Ice","Momentum","Walk","You slide farther and change direction more slowly. Enemies also have less grip.","Start a dash on ice for 45% more dash time."],
+	"steam":["Steam grate","Stealth","Walk","Steam hides you and your enemies. Attacking reveals the attacker until they leave the steam.","Watch for movement near grates. Bullets still hit concealed characters."],
+	"shock":["Electrified floor","Current","Timed","A flashing bolt warns you before the floor goes live every five seconds.","Get off the grid and out of connected water during the warning."],
+	"gravity":["Gravity well","Pull","Walk","The purple spiral pulls you and enemies toward its center and bends passing bullets.","Dash across the pull or aim around the center."],
+	"belt":["Conveyor belt","Motion","Walk","Moving chevrons carry you, enemies and loose pickups in the direction they point.","Look for dropped Scrap at the end of a belt."],
+	"slime":["Slime","Drag","Walk","Slime slows movement and increases the force of knockback.","Push enemies out of cover or into a nearby hazard."],
+	"heat":["Heated metal","Heat","Walk","An occupied panel heats up in two seconds. At full heat it damages anyone standing on it.","Step off to let the panel cool. Enemies heat it up too."],
+	"glass":["Reflective glass","Ricochet","Shoot","Tracer rounds from either side bounce off the diagonal mirror stripe.","Use the stripe angle to redirect shots past cover."],
+	"vent":["Air vent","Launch","F","Stand on the arrows and press F to ride an updraft to the platform above.","The vent lands you on a nearby raised deck."],
+	"rail":["Neon rail","Grind","F","Press F on a pink rail to grind to its far end. Hold a direction to choose the exit.","Press F again to dismount early."],
+	"hole":["Manhole","Travel","F","Press F to take an underground shortcut once a second manhole is built.","Orange rings on the minimap show connected entrances."],
+}
+
+
 static func terrain_entries() -> Array:
 	var entries := []
 	for id in Stations.ITEMS.keys()+["exchange"]:
@@ -315,6 +340,12 @@ static func terrain_entries() -> Array:
 		for pair in rows+stats:
 			words += " "+pair[0]+" "+pair[1]
 		entries.append({"id":id,"name":info[0],"caption":info[1],"price":price,"tag":"Special terrain","tint":Station.MINT if price=="Free" else Station.GOLD,"stats":stats,"effects":rows,"desc":words})
+	for id in PAVEMENT:
+		var item: Array = PAVEMENT[id]
+		entries.append({"id":id,"name":item[0],"price":item[2],"tag":"Street terrain","surface":true,
+			"tint":Color(preload("res://scripts/map/terrain_paint.gd").COLORS[id]),
+			"stats":[["Effect",item[1]],["Trigger",item[2]],["Location","City"]],
+			"effects":[["Interaction",item[3]],["Tactics",item[4]]],"desc":item[3]+" "+item[4]})
 	return entries
 
 
@@ -338,7 +369,8 @@ static func district_entries() -> Array:
 		var rows := [["Discovery","Each city round has a 5% chance to reveal a route. Listen for the hum and investigate flickering objects with E."],
 			["Travel","Unlock the entrance, clear the wave and enter before opening your chest. Use B beside a chest. Up to two visits per run."]]
 		if found:
-			rows = [["Entry",info[4]],["Challenge",info[5]],["Reward",info[6]]]
+			var event: Array = preload("res://scripts/run/district_event.gd").DATA[id]
+			rows = [["Entry",info[4]],["Challenge",info[5]],[event[0],event[2]],["Reward",info[6]]]
 			if id=="zero":
 				rows.append(["The Architect","Leave the striped tiles before the lines close. Enter the safe block during Erasure. Deal 180 damage in four seconds during Rebuild to stun the Architect and double your damage."])
 			if id=="zero" and not Run.ghost_riders.is_empty():

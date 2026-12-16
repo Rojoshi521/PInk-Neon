@@ -31,6 +31,9 @@ var _tail := 0.0                      ## Tracer length grows from 0 so it starts
 
 
 func _ready() -> void:
+	var source = info.get("attacker")
+	if is_instance_valid(source) and source.has_method("terrain_attack"):
+		source.terrain_attack()
 	var mat := CanvasItemMaterial.new()
 	if info.has("weapon"):
 		# Keep the character's hue on bright pavement and in colored light.
@@ -41,6 +44,9 @@ func _ready() -> void:
 	rotation = (direction - Vector2(0.0, height_rate)).angle()   # as drawn: climbing/dropping tilts it
 	if not info.get("player", false):
 		add_to_group("enemy_bullet")
+		var shooter = info.get("attacker")
+		if is_instance_valid(shooter) and shooter.get("display_name"):
+			info["source_name"] = str(shooter.display_name)
 	else:
 		hit_layers |= 1 << 10  # Destructible enemy drones
 		if get_tree().has_group("digital_echo"): add_to_group("net_player_shot")
@@ -49,7 +55,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	# Keep speed in base units when a ricochet copies it to a new shot.
 	delta *= Run.Pace.PROJECTILE
-	if is_instance_valid(seeking) and not seeking.dead:
+	if is_instance_valid(seeking) and not seeking.dead and seeking.get("steam_hidden")!=true:
 		var offset: Vector2 = seeking.global_position - global_position - Vector2(0,height)
 		if offset.length() > 1:
 			direction = offset.normalized()
@@ -73,8 +79,11 @@ func _physics_process(delta: float) -> void:
 	if distance<=0.:
 		if _traveled>=max_distance: queue_free()
 		return
-	var step := direction * distance
 	var ground := global_position + Vector2(0.0, height)
+	var terrain = get_tree().get_first_node_in_group("street_terrain")
+	if terrain:
+		terrain.steer(self,ground,delta)
+	var step := direction * distance
 	# a Hardlight Dome stops enemy shots coming in from outside
 	if enemy:
 		for dome in get_tree().get_nodes_in_group("hardlight_dome"):
@@ -91,6 +100,8 @@ func _physics_process(delta: float) -> void:
 	# A point-blank player shot can start inside an enlarged target.
 	query.hit_from_inside = not enemy
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if terrain and terrain.director and damage>0:
+		terrain.director.life.shot(ground,hit.position if hit else ground+step,height)
 	if not hit.is_empty():
 		var hit_distance := ground.distance_to(hit.position)
 		var h_hit := height + height_rate * hit_distance
@@ -137,6 +148,8 @@ func _physics_process(delta: float) -> void:
 	height += height_rate * distance
 	if height_rate < 0.0 and height <= 3.0:
 		# dropped all the way to the floor (shot down from up high and missed)
+		if terrain and terrain.director:
+			terrain.director.life.blast(ground+step,32.,0.)
 		var sp := Sparks.new()
 		sp.global_position = ground + step
 		sp.direction = Vector2(-direction.x, -1.0).normalized()
@@ -199,6 +212,8 @@ func _ricochet(from_npc: Node, at: Vector2, factor := .6) -> void:
 	var best_d := 650.0
 	for n in get_tree().get_nodes_in_group("npc"):
 		if n == from_npc or n.get("dead") == true:
+			continue
+		if n.get("steam_hidden")==true:
 			continue
 		if info.get("pixel", false) and (n.get("_hijacked") == true or n.get("_hidden") == true):
 			continue

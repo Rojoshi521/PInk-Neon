@@ -5,6 +5,12 @@ const Arenas = preload("res://scripts/map/boss_cells.gd")
 const RGB = preload("res://scripts/rgb01_rig.gd")
 const Prism = preload("res://scripts/prism_rig.gd")
 const ROTATIONS := {
+	"sold_out":["cannon","jet","syrup","cannon","coins","tip"],
+	"rummage":["lid","hop","fan","magnet","hop","garbage"],
+	"crescendo":["sweep","hammer","sweep","gliss","sweep","cross","sweep","echo","sweep","rest","sweep","duet"],
+	"toxolotl":["acid","tail","mine","acid","breach"],
+	"pinch":["drop","grab","snap","rush","grab","spill"],
+	"madame_static":["scan","whip","channel","dead_air","pattern","whip"],
 	"rampage":["slam","shield","punch","overdrive","slam","punch"],
 	"prism":["mirror","bass","spotlight","lasers","vinyl","pulse"],
 	"rgb01":["bite","mortar","breath","sweep","dive","nest","siphon"]
@@ -12,7 +18,19 @@ const ROTATIONS := {
 const RANGES := {"slam":194,"punch":280,"shield":510,"overdrive":900,"bite":131,
 	"sweep":153,"breath":295,"mortar":260,"pulse":327,"vinyl":310,"lasers":257,
 	"bass":260,"nest":250,"siphon":660,"dive":660,"mirror":350,"spotlight":750}
-const HEALTH := {"rampage":1800., "prism":2400., "rgb01":2500.}
+const HEALTH := {"rampage":3600., "prism":4800., "rgb01":5000., "pinch":3800., "madame_static":4600.,
+	"sold_out":3950., "rummage":3500., "crescendo":4700., "toxolotl":5050.}
+const ENCOUNTERS := {
+	"sold_out":[155,449.,174.,preload("res://scripts/run/sold_out_fight.gd")],
+	"rummage":[245,281.,125.,preload("res://scripts/run/rummage_fight.gd")],
+	"crescendo":[185,310.,236.,preload("res://scripts/run/crescendo_fight.gd")],
+	"toxolotl":[210,235.,196.,preload("res://scripts/run/toxolotl_fight.gd")],
+}
+const ABILITY_RATE := 2.0
+const ULTIMATE_THRESHOLDS := {"rampage":[], "prism":[.60,.30], "rgb01":[.50,.25],
+	"sold_out":[.65,.30],"rummage":[.65,.30],"crescendo":[.65,.30],"toxolotl":[.65,.30],
+	"pinch":[.65,.30], "madame_static":[.60,.30]}
+var arcade
 const PRISM_DAMAGE_MULT := 1.4
 const ISO := Vector2(1.,.48)
 # Follow the rig clock so interruptions cancel any remaining beats.
@@ -29,9 +47,9 @@ const BEATS := {
 var sound_index := 0
 var boss_id: String
 var rig
-var cooldown := 1.4
+var cooldown := 1.4 / ABILITY_RATE
 var sequence := 0
-var ultimate := false
+var ultimates_used := 0
 var aim := Vector2.DOWN
 var struck := {}
 var source: Node2D
@@ -49,7 +67,7 @@ func setup(id: String, room: Node2D) -> void:
 	arena = room
 	boss_id = id
 	if id == "prism":
-		cooldown = 1.2
+		cooldown = 1.2 / ABILITY_RATE
 	display_name = Arenas.SPECS[id][0]
 	max_health = HEALTH[id]*Run.enemy_health_mult()
 	respawn_time = 0
@@ -57,7 +75,20 @@ func setup(id: String, room: Node2D) -> void:
 	use_artist_colors = true
 	is_elite = true
 	chase_speed = 228 if id == "rampage" else 262
-	nameplate_height = {"rampage":335.,"prism":219.,"rgb01":256.}[id]
+	nameplate_height = {"rampage":335.,"prism":219.,"rgb01":256.,"pinch":239.,"madame_static":324.}.get(id,0.)
+	if id in ENCOUNTERS:
+		chase_speed = ENCOUNTERS[id][0]
+		nameplate_height = ENCOUNTERS[id][1]
+		if arena.has_node("EncoreFloor"):
+			arcade = ENCOUNTERS[id][3].new()
+			arena.add_child(arcade)
+			arcade.bind_boss(self,arena.get_node("EncoreFloor"))
+	if id in ["pinch","madame_static"]:
+		chase_speed = 205 if id=="pinch" else 250
+		if arena.has_node("ArcadeFloor"):
+			arcade = preload("res://scripts/run/arcade_attacks.gd").new()
+			arena.add_child(arcade)
+			arcade.bind_boss(self,arena.get_node("ArcadeFloor"))
 	motion_mode = MOTION_MODE_FLOATING
 	collision_mask = 17
 	rig = Arenas.RIGS[id].instantiate()
@@ -69,7 +100,7 @@ func setup(id: String, room: Node2D) -> void:
 	feet.shape.radius = 34
 	feet.scale.y = .5
 	add_child(feet)
-	var width: float = {"rampage":220., "prism":92., "rgb01":143.}[id]
+	var width: float = ENCOUNTERS[id][2] if id in ENCOUNTERS else {"rampage":220., "prism":92., "rgb01":143.,"pinch":184.,"madame_static":133.}[id]
 	for layer in [2,8]:
 		var area := Area2D.new()
 		area.name = "Hitbox" if layer == 2 else "FeetHitbox"
@@ -99,7 +130,10 @@ func _update_animation(delta: float) -> void:
 	_update_hit_feedback(delta)
 	if dead and rig.action != "defeat":
 		rig.play_action("defeat",facing)
-	rig._process(delta)
+	# Damage windows read rig.elapsed. Keep ordinary movement and defeat at normal speed.
+	var casting: bool = rig.action not in ["idle","walk","defeat"]
+	# Arcade timings are authored in real seconds at the current combat pace.
+	rig._process(delta * ABILITY_RATE if casting and not arcade else delta)
 
 
 func light_hit(_colour: String, _light: Node) -> Variant:
@@ -108,10 +142,20 @@ func light_hit(_colour: String, _light: Node) -> Variant:
 
 
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
+	if not dead and boss_id in ENCOUNTERS and is_instance_valid(arcade):
+		damage *= arcade.receive_hit(damage)
+	if is_instance_valid(arcade) and rig.action in ["jam","mute"]:
+		damage *= 1.30 if boss_id=="pinch" else 1.25
 	if rig.action == "shield" and rig.elapsed > .27 and rig.elapsed < 2.1:
 		if (-direction/ISO).normalized().dot(aim) > .32:
 			damage *= .1
 	super.hit(damage,point,direction,info)
+
+
+func _on_eliminated() -> void:
+	if boss_id in ENCOUNTERS and is_instance_valid(arcade):
+		arcade.clear_fight()
+	super._on_eliminated()
 
 
 func _cast(move: String) -> void:
@@ -132,12 +176,21 @@ func _cast(move: String) -> void:
 		cooldown = .25 if health < max_health*.35 else .45
 	else:
 		cooldown = .45 if health < max_health*.35 else .82
+	cooldown /= ABILITY_RATE
+
+
+func _ultimate_ready() -> bool:
+	var thresholds: Array = ULTIMATE_THRESHOLDS[boss_id]
+	return ultimates_used < thresholds.size() and health <= max_health * thresholds[ultimates_used]
 
 
 func _chase(delta: float) -> void:
 	if not is_instance_valid(player) or player.dead:
 		return
 	velocity = Vector2.ZERO
+	if arcade:
+		arcade.tick(delta)
+		return
 	var offset := (player.global_position-global_position)/ISO
 	if rig.action not in ["idle","walk"]:
 		_attack_tick(offset)
@@ -145,7 +198,7 @@ func _chase(delta: float) -> void:
 	cooldown -= delta
 	var pattern: Array = ROTATIONS[boss_id]
 	var move: String = pattern[sequence%pattern.size()]
-	if not ultimate and boss_id != "rampage" and health <= max_health*(.30 if boss_id == "prism" else .25):
+	if _ultimate_ready():
 		move = "blackout" if boss_id == "prism" else "meltdown"
 	var reach: float = RANGES.get(move,280.)
 	var same_floor := absf(player.height-height) < 40
@@ -160,7 +213,7 @@ func _chase(delta: float) -> void:
 	if cooldown > 0:
 		return
 	if move in ["blackout","meltdown"]:
-		ultimate = true
+		ultimates_used += 1
 	else:
 		sequence += 1
 	if move == "siphon":
@@ -224,7 +277,8 @@ func _attack_tick(offset: Vector2) -> void:
 				_strike(0,22,"melee",240)
 		"shield","overdrive":
 			if offset.length() > 109:
-				_move_to(player.global_position,430 if rig.action == "overdrive" else 116,get_physics_process_delta_time(),player.on_piece)
+				var speed := 430. if rig.action == "overdrive" else 116.
+				_move_to(player.global_position,speed * ABILITY_RATE,get_physics_process_delta_time(),player.on_piece)
 				rig.facing = facing
 				aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
 		"punch":
@@ -243,7 +297,7 @@ func _attack_tick(offset: Vector2) -> void:
 				aim = Vector2.RIGHT.rotated(DIRECTIONS.find(facing)*PI/4.)
 				rig.facing = facing
 			elif beat > .36 and beat < .91:
-				velocity = aim*ISO*920*Pace.MOVEMENT*_speed_mult()
+				velocity = aim*ISO*920*ABILITY_RATE*Pace.MOVEMENT*_speed_mult()
 				_keep_off_ledges(get_physics_process_delta_time())
 				move_and_slide()
 				_update_height()
@@ -252,7 +306,7 @@ func _attack_tick(offset: Vector2) -> void:
 		"siphon":
 			if not is_instance_valid(source) or not source.is_lit() or start_hp-health > max_health*.04:
 				rig.play_action("idle",facing)
-				cooldown = 1.6
+				cooldown = 1.6 / ABILITY_RATE
 			elif t > 2.35 and not struck.has(0):
 				struck[0] = true
 				source.switch_off(7)

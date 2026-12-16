@@ -41,6 +41,7 @@ var lift: float
 var paint: Color
 var style: String
 var facing: int
+var rotor_angle := 0.
 
 
 static func footprint(key: String, turns: int) -> Vector2:
@@ -190,7 +191,7 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO,46,INK)
 			draw_arc(Vector2.ZERO,44,0,TAU,48,TRIM,3,true)
 			for blade in 9:
-				var angle := TAU * blade / 9
+				var angle := TAU * blade / 9 + rotor_angle
 				draw_line(Vector2.from_angle(angle)*9,Vector2.from_angle(angle+.42)*37,STEEL,8,true)
 			draw_circle(Vector2.ZERO,9,paint)
 			draw_set_transform(Vector2.ZERO)

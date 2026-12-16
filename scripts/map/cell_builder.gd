@@ -241,7 +241,15 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 		facade.z_index = -10
 		root.add_child(facade)
 	if cell.has("boss"):
-		var paint := preload("res://scripts/map/arena_floor.gd").new()
+		var paint: Node2D
+		if cell.boss in ["sold_out","rummage","crescendo","toxolotl"]:
+			paint = preload("res://scripts/map/encore_floor.gd").new()
+			paint.name = "EncoreFloor"
+		elif cell.boss in ["pinch","madame_static"]:
+			paint = preload("res://scripts/map/arcade_floor.gd").new()
+			paint.name = "ArcadeFloor"
+		else:
+			paint = preload("res://scripts/map/arena_floor.gd").new()
 		paint.arena = cell.boss
 		paint.position = tile_pos(4,4)
 		paint.z_index = -9
@@ -267,6 +275,9 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 			var body := StaticBody2D.new()
 			body.name = "Street%d" % n
 			# Low street furniture up through freight crates, in either rotation.
+			body.set_meta("street_kit",pr[0])
+			if art.lift <= 49:
+				body.add_to_group("step_over")
 			if art.lift <= 84:
 				body.add_to_group("vaultable")
 			body.collision_mask = 0
@@ -311,6 +322,17 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 	spot.name = "PlayerStart"
 	spot.position = tile_pos(cell.spot.x, cell.spot.y)
 	root.add_child(spot)
+	# Standalone arenas own their border in the editor, playtests and runs.
+	if cell.has("boss") or cell.id.begins_with("hidden/"):
+		var rim := preload("res://scripts/map/city_rim.gd").new()
+		rim.name = "Rim"
+		rim.corners = outline(cell.size)
+		rim.z_index = -8
+		rim.position.y = -lift
+		rim.style = rim.Border.style(cell)
+		if cell.has("boss"):
+			rim.venue = String(CellDB.BossCells.SPECS[cell.boss][1]).trim_prefix("The ").to_upper()
+		root.add_child(rim)
 	return root
 
 
@@ -360,7 +382,11 @@ static func _build_floor(cell: Dictionary, root: Node2D, rng: RandomNumberGenera
 	for j in cell.size.y:
 		for i in cell.size.x:
 			var turns: int = cell.get("turns", {}).get(Vector2i(i,j), 0)
-			fl.add_child(Ground.tile(Ground.choose(cell, i, j, rng), tile_pos(i, j), turns))
+			var key := Ground.choose(cell, i, j, rng)
+			var tile := Ground.tile(key, tile_pos(i, j), turns)
+			if key=="manhole":
+				tile.set_meta("manhole",true)
+			fl.add_child(tile)
 
 
 # ---------------------------------------------------------------- props
@@ -389,8 +415,11 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 			City.fixture(node, what, cell.id)
 			if cell.has("boss") and what != "LampOff":
 				var hues: Array = {"rampage":["orange","blue","red"], "prism":["pink","blue","purple"],
-					"rgb01":["red","orange","green","blue","purple"]}[cell.boss]
+					"rgb01":["red","orange","green","blue","purple"], "pinch":["orange","red"],
+					"madame_static":["orange","blue","purple"]}.get(cell.boss,["pink","blue","green"])
 				node.colours.assign([hues[info.lights % hues.size()]])
+			if pr.back() is Dictionary and pr.back().has("hue"):
+				node.colours.assign([pr.back().hue])
 			var tier := light_level(cell, pr)
 			if tier > 0:
 				node.mount_lift = tier * Elevation.STEP
@@ -489,6 +518,10 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 		key = variants[rng.randi() % variants.size()]
 	var body := StaticBody2D.new()
 	body.name = key.to_pascal_case() + str(n)
+	if source in ["diner","club","arcade","factory","flats","hq","workshop"]:
+		body.set_meta("wall_run_size",pr[4])
+	if source in ["bench","barrier","divider","case","crate"]:
+		body.add_to_group("vaultable")
 	if key.begins_with("station_"):
 		body.set_meta("station", key.trim_prefix("station_"))
 	body.collision_mask = 0

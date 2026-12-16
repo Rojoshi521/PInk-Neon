@@ -46,7 +46,7 @@ func _pulse(center: Vector2) -> void:
 	if p.invulnerable > 0 or p._dome_protects(attacker):
 		return
 	p.hit(damage*Run.enemy_damage_mult(),p.global_position-Vector2(0,100+p.height),
-		(centers[1]-centers[0]).normalized(),{"kind":"explosive","attacker":attacker})
+		(centers[1]-centers[0]).normalized(),{"kind":"explosive","source_name":"Techie","attacker":attacker})
 	if not p.dead:
 		p._start_debuff("techie_slow",3.0,.4)
 

@@ -1,0 +1,179 @@
+extends RefCounted
+## Build patches on flat, exposed tiles. The same piece seed gives the
+## same lanes, independent of frame rate and the director's reward RNG.
+const CB = preload("res://scripts/map/cell_builder.gd")
+const Builder = preload("res://scripts/map/piece_builder.gd")
+const ROTATION := ["water","oil","ice","steam","gravity","belt","slime","heat","glass","rail","shock"]
+const LENGTH := {"water":4, "oil":4, "rail":7, "ice":4, "belt":4, "steam":2, "glass":2}
+var count := 0
+var next := 0
+var rng := RandomNumberGenerator.new()
+
+
+# Snapshot the rotation for each alternative. Apply exactly the stamps
+# shown on the card, in the same order the director attaches its blocks.
+func preview(card: Dictionary, map_seed: int):
+	if card.has("terrain_plan"):
+		return
+	var draft = get_script().new()
+	draft.count = count
+	draft.next = next
+	for part in card.get("extensions",[]) + [card]:
+		draft.plan(part,part.site,map_seed)
+
+
+func populate(field, block: Node2D, map_seed: int):
+	var piece: Dictionary = block.get_meta("piece")
+	if not piece.has("terrain_plan"):
+		plan(piece,block.get_meta("grid"),map_seed)
+	count = piece.terrain_count
+	next = piece.terrain_next
+	for stamp in piece.terrain_plan:
+		var data: Dictionary = field.put(stamp.key,stamp.kind,stamp.lift)
+		data.merge(stamp,true)
+		if stamp.kind=="hole":
+			field.holes.append(stamp.key)
+		elif stamp.kind=="vent":
+			for surface in block.get_tree().get_nodes_in_group("walkable"):
+				if block.is_ancestor_of(surface) and not surface.district and surface.global_position.is_equal_approx(stamp.target):
+					data.deck = surface
+					break
+
+
+static func put(stamps: Array, key: Vector2i, kind: String, lift: float) -> Dictionary:
+	var tile := {"key":key,"kind":kind,"lift":lift,"axis":Vector2i.RIGHT,
+		"heat":0.,"burn":0.,"spread":0.,"charge":0.}
+	stamps.append(tile)
+	return tile
+
+
+func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
+	var stamps := []
+	piece.terrain_plan = stamps
+	piece.terrain_count = count
+	piece.terrain_next = next
+	var cell := Builder.resolve_cell(piece,piece.cells[0].id)
+	if cell.get("handmade",false):
+		return
+	var origin: Vector2i = grid * Builder.SIZE
+	var lift: float = piece.base_level * CB.Elevation.STEP
+	rng.seed = map_seed ^ hash(origin)
+	if count==0:
+		next = rng.randi_range(0,ROTATION.size()-1)
+	var free := {}
+	var landing := Vector2.INF
+	for pr in cell.props:
+		var key: String = pr[0]
+		if key.begins_with("rise:") and not CB.Elevation.is_span(pr) and CB.Elevation.PARTS[key.substr(5,key.length()-6)][3]<2:
+			landing = CB.tile_pos(origin.x+pr[1],origin.y+pr[2])
+	for i in Builder.SIZE:
+		for j in Builder.SIZE:
+			var local := Vector2i(i,j)
+			if clear_tile(local,cell):
+				free[origin+local] = true
+	if free.is_empty():
+		return
+	# The center lane of a Corridor is clear across all three blocks.
+	# Reserve it on each block, then link it when the anchor arrives.
+	if piece.get("kind") == "Corridor":
+		var axis := Vector2i.RIGHT if piece.horizontal else Vector2i.DOWN
+		var start := origin+Vector2i(3,3)-axis*3
+		for i in Builder.SIZE:
+			free.erase(start+axis*i)
+		if piece.sector==0:
+			var last: Vector2i = piece.extensions.back().site*Builder.SIZE
+			var first := start.min(start+last-origin)
+			var end := start.max(start+last-origin)+axis*6
+			for i in Builder.SIZE*3:
+				var data: Dictionary = put(stamps,first+axis*i,"rail",lift)
+				data.axis = axis
+				data.ends = [first,end]
+	var perks: Dictionary = piece.get("perks",{})
+	for key in ["clinic","garden"]:
+		if perks.has(key) and free:
+			var spot: Vector2i = free.keys().reduce(func(a,b): return a if a.distance_squared_to(origin+Vector2i(3,3)) < b.distance_squared_to(origin+Vector2i(3,3)) else b)
+			put(stamps,spot,key,lift)
+			free.erase(spot)
+	if piece.kind=="Sanctuary":
+		return
+	if piece.get("location")=="Water" and not patch(stamps,free,"water",lift) and free:
+		put(stamps,free.keys()[0],"water",lift)
+		free.erase(free.keys()[0])
+	if piece.get("sector",0)==0:
+		if piece.get("rarity")=="Uncommon":
+			if patch(stamps,free,"rail",lift):
+				piece.traversal_bonus = "Extra neon grind rail"
+			elif free:
+				piece.traversal_bonus = "Extra underground access"
+				put(stamps,free.keys()[0],"hole",lift)
+				free.erase(free.keys()[0])
+		if piece.get("rarity")=="Rare" and not patch(stamps,free,"flux",lift) and free:
+			put(stamps,free.keys()[0],"flux",lift)
+			free.erase(free.keys()[0])
+	for slot in 2:
+		var kind: String = ROTATION[next % ROTATION.size()]
+		if patch(stamps,free,kind,lift):
+			next += 1
+	if landing != Vector2.INF:
+		var candidates := free.keys()
+		Builder._shuffle(candidates,rng)
+		for tile in candidates:
+			var d: float = CB.tile_pos(tile.x,tile.y).distance_to(landing)
+			if d >= 185 and d <= 830:
+				put(stamps,tile,"vent",lift).target = landing
+				free.erase(tile)
+				break
+	if count % 4 == 0 and not free.is_empty():
+		var keys := free.keys()
+		var tile: Vector2i = keys[rng.randi() % keys.size()]
+		put(stamps,tile,"hole",lift)
+	count += 1
+	piece.terrain_count = count
+	piece.terrain_next = next
+
+
+func clear_tile(local: Vector2i, cell: Dictionary) -> bool:
+	for prop in cell.props:
+		var gap := (Vector2(local)-Vector2(prop[1],prop[2])).abs()
+		if prop[0].begins_with("rise:"):
+			var half := CB.Elevation.footprint(prop[0],prop[4])*.5
+			if gap.x<=half.x and gap.y<=half.y:
+				return false
+			continue
+		var extent := Vector2(.39,.39)
+		if prop.size()>4 and prop[4] is Vector2:
+			extent = prop[4]*.5
+		if gap.x < extent.x+.4 and gap.y < extent.y+.4:
+			return false
+	return true
+
+
+func patch(stamps: Array, free: Dictionary, kind: String, lift: float) -> bool:
+	var keys := free.keys()
+	Builder._shuffle(keys,rng)
+	var axes := [Vector2i.DOWN,Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT]
+	Builder._shuffle(axes,rng)
+	var length: int = LENGTH.get(kind,3)
+	var best := []
+	for start in keys:
+		for axis in axes:
+			var line := []
+			for i in length:
+				var tile: Vector2i = start + axis*i
+				if not free.has(tile):
+					break
+				line.append(tile)
+			if line.size() > best.size():
+				best = line
+		if best.size() == length:
+			break
+	if best.size() < (3 if kind in ["water","rail"] else 2):
+		return false
+	var step: Vector2i = best[1]-best[0]
+	for i in best.size():
+		var tile: Vector2i = best[i]
+		var data: Dictionary = put(stamps,tile,"shock" if kind=="water" and i==0 else kind,lift)
+		data.axis = step
+		data.ends = [best.front(),best.back()]
+		free.erase(tile)
+	return true

@@ -4,6 +4,19 @@ extends RefCounted
 ## here changes the whole game. tests/sim/ plays many runs with a bot to check the balance.
 
 const BOSSES := {10:"rampage",20:"prism",30:"rgb01"}
+const ALTERNATES := {10:"pinch",20:"madame_static"}
+const ENCORE := {"sold_out":10,"rummage":10,"crescendo":20,"toxolotl":30}
+
+# Independent bits keep seeded encounters reproducible without consuming map RNG.
+static func boss_for(round_no: int, map_seed: int) -> String:
+	if round_no==10 and map_seed & 512:
+		return "sold_out" if map_seed & 1024 else "rummage"
+	if round_no==20 and (map_seed>>13)%3==1: return "crescendo"
+	if round_no==30 and map_seed & 2048: return "toxolotl"
+	if round_no in ALTERNATES and (map_seed & (1 << (round_no / 10))) != 0:
+		return ALTERNATES[round_no]
+	return BOSSES[round_no]
+
 const FINAL_ROUND := 30
 const HEALTH_PER_MINUTE := .035
 const DAMAGE_PER_MINUTE := .02

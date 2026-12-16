@@ -393,7 +393,7 @@ func _approach(pos: Vector2, input: Vector2, deck_height: float) -> float:
 		return 0.
 	var climb := deck_height == base_height
 	var intent := ramp_intent(pos,input) * (1. if climb else -1.)
-	if intent < .4:
+	if intent < .33:
 		return 0.
 	var axis := _floor(high_point - low_point).normalized()
 	# Isometric diagonals overlap on screen. Reject movement parallel to
@@ -405,7 +405,7 @@ func _approach(pos: Vector2, input: Vector2, deck_height: float) -> float:
 	var distance := delta.dot(axis) * (-1. if climb else 1.)
 	var offset := delta.dot(axis.orthogonal())
 	var half_width := _floor(outline[3] - outline[0]).length() * .25
-	if distance < -.06 or distance > .55 or absf(offset) > half_width + .22:
+	if distance < -.06 or distance > .74 or absf(offset) > half_width + .31:
 		return 0.
 	# Don't pull a passing player back toward a corner they are leaving.
 	if absf(offset) > half_width * .65 and offset * heading.dot(axis.orthogonal()) > .14:
@@ -421,7 +421,7 @@ func guided_input(pos: Vector2, input: Vector2) -> Vector2:
 		var lateral := _floor(to_local(pos)).dot(_floor(across).normalized()) * .5
 		# Steer inside the corner before advancing past the lip. Ease off
 		# near the center so the player can reverse without zigzagging.
-		var correction := clampf(lateral * 2.1, -1.25, 1.25)
+		var correction := clampf(lateral * 2.35, -1.45, 1.45)
 		var speed := input.length()
 		return (travel - across * correction).normalized() * speed
 	var along := input.dot(drawn_up_dir(pos))

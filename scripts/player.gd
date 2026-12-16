@@ -215,15 +215,27 @@ var _opener_spent := {}             # unlimited ammo keeps the magazine full aft
 var reload_timer := 0.0             # > 0 while reloading
 var reload_length := 1.0
 var invulnerable := 0.0             # seconds he can't be hurt (dashing, Blink)
+var terrain_kind := ""
+var steam_hidden := false
+var steam_revealed := false
+
+
+func terrain_attack() -> void:
+	if terrain_kind=="steam":
+		steam_revealed = true
+		steam_hidden = false
+
+
 var invisible: bool:
 	get:
-		return passives.shadow > 0.0
+		return steam_hidden or passives.shadow > 0.0
 var dash_charges := 1
 var dash_charge_timer := 0.0        # counts down to the next dash charge
 var exposure := 0.0                 # 0-100: builds up while standing in coloured light
 var overexposed := false
 var in_light := false
 var statuses := {}                  # bleed / poison -> [damage per second, seconds left]
+var _status_sources := {}           # Keep labels even after the attacker leaves the scene.
 var abilities: Node                 # the four abilities (scripts/player_abilities.gd)
 var passives := preload("res://scripts/player_passives.gd").new()
 @onready var gold_fx := preload("res://scripts/run/gold_effects.gd").new()
@@ -449,10 +461,11 @@ func _physics_process(delta: float) -> void:
 	motion.brake(input_dir,velocity,sprint_speed)
 	_update_run(delta, crouching)
 	if _vaulting:
-		update_facing(screen_input)
+		if state not in ["sprint","dash"]:
+			update_facing(screen_input)
 		update_animation(delta)
 		return
-	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and on_piece == null and thrust_time <= 0:
+	if Input.is_action_just_pressed("vault") and dash_timer <= 0.0 and thrust_time <= 0:
 		if _try_vault(input_dir):
 			return
 
@@ -485,10 +498,13 @@ func _physics_process(delta: float) -> void:
 		if debuffs.has("spotlight_slow"):
 			slow = maxf(slow, debuff_strength["spotlight_slow"])
 		target_speed *= 1.0 - slow
+		if terrain_kind=="slime":
+			target_speed *= .54
+		var grip := .14 if terrain_kind=="ice" else 1.
 		if input_dir != Vector2.ZERO:
-			velocity = velocity.move_toward(input_dir * target_speed, acceleration * delta)
+			velocity = velocity.move_toward(input_dir * target_speed, acceleration * delta * grip)
 		else:
-			velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
+			velocity = velocity.move_toward(Vector2.ZERO, friction * delta * grip)
 		if crouching:
 			state = "crouch"
 		elif sprinting:
@@ -502,16 +518,59 @@ func _physics_process(delta: float) -> void:
 		var toward := screen_input.normalized()
 		if not _can_step(toward*18.):
 			_hop_down(toward)
+			if _vaulting:
+				return
+	if terrain_kind=="rail":
+		var street = get_tree().get_first_node_in_group("street_terrain")
+		if street and street.ride!=Vector2.INF and dash_timer<=0 and delta>0:
+			velocity = (street.ride-global_position).limit_length(street.GRIND_SPEED*delta)/delta
+			state = "sprint"
 	_keep_off_ledges(delta)
 	var before := global_position
 	move_and_slide()
-	_unwedge(delta, input_dir)
 	_update_height(before)
+	if state=="dash":
+		if get_slide_collision_count()>0:
+			_check_dash_exit(before)
+		else:
+			_dash_clear = before
+			_dash_deck = on_piece
+	elif get_slide_collision_count()>0 and input_dir!=Vector2.ZERO and not crouching and thrust_time<=0:
+		if _try_vault(input_dir,true):
+			return
+	_unwedge(delta, input_dir)
 	update_facing(screen_input)
 	update_shooting(delta)
 	update_animation(delta)
 	passives.frame_targets(delta)
 	update_trail(delta)
+
+
+# Keep a clear fallback before the dash enters a tight corner. The exit
+# must remain on the same surface, never across a wall or down a ledge.
+var _dash_clear := Vector2.INF
+var _dash_deck: Node
+
+
+func _check_dash_exit(before: Vector2):
+	if _dash_clear==Vector2.INF or _dash_deck!=on_piece:
+		_dash_clear = before
+		_dash_deck = on_piece
+	var trapped := true
+	for i in 8:
+		var offset := Vector2.RIGHT.rotated(i*TAU/8.)*Vector2(36,18)
+		if _can_step(offset) and not test_move(global_transform,offset):
+			trapped = false
+			break
+	if trapped:
+		global_position = _dash_clear
+		velocity = Vector2.ZERO
+		if dash_timer>0:
+			dash_timer = 0.
+			_end_dash()
+		_update_height()
+	else:
+		_dash_clear = before
 
 
 var _wedged_time := 0.0
@@ -610,13 +669,7 @@ func _hop_down(dir: Vector2) -> void:
 		q.exclude = [get_rid()]
 		if not space.intersect_shape(q, 1).is_empty():
 			continue                       # something solid there
-		on_piece = null
-		global_position = spot
-		velocity = Vector2.ZERO
-		_update_height()
-		var cam := get_node_or_null("Camera2D") as Camera2D
-		if cam:
-			cam.reset_smoothing()
+		traverse_to(spot,null,.26,28.,true)
 		return
 
 
@@ -773,7 +826,7 @@ func shot_path(muzzle: Vector2) -> Dictionary:
 	var start_height := -muzzle.y                     # gun height, including how high he stands
 	var target_height := start_height - height        # someone standing on the floor, chest high
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if npc.get("dead") == true:
+		if npc.get("dead") == true or npc.get("steam_hidden")==true:
 			continue
 		var nh: float = npc.get("height") if npc.get("height") != null else 0.0
 		var feet: Vector2 = npc.global_position
@@ -800,6 +853,7 @@ func shot_path(muzzle: Vector2) -> Dictionary:
 func fire(stats: Dictionary) -> void:
 	if trio.specialized() and not trio.ready_to_attack():
 		return
+	terrain_attack()
 	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
 	var w := weapon()
@@ -883,6 +937,8 @@ func fire(stats: Dictionary) -> void:
 
 
 func start_dash(input_dir: Vector2) -> void:
+	_dash_clear = global_position
+	_dash_deck = on_piece
 	sfx.cue("dash_" + Run.character,.06)
 	Run.dashes += 1
 	gold_fx.dash()
@@ -902,7 +958,7 @@ func start_dash(input_dir: Vector2) -> void:
 		trio.barrier = maxf(0,trio.barrier-1.)
 	if Run.skill("pit_stop"):
 		trio.cooling = 2.*Run.mult("mag")
-	dash_timer = dash_time
+	dash_timer = dash_time * (1.45 if terrain_kind=="ice" else 1.)
 	motion.dash_restart = true
 	dash_charges -= 1
 	if dash_charge_timer <= 0.0:
@@ -1108,6 +1164,13 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if dead:
 		return
 	var kind: String = info.get("kind", "bullet")
+	var attacker_node = info.get("attacker")
+	if is_instance_valid(attacker_node) and attacker_node.has_method("terrain_attack"):
+		attacker_node.terrain_attack()
+	if info.get("electric",false) and terrain_kind=="water":
+		var street = get_tree().get_first_node_in_group("street_terrain")
+		if street:
+			street.conduct(street.key_at(global_position))
 	if invulnerable > 0.0:
 		if dash_timer > 0.0 and kind == "bullet" and not info.get("player", false):
 			passives.dodge(direction)
@@ -1127,6 +1190,11 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		Run.hits_taken += 1
 		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	var source = info.get("attacker")
+	var origin: String = info.get("source_name","")
+	if is_instance_valid(source) and source.get("display_name"):
+		origin = str(source.display_name)
+	if origin.is_empty():
+		origin = "Unknown"
 	if is_instance_valid(source) and source.get("buffs") != null and source.buffs.has("mutation"):
 		damage *= 1.3
 	if info.has("lab_slow"):
@@ -1134,16 +1202,16 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if info.has("spotlight_slow"):
 		_start_debuff("spotlight_slow", 1.5, info.spotlight_slow)
 	if info.has("spectrum"):
-		light_hit(info.spectrum, null, info.get("light_duration", 1.0))
+		light_hit(info.spectrum, null, info.get("light_duration", 1.0), origin)
 		if dead:
 			return
 	if info.get("bleed", 0.0) > 0.0:
-		_add_status("bleed", info.bleed, 4.0)
+		_add_status("bleed", info.bleed, 4.0, origin)
 	if info.get("poison", 0.0) > 0.0:
-		_add_status("poison", info.poison, 5.0)
+		_add_status("poison", info.poison, 5.0, origin)
 	var push: float = info.get("knockback", 0.0)
 	if aegis_time <= 0.0 and push > 0.0 and direction != Vector2.ZERO:
-		velocity += direction.normalized() * push
+		velocity += direction.normalized() * push * (1.8 if terrain_kind=="slime" else 1.)
 	_since_hit = 0.0
 	if Run.syn("blue", 2):
 		_reactive_stacks.append(5.0)       # blue Advanced: 3% resistance per hit, 10 at most
@@ -1155,9 +1223,13 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if shield > 0.0 and damage > 0.0:
 		var s2 := minf(shield, damage)
 		shield -= s2
-		damage = reserves.on_damage(self, damage - s2)
+		var spill := damage - s2
+		damage = reserves.on_damage(self, spill)
+		if spill > damage:
+			circuit_breaker_triggered.emit(spill - damage, origin)
 		soaked += s2
 	if soaked > 0.0:
+		shield_absorbed.emit(soaked, origin)
 		shield_flash = 1.0
 		var blue := DamageNumber.new()
 		blue.amount = int(round(soaked))
@@ -1170,15 +1242,18 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		overheal -= o
 		damage -= o
 	if damage > 0.0:
-		_lose_health(damage, point, true, kind, source)
+		_lose_health(damage, point, true, kind, source, origin)
 
 
 # Health actually going down (after shields). Big = a real hit (red number, shake, flash).
 signal health_lost(amount, kind, attacker)
+signal damage_source_recorded(amount, kind, source_name)
+signal shield_absorbed(amount, source_name)
+signal circuit_breaker_triggered(amount, source_name)
 signal kill_recorded(npc, info)
 signal damage_recorded(amount)
 
-func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null) -> void:
+func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null, origin := "Unknown") -> void:
 	var before := health
 	health = maxf(health - damage, 0.0)
 	if health < before and not big:
@@ -1186,6 +1261,7 @@ func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attack
 		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	if rebirth_time > 0.0:
 		health = maxf(health, 1.0)        # green Ascension: can't die during Rebirth
+	damage_source_recorded.emit(before - health, kind, origin)
 	health_lost.emit(before - health, kind, attacker)
 	if big:
 		blink_timer = hit_blink_time
@@ -1257,17 +1333,20 @@ func armor() -> float:
 
 
 ## Damage over time and floor hazards (bleeding, poison, fire): goes straight to health.
-func take_status_damage(amount: float, kind: String) -> void:
+func take_status_damage(amount: float, kind: String, origin := "Unknown") -> void:
 	if dead or invulnerable > 0.0:
 		return
 	if kind == "hazard":
 		amount *= Run.mult("dmg_taken")
 	_since_hit = 0.0
-	_lose_health(amount, global_position + Vector2(randf_range(-20, 20), -height - 120), false, kind)
+	_lose_health(amount, global_position + Vector2(randf_range(-20, 20), -height - 120), false, kind, null, origin)
 
 
-func _add_status(kind: String, dps: float, seconds: float) -> void:
+func _add_status(kind: String, dps: float, seconds: float, origin := "Unknown") -> void:
 	var old: Array = statuses.get(kind, [0.0, 0.0])
+	# Credit the strongest active effect, with ties going to the latest hit.
+	if not statuses.has(kind) or dps >= old[0]:
+		_status_sources[kind] = origin
 	statuses[kind] = [maxf(old[0], dps), maxf(old[1], seconds)]
 
 
@@ -1401,7 +1480,7 @@ const LIGHT_COLORS := {
 
 
 ## Called by scripts/light_effects.gd when he's standing in a coloured light.
-func light_hit(colour: String, _light: Node, duration_scale := 1.0) -> Variant:
+func light_hit(colour: String, _light: Node, duration_scale := 1.0, origin := "Red light") -> Variant:
 	if dead:
 		return null
 	# how much of it gets through: light resistance chips, and full exposure makes it worse
@@ -1430,7 +1509,7 @@ func light_hit(colour: String, _light: Node, duration_scale := 1.0) -> Variant:
 	var dur := Run.mult("light_debuff_time") * duration_scale
 	match colour:
 		"red":
-			hit(light_damage * m, global_position + Vector2(0, -120), Vector2.ZERO, {"kind": "light"})
+			hit(light_damage * m, global_position + Vector2(0, -120), Vector2.ZERO, {"kind": "light", "source_name": origin})
 		"orange":
 			_start_debuff("slow", light_slow_time * dur, clampf(light_slow * m, 0.0, 0.8))
 			_say("SLOWED", colour)
@@ -1515,6 +1594,9 @@ func _draw() -> void:
 			draw_line(foot,foot+lift,Color(.65,.85,.98,fade),2.,true)
 		draw_line(a+lift,b+lift,Color(.1,.82,1.,.26*fade),10.,true)
 		draw_line(a+lift,b+lift,Color(.42,.97,1.,fade),3.,true)
+		if on_piece.height>=50:
+			draw_string_outline(ThemeDB.fallback_font,(a+b)*.5+Vector2(-85,-38),"CTRL  ↓  DROP",HORIZONTAL_ALIGNMENT_CENTER,170,16,4,Color.BLACK)
+			draw_string(ThemeDB.fallback_font,(a+b)*.5+Vector2(-85,-38),"CTRL  ↓  DROP",HORIZONTAL_ALIGNMENT_CENTER,170,16,Color(.5,1.,1.,fade))
 	# A soft oval shadow under his feet (on the ramp/platform when he's up on one).
 	draw_set_transform(Vector2(0.0, -height), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 34.0, Color(0, 0, 0, 0.45))
@@ -1783,55 +1865,98 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		_status_tick -= 0.5
 		for k in statuses.keys():
 			var s: Array = statuses[k]
-			take_status_damage(s[0] * 0.5, k)
+			take_status_damage(s[0] * 0.5, k, _status_sources.get(k,"Unknown"))
 			s[1] -= 0.5
 			if s[1] <= 0.0:
 				statuses.erase(k)
+				_status_sources.erase(k)
 
 
 # ---------------------------------------------------------------- vaulting (Ctrl)
 
 ## Jump over a low wall right in front of him. Returns true if he vaults.
-func _try_vault(input_dir: Vector2) -> bool:
+func _try_vault(input_dir: Vector2, automatic := false) -> bool:
 	var dir := input_dir.normalized() if input_dir != Vector2.ZERO else facing_vector()
 	var space := get_world_2d().direct_space_state
-	var q := PhysicsRayQueryParameters2D.create(global_position, global_position + dir * 110.0, 1, [get_rid()])
+	var q := PhysicsRayQueryParameters2D.create(global_position, global_position + dir * (59. if automatic else 130.), 1, [get_rid()])
 	var hit_res := space.intersect_ray(q)
 	if hit_res.is_empty() or not (hit_res.collider as Node).is_in_group("vaultable"):
+		return false
+	var obstacle: Node = hit_res.collider
+	if automatic and not obstacle.is_in_group("step_over"):
+		return false
+	if absf(height-float(obstacle.get_meta("floor_lift",0.)))>12.:
 		return false
 	var wall_d: float = global_position.distance_to(hit_res.position)
 	var shape := CircleShape2D.new()
 	shape.radius = 34.0
-	for d in range(int(wall_d) + 40, 360, 12):
+	for d in range(int(wall_d) + 40, 256 if automatic else 405, 10):
 		var spot: Vector2 = global_position + dir * d
 		var sq := PhysicsShapeQueryParameters2D.new()
 		sq.shape = shape
 		sq.transform = Transform2D(0.0, Vector2(1.0, 0.5), 0.0, spot)
-		sq.collision_mask = 1 | Walkable.GROUND_BLOCK_LAYER
+		sq.collision_mask = collision_mask
 		sq.exclude = [get_rid()]
 		if not space.intersect_shape(sq, 1).is_empty():
 			continue
-		if Walkable.level_height(get_tree(), spot, null)[1] != null:
+		if Walkable.level_height(get_tree(),spot,on_piece)[1] != on_piece:
 			continue
-		_do_vault(spot)
+		# Sweep the feet past just this obstacle. Never skip a second wall.
+		sq.exclude = [get_rid(),obstacle.get_rid()]
+		sq.transform.origin = global_position
+		sq.motion = spot-global_position
+		if space.cast_motion(sq)[0] < .999:
+			return false
+		traverse_to(spot,on_piece,.17 if automatic else .32,42. if automatic else 98.)
 		return true
 	return false
 
 
-func _do_vault(spot: Vector2) -> void:
+func traverse_to(spot: Vector2, deck: Node, duration: float, arc: float, impact := false, mode := ""):
+	if _vaulting or dead:
+		return
+	var rise: float = (deck.height_at(spot) if deck else 0.)-height
+	var start := global_position
 	_vaulting = true
 	velocity = Vector2.ZERO
-	var mask := collision_mask
+	state = "sprint" if mode=="Wall run" else ("dash" if mode in ["Grind","Jump pad","Zip line"] else "walk")
+	if mode!="":
+		dash_direction = start.direction_to(spot)
+		update_facing(dash_direction)
 	collision_mask = 0
-	var t := 0.4 / Pace.MOVEMENT
-	var tw := create_tween()
-	tw.tween_property(self, "global_position", spot, t).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_method(func(k: float): _vault_lift = sin(k * PI) * 55.0, 0.0, 1.0, t)
+	z_index = 2
+	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tw.tween_method(func(k: float):
+		global_position = start.lerp(spot,k)
+		_vault_lift = sin(k*PI)*arc+rise*k
+		if mode=="Elevator":
+			_vault_lift = rise*smoothstep(0.,1.,k)
+		elif mode=="Wall run":
+			_vault_lift = rise*k+arc*smoothstep(0.,.22,minf(k,1.-k))
+		elif mode=="Zip line":
+			_vault_lift = rise*k
+		queue_redraw(),0.,1.,duration/Pace.MOVEMENT)
 	tw.tween_callback(func():
 		_vaulting = false
-		_vault_lift = 0.0
-		collision_mask = mask
-		_update_height())
+		_vault_lift = 0.
+		on_piece = deck if is_instance_valid(deck) else null
+		_update_height()
+		if impact and rise<=-48. and not dead:
+			_drop_impact())
+
+
+func _drop_impact():
+	terrain_attack()
+	var tint := Color("78fff1")
+	preload("res://scripts/effects/explosion.gd").blast(get_parent(),global_position-Vector2.DOWN*height,142.,0.,tint)
+	for foe in get_tree().get_nodes_in_group("npc"):
+		if foe.dead or absf(foe.height-height)>32.:
+			continue
+		var dist: Vector2 = foe.global_position-global_position
+		if (dist*Vector2(1,2)).length()<=155.:
+			foe.hit(14.,foe.global_position-Vector2(0,foe.height+60),dist.normalized(),{"player":true,"kind":"drop"})
+			if foe.has_method("stagger"):
+				foe.stagger(.2,dist.normalized()*170.)
 
 
 # ---------------------------------------------------------------- called by enemies, lights and the round
@@ -2183,6 +2308,8 @@ func rewind(seconds: float) -> void:
 
 ## Phase Dash: a long dash through enemies and bullets, hurting everyone crossed.
 func phase_dash(eff: float) -> void:
+	_dash_clear = global_position
+	_dash_deck = on_piece
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if dir == Vector2.ZERO:
 		dir = (aim_point() + Vector2(0, 80.0 + height) - global_position).normalized()

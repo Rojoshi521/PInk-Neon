@@ -6,7 +6,7 @@ var lift := 0.0
 var phase := 0.0
 
 
-static func drop_for(npc: Node2D, actor: Node2D, economy: bool) -> void:
+static func drop_for(npc: Node2D, actor: Node2D, economy: bool, extra := 0) -> void:
 	var bonus := 15 if Run.has("wanted") and npc.get("is_elite") == true else 0
 	if npc.get("bonus_scrap") != null:
 		bonus += int(npc.bonus_scrap)
@@ -14,13 +14,14 @@ static func drop_for(npc: Node2D, actor: Node2D, economy: bool) -> void:
 		return
 	var pickup := new()
 	pickup.player = actor
-	pickup.value = (pickup.value if economy else 0) + bonus
+	pickup.value = (pickup.value if economy else 0) + bonus + extra
 	pickup.position = npc.position
 	pickup.lift = npc.height if npc.get("height") != null else 0.0
 	npc.get_parent().add_child(pickup)
 
 
 func _ready() -> void:
+	add_to_group("loose_pickup")
 	z_index = 4
 	phase = fmod(position.x * .05, TAU)
 	var mat := CanvasItemMaterial.new()

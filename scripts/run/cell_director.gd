@@ -16,6 +16,15 @@ const CellBuilder = preload("res://scripts/map/cell_builder.gd")
 const PieceBuilder = preload("res://scripts/map/piece_builder.gd")
 const MapLayout = preload("res://scripts/map/map_layout.gd")
 const ChipPicker = preload("res://scripts/run/chip_picker.gd")
+const Bonuses = preload("res://scripts/map/cell_bonuses.gd")
+var city_perks := {}
+var bonus_rng := RandomNumberGenerator.new()
+const Expansion = preload("res://scripts/map/city_expansion.gd")
+var life := preload("res://scripts/run/city_life.gd").new()
+var routes := preload("res://scripts/run/city_routes.gd").new()
+var terrain := preload("res://scripts/run/street_terrain.gd").new()
+var resting := false
+var wave_sites := []
 const PiecePicker = preload("res://scripts/run/piece_picker.gd")
 const Chest = preload("res://scripts/run/chest.gd")
 const Explosion = preload("res://scripts/effects/explosion.gd")
@@ -115,6 +124,9 @@ var unlocks := preload("res://scripts/run/synergy_unlock.gd").new()
 
 func _ready() -> void:
 	add_to_group("run_director")
+	add_child(terrain)
+	add_child(life)
+	add_child(routes)
 	add_child(unlocks)
 	add_child(music)
 	add_child(preload("res://scripts/run/city_ambience.gd").new())
@@ -144,6 +156,9 @@ func _ready() -> void:
 	var themes := CellDB.themes()
 	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
 	_station_round = rng.randi_range(2,3)
+	first.location = "Street"
+	first.rarity = "Common"
+	bonus_rng.seed = rng.seed ^ 0x51ca
 	_attach(first, Vector2i.ZERO)
 	var player := _player()
 	if player:
@@ -164,22 +179,35 @@ func _ready() -> void:
 
 const Patrol = preload("res://scripts/run/city_patrol.gd")
 var search_delay := 0.
+var _quiet_time := 0.0
+var _last_wave_hp := INF
 
 func _physics_process(delta: float) -> void:
+	if arena and phase==Phase.FIGHT:
+		_keep_inside_arena()
 	if phase == Phase.FIGHT and districts.active=="" and not picker and not stations.menu:
 		Run.advance_combat_clock(delta, _player())
 		events.tick(delta)
 		rivals.intro = maxf(0.,rivals.intro-delta)
 	if exploration_enabled and not arena and not stations.menu:
+		if phase == Phase.FIGHT and districts.active == "":
+			_quiet_time += delta
 		search_delay -= delta
 		if search_delay <= 0:
 			search_delay = 4.
 			if phase == Phase.FIGHT:
-				_focus_search(alive)
+				var wave_hp := 0.0
+				for foe in alive:
+					if is_instance_valid(foe):
+						wave_hp += foe.health
+				if wave_hp < _last_wave_hp:
+					_quiet_time = 0.0
+				_last_wave_hp = wave_hp
+				_focus_search(alive, _quiet_time >= 12.0)
 			if not stations.encounter.is_empty():
 				_focus_search(stations.guards)
 
-func _focus_search(group: Array) -> void:
+func _focus_search(group: Array, regroup := false) -> void:
 	var actor := _player()
 	if not actor:
 		return
@@ -188,7 +216,12 @@ func _focus_search(group: Array) -> void:
 		if not is_instance_valid(enemy) or not enemy.patrol:
 			continue
 		var route = enemy.patrol
-		var active: bool = group.size() <= 3 and not actor.invisible and actor.state != "crouch"
+		var active: bool = (regroup or group.size() <= 3) and not actor.invisible and actor.state != "crouch" and enemy.scramble_timer <= 0.0
+		# After a lull, search the last sampled location using ordinary movement
+		# and stair routing. Keep sight, attack and stealth checks intact.
+		route.search_point = actor.global_position if active and regroup else Vector2.INF
+		route.search_surface = actor.on_piece if active and regroup else null
+		route.bridge_search = active and regroup and _quiet_time >= 40.0 and group.size() <= 3
 		if route.searching != active or (active and route.search_block != focus):
 			route.searching = active
 			route.search_block = focus
@@ -216,7 +249,7 @@ func _world() -> Node2D:
 
 # ---------------------------------------------------------------- the map
 
-func _attach(piece: Dictionary, at: Vector2i) -> void:
+func _attach(piece: Dictionary, at: Vector2i, finish := true) -> void:
 	layout.place(piece, at)
 	order.append(at)
 	newest = at
@@ -227,10 +260,15 @@ func _attach(piece: Dictionary, at: Vector2i) -> void:
 	_world().add_child(node)
 	last_piece = node
 	stations.register(node)
+	terrain.generator.populate(terrain,node,rng.seed)
+	routes.add_block(node)
+	life.register(node)
+	_tag_vaultable(node)
+	if not finish:
+		return
 	for part in _world().get_children():
 		if part.has_meta("grid") and part.has_node("Rim"):
 			part.get_node("Rim").connect_piece(part.get_meta("grid"), layout)
-	_tag_vaultable(node)
 	_build_walls()
 
 
@@ -266,6 +304,26 @@ func _build_walls() -> void:
 	get_parent().add_child.call_deferred(_walls)
 
 
+# Flat navigation must not join opposite sides of a height discontinuity.
+# Ramps are explicit walkable connections handled by the actor, not shortcuts
+# across the entire edge. Inset the higher side only, preserving flat joins.
+func _street_outline(at: Vector2i) -> PackedVector2Array:
+	var o := MapLayout.tile_origin(at)
+	var lo := Vector2(o) - Vector2(.5, .5)
+	var hi := lo + Vector2.ONE * PieceBuilder.SIZE
+	var level: int = layout.pieces[at].get("base_level", 0)
+	for axis in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var adjacent: Vector2i = at + axis
+		if not layout.has_piece(adjacent) or layout.pieces[adjacent].get("base_level",0) >= level:
+			continue
+		if axis == Vector2i.LEFT or axis == Vector2i.UP:
+			lo -= Vector2(axis) * .1
+		else:
+			hi -= Vector2(axis) * .1
+	return PackedVector2Array([CellBuilder.tile_pos(lo.x,lo.y),CellBuilder.tile_pos(hi.x,lo.y),
+		CellBuilder.tile_pos(hi.x,hi.y),CellBuilder.tile_pos(lo.x,hi.y)])
+
+
 func _rebake_nav() -> void:
 	var nav := get_parent().get_node_or_null("EnemyNavigation")
 	if nav == null:
@@ -273,11 +331,7 @@ func _rebake_nav() -> void:
 	var map := get_world_2d().navigation_map
 	var floors := []
 	for at in order:
-		var o := MapLayout.tile_origin(at)
-		var ring := PackedVector2Array()
-		for p in PieceBuilder.outline():
-			ring.append(p + CellBuilder.tile_pos(o.x, o.y))
-		floors.append(ring)
+		floors.append(_street_outline(at))
 	nav.keep_away = CellBuilder.NAV_KEEP_AWAY
 	nav.props_path = nav.get_path_to(_world())
 	nav.floor_outline = floors[0]
@@ -312,6 +366,15 @@ func _rebake_nav() -> void:
 
 # ---------------------------------------------------------------- rounds
 
+func _keep_inside_arena() -> void:
+	# Blink and phasing can skip the whole rim in one frame. Recover on the
+	# nearest edge tile so the wall cannot block every shot back into the arena.
+	var t := CellBuilder.tile_of(_player().global_position-ARENA_ORIGIN)
+	var last := Vector2(CellDB.BossCells.SIZE)-Vector2.ONE
+	if t!=t.clamp(-Vector2.ONE*.5,last+Vector2.ONE*.5):
+		t = t.clamp(Vector2.ZERO,last)
+		_relocate(ARENA_ORIGIN+CellBuilder.tile_pos(t.x,t.y))
+
 func _relocate(point: Vector2, deck: Node = null) -> void:
 	var actor := _player()
 	actor.velocity = Vector2.ZERO
@@ -332,10 +395,6 @@ func _load_arena(cell: Dictionary) -> void:
 	return_piece = _player().on_piece
 	arena = CellBuilder.build(cell)
 	arena.position = ARENA_ORIGIN
-	var rim := preload("res://scripts/map/city_rim.gd").new()
-	rim.corners = CellBuilder.outline(cell.size)
-	rim.z_index = -8
-	arena.add_child(rim)
 	arena.add_child(preload("res://tests/floor_grid.gd").ring_body(Vector2i.ZERO,cell.size))
 	_world().add_child(arena)
 	_relocate(arena.get_node("PlayerStart").global_position)
@@ -367,41 +426,58 @@ func _leave_arena() -> void:
 	await get_tree().physics_frame
 
 func _start_round() -> void:
+	phase = Phase.STARTING
+	_quiet_time = 0.0
+	_last_wave_hp = INF
+	search_delay = 0.0
 	var event := events.roll(Run.round_num,event_chance)
+	if layout.pieces[newest].get("rarity")=="Epic":
+		event = "supply"
 	var power_out: bool = event=="blackout" or stations.next_power=="dark"
 	stations.start_round(last_piece,event=="blackout")
 	secrets.start_piece(last_piece,power_out)
 	districts.offer(last_piece,event)
 	var piece: Dictionary = layout.pieces[newest]
 	history.append({"round": Run.round_num, "event":event, "spot": newest, "theme": piece.theme, "layout": piece.layout,
-		"cells": piece.cells.map(func(c): return c.id)})
+		"kind":piece.get("kind","Standard"), "cells": Expansion.blocks(piece).map(func(p): return p.cells[0].id)})
 	var title := String(CellDB.THEMES[piece.theme][0])
+	if piece.get("kind","Standard") != "Standard":
+		title = piece.kind.to_upper() + "   /   " + piece.layout
+	if piece.has("rarity") and Run.round_num > 1:
+		title = "%s  /  %s" % [piece.rarity.to_upper(),piece.location.to_upper()]
+		if piece.kind!="Standard":
+			title += "  /  "+piece.kind.to_upper()
 	_banner("ROUND %d" % Run.round_num, title if Run.round_num == 1 else "NEW PIECE: " + title)
 	var player := _player()
 	if player:
 		player.on_round_start()
 	var roster := Run.wave_roster()
 	events.begin(self,event,roster)
+	if piece.get("kind") == "Risk and reward":
+		for i in 2:
+			roster.push_front(Difficulty.ENDLESS_ELITES[rng.randi() % Difficulty.ENDLESS_ELITES.size()])
 	if event!="":
 		_banner(events.EVENTS[event][0],events.status())
 	if stations.bounty == "elite":
 		for i in 3:
 			roster.push_front(Difficulty.ENDLESS_ELITES.pick_random())
 	_spawn_wave(roster)
-	# A late navigation sync should not award an empty wave. Retry the
-	# original roster only if no enemies were placed.
-	if alive.is_empty() and not roster.is_empty():
+	# Retry the same wave after a late bake. Never pay out for an empty map.
+	if alive.is_empty():
 		await _rebake_nav()
 		_spawn_wave(roster)
-	if not alive.is_empty():
-		var rival := rivals.roll(Run.round_num,rival_chance)
-		rivals.spawn(self,rival)
-		history.back()["rival"] = rival if is_instance_valid(rivals.active) else ""
+	while alive.is_empty():
+		_banner("WAITING FOR A CLEAR ROUTE", "Move to open ground")
+		await get_tree().create_timer(2.0, false).timeout
+		if not is_inside_tree() or phase != Phase.STARTING:
+			return
+		await _rebake_nav()
+		_spawn_wave(roster)
+	var rival := rivals.roll(Run.round_num,rival_chance)
+	rivals.spawn(self,rival)
+	history.back()["rival"] = rival if is_instance_valid(rivals.active) else ""
 	phase = Phase.FIGHT
 	music.fight()
-	if alive.is_empty():
-		push_warning("CellDirector: no room to spawn this round's enemies")
-		_round_cleared()
 
 
 ## Enemy scenes take 0.5-2 s each to load (all their animation frames), and Godot drops them
@@ -440,6 +516,8 @@ func _keep_loaded() -> void:
 func _spawn_wave(roster: Array) -> void:
 	var player := _player()
 	var nav_map := get_world_2d().navigation_map
+	if player and not NavigationServer2D.map_get_closest_point_owner(nav_map, _ground_target(player)).is_valid():
+		return
 	var used: Array = []
 	for kind in roster:
 		var spot = _spawn_spot(player, nav_map, used)
@@ -467,7 +545,8 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 	var best = null
 	var best_d := -1.0
 	for attempt in 60:
-		var o := MapLayout.tile_origin(newest)
+		var target: Vector2i = newest if wave_sites.is_empty() else wave_sites[used.size() % wave_sites.size()]
+		var o := MapLayout.tile_origin(target)
 		var want := CellBuilder.tile_pos(o.x + rng.randf_range(0.2, PieceBuilder.SIZE - .7), o.y + rng.randf_range(0.2, PieceBuilder.SIZE - .7))
 		var spot := NavigationServer2D.map_get_closest_point(nav_map, want)
 		if spot.distance_to(want) > 30.0:
@@ -499,7 +578,17 @@ func _spawn_spot(player: Node2D, nav_map: RID, used: Array):
 				crowded2 = true
 		if not crowded2 and _reachable(nav_map, player, spot2):
 			return spot2
-	return best
+	if best != null or not used.is_empty() or not player:
+		return best
+	# Random sampling may miss the player's component on a fragmented map.
+	# Sweep outward from the ground access point, still requiring a full route.
+	var anchor := _ground_target(player)
+	for radius in [1100.0, 850.0, 660.0, 480.0, 320.0]:
+		for i in 32:
+			var candidate := NavigationServer2D.map_get_closest_point(nav_map, anchor + Vector2.RIGHT.rotated(i * TAU / 32.0) * float(radius))
+			if candidate.distance_to(player.global_position) >= radius - 10.0 and _reachable(nav_map, player, candidate):
+				return candidate
+	return null
 
 
 ## Called by every enemy that goes down for good.
@@ -525,6 +614,8 @@ func on_enemy_down(npc: Node) -> void:
 	if not alive.has(npc):
 		return
 	if npc.get("dead")==true:
+		if not arena and npc.get("height")!=null:
+			life.debris(npc.global_position,npc.height)
 		if npc is ArenaBoss or npc.get("boss_id")=="architect": award_mastery(Run.mastery.BOSS)
 		elif npc.is_in_group("corrupted_rival"): award_mastery(Run.mastery.RIVAL)
 		else: award_mastery(Run.mastery.KILL)
@@ -533,9 +624,11 @@ func on_enemy_down(npc: Node) -> void:
 	if alive.size() == 3:
 		search_delay = 0.
 	if npc.get("boss_id")=="architect":
+		life.victory("architect")
 		npc.create_tween().tween_interval(.65).finished.connect(npc.queue_free)
 	if npc is ArenaBoss:
-		if npc.boss_id=="prism": districts.prism_down = true
+		life.victory(npc.boss_id)
+		if npc.boss_id in ["prism","madame_static","crescendo"]: districts.prism_down = true
 		Run.skills.award(Run.character)
 		npc.create_tween().tween_interval(1.6).finished.connect(npc.queue_free)
 	if phase == Phase.FIGHT and alive.is_empty():
@@ -606,6 +699,22 @@ func _round_cleared() -> void:
 func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
+	if resting:
+		resting = false
+		chest.vanish()
+		chest = null
+		_offer_map(false)
+		return
+	if not arena:
+		var cleared: Dictionary = layout.pieces[newest]
+		var pay := 0
+		if cleared.get("kind") == "Risk and reward":
+			pay = Expansion.SCRAP * (2 if cleared.get("rarity")=="Corrupted" else 1)
+		if city_perks.has("jackpot") and bonus_rng.randf() < .25:
+			pay += 25
+		if pay:
+			Run.scrap += pay
+			stations.notice("+%d Scrap   /   City bonus" % pay)
 	if arena:
 		picker = preload("res://scripts/run/gold_picker.gd").offer(self,Run.roll_gold(3),"BOSS REWARD  /  CHOOSE ONE")
 		await picker.done
@@ -651,7 +760,7 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 	if arena:
 		await _leave_arena()
 	if Run.round_num in Difficulty.BOSSES:
-		await _enter_arena(Difficulty.BOSSES[Run.round_num])
+		await _enter_arena(Difficulty.boss_for(Run.round_num,rng.seed))
 		return
 	# Offer up to three of the rider's remaining augments.
 	if (Run.round_num - 1) % AUGMENT_EVERY == 0 and Run.augments.size() < Run.augment_limit():
@@ -671,16 +780,27 @@ func _on_chips_picked(ids: Array, target: int) -> void:
 		picker = null
 		await unlocks.present()
 		await get_tree().process_frame
-	# then the next piece of the map
+	_offer_map(true)
+
+
+func _offer_map(allow_rest: bool) -> void:
 	var sites := layout.site_offers(rng, newest, _station_offer())
+	Expansion.offer_specials(layout,sites,rng,allow_rest)
 	if sites.is_empty():
 		push_warning("CellDirector: no piece fits the map - the round is fought where you are")
 		await _rebake_nav()
 		_start_round()
 		return
 	var pp := PiecePicker.new()
+	pp.generator = terrain.generator
+	pp.map_seed = rng.seed
+	for cards in sites.values():
+		for i in cards.size():
+			Bonuses.roll(layout.pieces,cards[i],i==0)
+			Bonuses.resolve(layout.pieces,cards[i],city_perks)
 	for at in layout.pieces:
 		pp.existing[at] = PieceBuilder.levels(layout.pieces[at])
+		pp.locations[at] = layout.pieces[at].get("location","Street")
 	pp.sites = sites
 	var tile := CellBuilder.tile_of(_player().global_position) + Vector2(.5,.5)
 	pp.player_site = Vector2i((tile / PieceBuilder.SIZE).floor())
@@ -706,11 +826,36 @@ func _station_offer() -> String:
 func _on_piece_picked(index: int, pp: Node) -> void:
 	picker = null
 	var piece: Dictionary = pp.choices[index]
-	if piece.has("station"):
+	if piece.has("station") and piece.get("kind") != "Sanctuary":
 		_station_pool.erase(piece.station)
 		_station_round = Run.round_num + rng.randi_range(2,3)
+	wave_sites = [piece.site]
+	for part in piece.get("extensions",[]):
+		_attach(part,part.site,false)
+		wave_sites.append(part.site)
 	_attach(piece, piece.site)
+	for key in piece.get("unlocks",[]):
+		if key in ["salvage","jackpot"]:
+			city_perks[key] = true
+	if piece.get("rarity")=="Legendary":
+		Run.clinic_health += 30
+		_player()._apply_run_stats(false)
+	var anchor := last_piece
 	await _rebake_nav()
+	if piece.get("kind") == "Sanctuary":
+		resting = true
+		phase = Phase.CHEST
+		_relocate(anchor.global_position + CellBuilder.tile_pos(3,3))
+		var player := _player()
+		player.heal(player.max_health * .5)
+		chest = Chest.new()
+		chest.director = self
+		chest.lift = player.height
+		chest.z_index = 1
+		_world().add_child(chest)
+		chest.global_position = player.global_position + Vector2(85,0)
+		_banner("SANCTUARY","REST AND SHOP   /   E AT THE CHEST TO CONTINUE")
+		return
 	_start_round()
 
 
@@ -759,6 +904,8 @@ func _draw_banner(c: Control) -> void:
 	var top := "ROUND %d / %d" % [Run.round_num, VICTORY_ROUND]
 	preload("res://scripts/run/combat_clock.gd").draw(c, int(Run.combat_seconds), Run.round_num)
 	if phase == Phase.FIGHT:
+		if districts.active!="" and is_instance_valid(districts.field):
+			districts.field.draw_event(c)
 		if districts.active!="" and districts.active!="zero":
 			top = districts.field.status()
 		elif arena and not alive.is_empty():
@@ -789,6 +936,8 @@ func _draw_banner(c: Control) -> void:
 	var y := view.y * 0.3
 	var display := preload("res://scripts/metro_ui.gd").font()
 	var accent: Color = events.EVENTS[events.active][2] if events.active!="" else Color(1,.3,.75)
+	if districts.active!="":
+		accent = districts.DATA[districts.active][1]
 	var w := display.get_string_size(_banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
 	c.draw_rect(Rect2(0, y - 80, view.x, 130), Color(0, 0, 0, 0.45 * a))
 	c.draw_string_outline(display, Vector2(view.x / 2.0 - w / 2.0, y), _banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72, 10, Color(0, 0, 0, a))
@@ -803,13 +952,63 @@ func _draw_banner(c: Control) -> void:
 func _reachable(nav_map: RID, player: Node2D, spot: Vector2) -> bool:
 	if player == null:
 		return true
+	var target := _ground_target(player)
+	# The walkable mesh is inset from ledges and props. Compare with the
+	# accessible edge, not the player's unprojected feet inside that margin.
+	var end := NavigationServer2D.map_get_closest_point(nav_map, target)
+	var path := NavigationServer2D.map_get_path(nav_map, spot, end, true)
+	if not path.is_empty() and path[-1].distance_to(end) < 8.0:
+		return true
+	# Separate flat meshes can still be connected by real ramps. Verify the
+	# street end of that route instead of accepting a partial path to a ledge.
+	var from_block := Patrol.block(spot)
+	var to_block := Patrol.block(target)
+	if from_block == to_block or not layout.has_piece(from_block) or not layout.has_piece(to_block):
+		return false
+	var from_level: int = layout.pieces[from_block].get("base_level",0)
+	var to_level: int = layout.pieces[to_block].get("base_level",0)
+	if from_level == to_level:
+		return false
+	var surface = CellBuilder.WalkableScript.level_height(get_tree(),spot)[1]
+	var deck = player.on_piece
+	if surface and surface.modular and deck and deck.modular:
+		var across: Array = surface.route_to(deck)
+		if not across.is_empty():
+			return _can_leave_surface(nav_map, spot, across)
+	if surface and surface.district:
+		var down: Array = surface.route_to_ground()
+		if down.is_empty() or not _can_leave_surface(nav_map, spot, down):
+			return false
+		spot = down.back().entry_point()
+	if deck and deck.district:
+		var down: Array = deck.route_to_ground()
+		if down.is_empty():
+			return false
+		target = down.back().entry_point()
+	path = NavigationServer2D.map_get_path(nav_map,spot,target,true)
+	return not path.is_empty() and path[-1].distance_to(target) < 80.0
+
+
+func _can_leave_surface(nav_map: RID, spot: Vector2, route: Array) -> bool:
+	if route.size() < 2 or not route[0].district:
+		return true
+	# A connected district can still contain isolated pockets behind props.
+	# Check the actual first leg to the exit used by the enemy's movement.
+	var edge: Vector2 = route[0].connections[route[1]]
+	var approach := edge.move_toward(route[0].global_position,78.0)
+	if route[0].get_parent() == route[1].get_parent():
+		approach = route[1].entry_point()
+	var leg := NavigationServer2D.map_get_path(nav_map,spot,approach,true)
+	return not leg.is_empty() and leg[-1].distance_to(approach) < 80.0
+
+
+func _ground_target(player: Node2D) -> Vector2:
 	var target := player.global_position
 	var deck = player.on_piece
-	if deck:
+	if deck and not deck.district:
 		if deck.modular:
 			var route: Array = deck.route_to_ground()
 			if not route.is_empty():
 				deck = route.back()
 		target = deck.entry_point()
-	var path := NavigationServer2D.map_get_path(nav_map, spot, target, true)
-	return not path.is_empty() and path[-1].distance_to(target) < 80.0
+	return target

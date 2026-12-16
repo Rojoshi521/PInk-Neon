@@ -61,8 +61,14 @@ func _run():
 		for frame in 500:
 			await process_frame
 			if is_instance_valid(d.picker) and d.picker.get_script()==d.PiecePicker:
-				d.picker.select_site(d.picker.sites.keys()[0])
-				d.picker.choose(0)
+				# Epic cells force a supply drop even at zero event chance.
+				# Keep the event roll under test independent of the card roll.
+				for site in d.picker.sites:
+					var index: int = d.picker.sites[site].find_custom(func(piece): return piece.get("rarity")!="Epic")
+					if index>=0:
+						d.picker.select_site(site)
+						d.picker.choose(index)
+						break
 			elif d.phase==d.Phase.FIGHT:
 				break
 		assert(d.phase==d.Phase.FIGHT and id==fx.active and d.history.back().event==id)

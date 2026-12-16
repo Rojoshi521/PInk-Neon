@@ -44,7 +44,7 @@ func _apply():
 	var hero = get_tree().get_first_node_in_group("player")
 	if hero and _inside(hero):
 		match formula:
-			0: hero._add_status("poison",5.*Run.enemy_damage_mult(),1.)
+			0: hero._add_status("poison",5.*Run.enemy_damage_mult(),1.,"The Inventor")
 			1: hero._start_debuff("lab_slow",.35,.25)
 			2: hero._start_debuff("mutation",.35,.2)
 	for ally in get_tree().get_nodes_in_group("npc"):

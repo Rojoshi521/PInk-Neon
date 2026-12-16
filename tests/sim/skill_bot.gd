@@ -117,7 +117,7 @@ func _fight(delta: float) -> void:
 	var ideal: float = minf(reach*.78,{"photographer":900,"protagonist":620,"volt":420,"swarm":560,"hotwire":275,"highscore":480}[hero])
 	var move := Vector2.ZERO
 	if not visible or d > minf(ideal*1.28,reach*.94) or (drought>4 and d>160):
-		move = _path_dir(target.global_position,tick)
+		move = _path_dir(target.global_position,tick,target.get("on_piece") if drought > 8.0 else null)
 	elif d < ideal*.67:
 		move = -dir
 	elif rank > 0 or _strafe>0:

@@ -38,7 +38,7 @@ func _damage(amount: float) -> void:
 		return
 	if ((hero.global_position-global_position)/ISO).length() <= radius:
 		hero.hit(amount,hero.global_position-Vector2(0,hero.height+60),
-			Vector2.ZERO,{"kind":"explosive"})
+			Vector2.ZERO,{"kind":"explosive","source_name":"Blind Seer"})
 
 
 func _draw() -> void:

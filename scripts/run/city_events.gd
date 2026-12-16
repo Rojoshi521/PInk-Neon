@@ -121,7 +121,7 @@ func tick(delta: float):
 			flash = .32
 			MenuAudio.play("beacon")
 			if _inside(actor,RADIUS):
-				actor.hit(18.,point-Vector2(0,lift+90),Vector2.ZERO,{"kind":"hazard"})
+				actor.hit(18.,point-Vector2(0,lift+90),Vector2.ZERO,{"kind":"hazard","source_name":"Environment / city event"})
 			for foe in director.alive.duplicate():
 				if is_instance_valid(foe) and not foe.dead and _inside(foe,RADIUS):
 					foe.hit(115.,foe.global_position-Vector2(0,lift+90),Vector2.ZERO,{"kind":"storm"})

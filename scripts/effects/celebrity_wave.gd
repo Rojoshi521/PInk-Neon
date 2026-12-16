@@ -46,7 +46,7 @@ func _physics_process(delta: float) -> void:
 				var h := float(target.get("height")) if target.get("height") != null else 0.0
 				if (hit.is_empty() or hit.collider == target) and absf(h-_height_at(along)) < 44:
 					target.hit(damage*Run.enemy_damage_mult(),target.global_position-Vector2(0,100+h),
-						axis,{"kind":"explosive","attacker":attacker})
+						axis,{"kind":"explosive","attacker":attacker,"source_name":"Celebrity"})
 		if distance >= REACH:
 			queue_free()
 	queue_redraw()

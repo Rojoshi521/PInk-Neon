@@ -300,7 +300,8 @@ func reward(reason: String) -> void:
 func on_enemy_down(npc: Node) -> void:
 	if npc.get_meta("extra_elite",false):
 		extra_kills += 1
-	Pickup.drop_for(npc, player, economy)
+	var salvage: bool = director and director.city_perks.has("salvage") and not director.arena
+	Pickup.drop_for(npc, player, economy, 3 if salvage else 0)
 	if guards.has(npc):
 		guards.erase(npc)
 		if guards.is_empty() and encounter == "beacon":

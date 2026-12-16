@@ -25,8 +25,24 @@ func _run():
 	await process_frame
 	var g = menu.guide
 	assert(g and menu.busy)
+	g._switch(0)
+	g.detail.get_node("Prestiges").pressed.emit()
+	await process_frame
+	var gallery = g.get_child(-1)
+	gallery.choose(1)
+	await process_frame
+	assert(gallery.details and gallery.hero==g.entries[0].id)
+	for step in 2:
+		var back := InputEventKey.new()
+		back.keycode = KEY_ESCAPE
+		back.pressed = true
+		root.push_input(back,true)
+		await process_frame
+		assert(menu.guide==g and menu.busy)
+		if step==0: assert(not gallery.details)
+	assert(not is_instance_valid(gallery))
 	var director = load("res://scripts/run/cell_director.gd")
-	for id in director.ENEMY_SCENES.keys() + director.Difficulty.BOSSES.values():
+	for id in director.ENEMY_SCENES.keys() + director.CellDB.BossCells.SPECS.keys():
 		assert(g.Data.TACTICS.has(id))
 	var events = g.Data.event_entries(60.)
 	assert(events.size()==6 and events[0].stats[0][1]=="10%" and events[0].stats[2][1]=="40%")
@@ -65,8 +81,8 @@ func _run():
 			if i==9:
 				assert(g.entries.size()==8 and not g.entries[j].found and g.entries[j].name.contains("???"))
 			if i==7:
-				assert(g.entries.size()==11 and g.entries[j].price!="")
-				assert(not g.scroll.get_v_scroll_bar().visible)
+				assert(g.entries.size()==24 and g.entries[j].price!="")
+				assert(g.scroll.get_v_scroll_bar().visible)
 				assert(not body.get_v_scroll_bar().visible,g.entries[j].name)
 			if capture and (i>=6 or j==0 or (i==1 and j in [4,25,33,34,35]) or (i==3 and j==10)):
 				await _capture("guide%d_%d" % [i,j])
@@ -108,7 +124,7 @@ func _run():
 	assert(g.entries.size()==15)
 	g._switch(1)
 	g.search.text_changed.emit("boss")
-	assert(g.entries.size() == 3)
+	assert(g.entries.size() == director.CellDB.BossCells.SPECS.size())
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true

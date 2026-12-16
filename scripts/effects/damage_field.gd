@@ -42,7 +42,7 @@ func _hurt(amount: float) -> void:
 	if hurts_player:
 		var p := get_tree().get_first_node_in_group("player")
 		if p and p.get("dead") != true and _inside(p.global_position) and p.has_method("take_status_damage"):
-			p.take_status_damage(amount, info.get("kind", "hazard"))
+			p.take_status_damage(amount, info.get("kind", "hazard"), info.get("source_name", "Unknown"))
 		return
 	for n in get_tree().get_nodes_in_group("npc"):
 		if n.get("dead") != true and _inside(n.global_position):

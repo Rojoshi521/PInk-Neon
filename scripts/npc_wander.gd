@@ -87,9 +87,9 @@ const ART_FEET := Vector2(240, 550)
 @export var light_shield: float = 30.0         ## Blue: a shield that soaks this much damage.
 @export var ability_shots: int = 4             ## Purple ability (Rush): they sense where you are, charge, and fire this many quick shots.
 @export var ability_rush_time: float = 1.5     ## Seconds they charge at double speed.
-@export var light_mutation_health := 0.25
-@export var light_mutation_time := 8.0
-@export var light_mutation_resist := 0.5
+@export_range(0.0, 0.5) var light_armor := 0.20
+@export var light_armor_time := 8.0
+var _armor_bonus := 0.0
 
 @export_group("Getting Hit")
 @export var hit_blink_time: float = 0.12       ## How long they blink red when shot.
@@ -195,6 +195,18 @@ var _burst_timer := 0.0
 var _rush_timer := 0.0
 
 @onready var sprite: AnimatedSprite2D = $Sprite
+
+
+var terrain_kind := ""
+var steam_hidden := false
+var steam_revealed := false
+
+
+func terrain_attack() -> void:
+	if terrain_kind=="steam":
+		steam_revealed = true
+		steam_hidden = false
+		modulate.a = 1.
 
 
 func _ready() -> void:
@@ -444,6 +456,7 @@ func _shot_sound() -> String:
 
 
 func _shoot() -> void:
+	terrain_attack()
 	# The facing can change earlier in this tick, before _update_animation runs.
 	var pose := anim_action + "_" + facing
 	var frames := sprite.sprite_frames
@@ -521,7 +534,7 @@ func _sees_invisible() -> bool:
 ## True if the player is in view. 'tracking' = already hunting them: no need to be facing them,
 ## and they can follow a little further than they first notice.
 func _can_see_player(tracking: bool) -> bool:
-	if player == null or dead or player.get("dead") == true or (player.get("invisible") == true and not _sees_invisible()):
+	if player == null or dead or player.get("dead") == true or player.get("steam_hidden")==true or (player.get("invisible") == true and not _sees_invisible()):
 		return false
 	var to := player.global_position - global_position
 	var dist := to.length()
@@ -610,7 +623,10 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		if dir.length() < 1.0:
 			dir = goal - global_position
 	speed *= Pace.MOVEMENT
-	velocity = dir.normalized() * speed * _speed_mult()
+	var desired := dir.normalized() * speed * _speed_mult()
+	if terrain_kind=="slime":
+		desired *= .54
+	velocity = velocity.move_toward(desired,780.*delta) if terrain_kind=="ice" else desired
 	_keep_off_ledges(delta)
 	var before := global_position
 	move_and_slide()
@@ -828,7 +844,11 @@ func light_hit(colour: String, light: Node) -> Variant:
 		"purple":
 			_use_ability(m)
 		"green":
-			_mutate(m)
+			if not buffs.has("light_armor"):
+				_say("ARMOR UP", colour)
+			# Refresh without stacking or weakening a pink-empowered pulse.
+			_armor_bonus = maxf(_armor_bonus, minf(light_armor * m, 0.9))
+			buffs["light_armor"] = light_armor_time
 	return null
 
 
@@ -847,49 +867,14 @@ func _use_ability(m: float) -> void:
 	_burst_timer = 0.25
 
 
-# Preserve health percentage through both transitions. Lamp pulses only
-# refresh the timer, so overlapping pools cannot keep healing an enemy.
-var _normal_health := 0.0
-var _normal_scale := Vector2.ONE
-var _normal_plate := 0.0
-
-
-func _mutate(strength: float) -> void:
-	if not buffs.has("light_mutation"):
-		_normal_health = max_health
-		_normal_scale = sprite.scale
-		_normal_plate = nameplate_height
-		sprite.scale *= 1.2
-		nameplate_height *= 1.2
-		nameplate.position.y -= nameplate_height - _normal_plate
-		_flash(global_position - Vector2.DOWN * height)
-		_say("MUTATION", "green")
-	buffs["light_mutation"] = light_mutation_time
-	# A pink charge can strengthen an existing mutation, never stack it.
-	var boosted := _normal_health * (1.0 + light_mutation_health * strength)
-	if boosted > max_health:
-		_set_mutation_health(boosted)
-
-
-func _set_mutation_health(limit: float) -> void:
-	health = clampf(health / max_health, 0.0, 1.0) * limit
-	max_health = limit
-	nameplate.max_health = max_health
-	nameplate.health = health
-
-
-func _end_mutation() -> void:
-	if _normal_health <= 0.0:
-		return
-	_set_mutation_health(_normal_health)
-	_normal_health = 0.0
-	sprite.scale = _normal_scale
-	nameplate.position.y += nameplate_height - _normal_plate
-	nameplate_height = _normal_plate
+func _armor_multiplier() -> float:
+	if armor_break_timer > 0.0:
+		return 1.0
+	return (1.0 - armor) * (1.0 - _armor_bonus if buffs.has("light_armor") else 1.0)
 
 
 func clear_light_buffs() -> void:
-	_end_mutation()
+	_armor_bonus = 0.0
 	buffs.clear()
 	shield = 0.0
 	empowered = false
@@ -923,8 +908,8 @@ func _update_light_buffs(delta: float) -> void:
 		buffs[kind] -= delta
 		if buffs[kind] <= 0.0:
 			buffs.erase(kind)
-			if kind == "light_mutation":
-				_end_mutation()
+			if kind == "light_armor":
+				_armor_bonus = 0.0
 	_rush_timer = maxf(_rush_timer - delta, 0.0)
 	# Rush burst: quick shots whenever they can see you
 	if _burst_left > 0 and not dead:
@@ -937,7 +922,7 @@ func _update_light_buffs(delta: float) -> void:
 			_burst_timer = 0.15
 
 
-## A green pulse for mutations and summoned guards.
+## A green pulse for summoned guards.
 class GreenFlash extends Node2D:
 	var _t := 0.0
 
@@ -1000,8 +985,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	if info.get("rupture", false):
 		armor_break_timer = 6.0
 		weak_timer = maxf(weak_timer, 6.0)
-	if armor > 0.0 and armor_break_timer <= 0.0:
-		damage *= 1.0 - armor
+	damage *= _armor_multiplier()
 	if from_player and real_player and real_player.get("gold_fx") and not Run.gold.is_empty():
 		real_player.gold_fx.dealt(self,damage,health)
 	health = maxf(health - damage, 0.0)
@@ -1066,7 +1050,7 @@ func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	if dead:
 		return
 	stagger_timer = maxf(stagger_timer, seconds if seconds > 0.0 else 0.2)
-	_knock = push * (1.0 - light_mutation_resist) if buffs.has("light_mutation") else push
+	_knock = push * (1.8 if terrain_kind=="slime" else 1.)
 
 
 func _resume_frames() -> void:

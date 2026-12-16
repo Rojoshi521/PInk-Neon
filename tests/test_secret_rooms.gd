@@ -166,6 +166,10 @@ func _run():
 		assert(not secrets.near)
 		print(id," OK")
 		await process_frame
+		# Random reward chips can trigger a synergy announcement between rooms.
+		while d.unlocks.visible:
+			print("Acknowledging ",d.unlocks.hue," synergy")
+			d.unlocks.action.pressed.emit()
 	run.new_run()
 	assert(run.clinic_health==0 and run.discovered_rooms.size()==8)
 	var journal = load("res://scripts/run/mechanics_data.gd").journal_entries()

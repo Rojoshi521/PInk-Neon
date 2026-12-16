@@ -1,0 +1,314 @@
+extends Node2D
+const CB = preload("res://scripts/map/cell_builder.gd")
+const Paint = preload("res://scripts/map/terrain_paint.gd")
+const NEIGHBORS := [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]
+const PERIOD := 5.0
+const WARNING := 3.0
+const LIVE := 4.25
+const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
+	"ice":"ICE  /  Extended dash","steam":"STEAM  /  Concealed",
+	"shock":"POWER GRID","gravity":"GRAVITY WELL","belt":"CONVEYOR",
+	"slime":"SLIME  /  Heavy knockback","heat":"HEATED METAL","glass":"GLASS  /  Ricochet",
+	"vent":"[F]  LAUNCH","rail":"[F]  GRIND","hole":"[F]  UNDERGROUND"}
+const SPECIAL := {"clinic":"HEALING STATION  /  25% HP", "garden":"GARDEN  /  Regenerating", "flux":"FLUX FIELD"}
+var generator := preload("res://scripts/map/terrain_layout.gd").new()
+var tiles := {}
+var holes := []
+var director
+var clock := 0.
+var tick := 0.
+var overlay := Node2D.new()
+const GRIND_SPEED := 1850.
+var ride := Vector2.INF
+var ride_time := 0.
+var prompt := ""
+var caption_at := Vector2.ZERO
+var redraw_time := 0.
+
+
+func _ready():
+	director = get_parent()
+	add_to_group("street_terrain")
+	process_physics_priority = -10
+	z_as_relative = false
+	z_index = -8
+	overlay.z_index = 3
+	overlay.z_as_relative = false
+	add_child(overlay)
+	overlay.draw.connect(_draw_overlay)
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = mat
+	overlay.material = mat
+
+
+static func center(key: Vector2i) -> Vector2:
+	return CB.tile_pos(key.x,key.y)
+
+
+static func key_at(pos: Vector2) -> Vector2i:
+	return Vector2i(CB.tile_of(pos).round())
+
+
+func put(key: Vector2i, kind: String, lift: float) -> Dictionary:
+	var tile := {"kind":kind,"lift":lift,"key":key,"axis":Vector2i.RIGHT,
+		"heat":0.,"burn":0.,"spread":0.,"charge":0.}
+	tiles[key] = tile
+	return tile
+
+
+func at(pos: Vector2, lift: float) -> Dictionary:
+	var tile: Dictionary = tiles.get(key_at(pos),{})
+	return tile if tile and absf(tile.lift-lift)<12 else {}
+
+
+func ignite(key: Vector2i):
+	var tile: Dictionary = tiles.get(key,{})
+	if tile and tile.kind=="oil" and tile.burn <= 0:
+		tile.burn = clock+4.
+		tile.spread = clock+.32
+		if director:
+			director.life.blast(center(key),105.,tile.lift)
+
+
+func blast(point: Vector2, radius: float, lift: float):
+	for tile in tiles.values():
+		if tile.kind=="oil" and absf(tile.lift-lift)<24 and ((center(tile.key)-point)*Vector2(1,2)).length() <= radius+80:
+			ignite(tile.key)
+
+
+# A shock crosses only orthogonally connected water on this floor.
+func conduct(key: Vector2i):
+	if not tiles.has(key):
+		return
+	var source: Dictionary = tiles[key]
+	var pending := [key]
+	while pending:
+		var tile: Dictionary = tiles[pending.pop_back()]
+		if tile.charge >= clock+.59:
+			continue
+		tile.charge = clock+.6
+		for step in NEIGHBORS:
+			var other: Dictionary = tiles.get(tile.key+step,{})
+			if other and other.kind=="water" and other.lift==source.lift and other.charge < clock+.59:
+				pending.append(other.key)
+
+
+func advance(delta: float, occupied: Dictionary):
+	var before := fmod(clock,PERIOD)
+	clock += delta
+	var pulse := before < LIVE and fmod(clock,PERIOD) >= LIVE
+	for tile in tiles.values():
+		match tile.kind:
+			"shock":
+				if pulse:
+					conduct(tile.key)
+			"oil":
+				if tile.spread>0 and clock>=tile.spread:
+					tile.spread = 0.
+					for axis in NEIGHBORS:
+						var other: Dictionary = tiles.get(tile.key+axis,{})
+						if other and other.lift==tile.lift:
+							ignite(other.key)
+				if clock>tile.burn+1.:
+					tile.burn = 0.
+			"heat":
+				tile.heat = clampf(tile.heat+delta*(.5 if occupied.has(tile.key) else -.3),0.,1.)
+
+
+func _physics_process(delta: float):
+	var player = director._player()
+	if not player:
+		return
+	var combat: bool = director.phase==director.Phase.FIGHT and not director.arena
+	var actors := get_tree().get_nodes_in_group("npc")
+	actors.append(player)
+	var occupied := {}
+	var standing := {}
+	for actor in actors:
+		if actor.get("dead")==true or actor.get("height")==null:
+			continue
+		var tile := at(actor.global_position,actor.height)
+		if director.arena or actor.get("_vaulting")==true or (actor==player and actor.thrust_time>0.):
+			tile = {}
+		standing[actor] = tile
+		if tile:
+			occupied[tile.key] = true
+	advance(delta,occupied)
+	tick -= delta
+	var hurt := tick<=0
+	if hurt:
+		tick += .3
+	prompt = ""
+	for actor in standing:
+		var tile: Dictionary = standing[actor]
+		var kind: String = tile.get("kind","")
+		if actor.has_method("terrain_attack"):
+			actor.terrain_kind = kind
+			if kind!="steam":
+				actor.steam_revealed = false
+			elif actor!=player and actor.get("action") is String and actor.action not in ["","idle","walk","run"]:
+				actor.terrain_attack()
+			var hidden: bool = kind=="steam" and not actor.steam_revealed
+			if actor.steam_hidden != hidden:
+				actor.steam_hidden = hidden
+				if actor!=player:
+					actor.modulate.a = 0. if hidden else 1.
+		if not tile:
+			continue
+		if actor==player:
+			if kind=="clinic" and tile.get("used",-1)!=director.history.size() and actor.health<actor.max_health:
+				actor.heal(actor.max_health*.25)
+				tile.used = director.history.size()
+			elif kind=="garden" and actor.health<actor.max_health:
+				actor.heal(actor.max_health*.05*delta)
+			update_prompt(player,tile)
+		if kind in ["belt","gravity","flux"] and actor.has_method("_can_step"):
+			var step := force_at(tile,actor.global_position)*delta*polarity(tile)
+			if actor._can_step(step):
+				actor.move_and_collide(step)
+				actor._update_height()
+		if combat and hurt and actor.has_method("hit"):
+			var power := damage(tile)
+			if power>0:
+				actor.hit(power,actor.global_position-Vector2(0,actor.height+75),Vector2.ZERO,
+					{"kind":"hazard","source_name":LABELS[kind].get_slice("  /",0)})
+	for item in get_tree().get_nodes_in_group("loose_pickup"):
+		var tile := at(item.global_position,item.lift)
+		if tile and tile.kind=="belt":
+			var step := force_at(tile,item.global_position)*delta
+			# Stop at the discharge end, on the same traversable floor.
+			if at(item.global_position+step,item.lift).get("kind")=="belt":
+				item.global_position += step
+	if ride != Vector2.INF:
+		ride_time -= delta
+		if director.arena or player.dead or ride_time<=0 or player.global_position.distance_to(ride)<18 or player.terrain_kind!="rail" or player.dash_timer>0:
+			ride = Vector2.INF
+			player.velocity = Vector2.ZERO
+	redraw_time -= delta
+	if redraw_time <= 0:
+		redraw_time = .04
+		queue_redraw()
+		overlay.queue_redraw()
+
+
+func damage(tile: Dictionary) -> float:
+	if tile.charge>clock:
+		return 9.
+	if tile.burn>clock:
+		return 6.
+	if tile.heat>=1.:
+		return 5.
+	return 0.
+
+
+static func force_at(tile: Dictionary, point: Vector2) -> Vector2:
+	if tile.kind=="belt":
+		return center(tile.axis).normalized()*210.
+	return ((center(tile.key)-point)*5.).limit_length(330.)
+
+
+func polarity(tile: Dictionary) -> float:
+	return -1. if tile.kind=="flux" and fmod(clock,4.)>=2. else 1.
+
+
+func update_prompt(player, tile: Dictionary):
+	prompt = LABELS.get(tile.kind,SPECIAL.get(tile.kind,""))
+	if tile.kind=="clinic" and tile.get("used",-1)==director.history.size():
+		prompt = "HEALING STATION  /  Recharges next round"
+	if tile.kind=="flux":
+		prompt += "  /  Pull" if polarity(tile)>0 else "  /  Push"
+	caption_at = player.global_position-Vector2(0,player.height+230)
+	if tile.burn>clock:
+		prompt = "BURNING OIL"
+	elif tile.charge>clock:
+		prompt = "LIVE CURRENT"
+	elif tile.kind=="heat":
+		prompt += "  %d%%" % roundi(tile.heat*100)
+	elif tile.kind=="steam" and not player.steam_hidden:
+		prompt = "STEAM  /  Exposed"
+	elif tile.kind=="hole" and holes.size()<2:
+		prompt = "UNDERGROUND  /  No second exit"
+	elif tile.kind=="rail" and ride!=Vector2.INF:
+		prompt = "[F]  DISMOUNT"
+	elif tile.kind=="shock" and fmod(clock,PERIOD)>=WARNING:
+		prompt = "DANGER  /  MOVE"
+
+
+func _unhandled_input(event: InputEvent):
+	if not event is InputEventKey or not event.pressed or event.echo or event.physical_keycode!=KEY_F:
+		return
+	if use_transport(director._player()):
+		get_viewport().set_input_as_handled()
+
+
+func use_transport(player) -> bool:
+	if not player or player.dead or director.arena or player._vaulting or player.dash_timer>0 or player.thrust_time>0:
+		return false
+	var tile := at(player.global_position,player.height)
+	match tile.get("kind"):
+		"vent":
+			var deck = tile.deck
+			player.slam_to(deck.global_position,0,0,null,.52,215.,deck)
+		"rail":
+			if ride!=Vector2.INF:
+				player.velocity = Vector2.ZERO
+				ride = Vector2.INF
+				return true
+			var a := center(tile.ends[0])
+			var b := center(tile.ends[1])
+			var input := Input.get_vector("move_left","move_right","move_up","move_down")
+			ride = b if player.global_position.distance_to(a)<player.global_position.distance_to(b) else a
+			if absf(input.dot((b-a).normalized()))>.15:
+				ride = b if input.dot(b-a)>0 else a
+			ride_time = player.global_position.distance_to(ride)/GRIND_SPEED+.35
+		"hole":
+			if holes.size()<2:
+				return false
+			var dest: Vector2i = holes[(holes.find(tile.key)+maxi(1,holes.size()/2))%holes.size()]
+			director._relocate(center(dest))
+			player._say("UNDERGROUND","pink")
+		_:
+			return false
+	return true
+
+
+func steer(shot, point: Vector2, delta: float):
+	var tile: Dictionary = tiles.get(key_at(point),{})
+	if not tile or shot.height-tile.lift < 0 or shot.height-tile.lift > 155:
+		return
+	match tile.kind:
+		"oil":
+			ignite(tile.key)
+		"gravity","flux":
+			shot.direction = (shot.direction+(center(tile.key)-point).normalized()*delta*14.*polarity(tile)).normalized()
+		"glass":
+			if shot.has_meta("glass") and shot.get_meta("glass")==tile.key:
+				return
+			shot.set_meta("glass",tile.key)
+			shot.seeking = null
+			shot.direction = shot.direction.bounce(center(tile.axis).normalized().orthogonal())
+		_:
+			return
+	shot.rotation = (shot.direction-Vector2(0,shot.height_rate)).angle()
+
+
+func _draw():
+	for tile in tiles.values():
+		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
+		if get_viewport_rect().grow(300).has_point(get_global_transform_with_canvas()*pos):
+			Paint.floor_tile(self,tile,pos,clock,fmod(clock,PERIOD)>=WARNING)
+
+
+func _draw_overlay():
+	for tile in tiles.values():
+		if tile.kind!="steam" and tile.burn<=clock and tile.charge<=clock:
+			continue
+		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
+		if get_viewport_rect().grow(300).has_point(get_global_transform_with_canvas()*pos):
+			Paint.plume(overlay,tile,pos,clock)
+	if prompt!="":
+		var font := ThemeDB.fallback_font
+		var p := caption_at-Vector2(190,0)
+		overlay.draw_string_outline(font,p,prompt,HORIZONTAL_ALIGNMENT_CENTER,380,18,6,Color("0b1021"))
+		overlay.draw_string(font,p,prompt,HORIZONTAL_ALIGNMENT_CENTER,380,18,Color.WHITE)

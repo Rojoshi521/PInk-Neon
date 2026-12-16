@@ -58,7 +58,7 @@ func _process(delta: float) -> void:
 	var ended: bool = score.finished or (player != null and player.dead)
 	var in_arena: bool = not score.theme.is_empty()
 	var target := Settings.city_volume*.01
-	if ended:
+	if ended or score.theme=="district":
 		target = 0.
 	elif get_tree().paused or in_arena:
 		target *= .24

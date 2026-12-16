@@ -334,6 +334,9 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	s.count = 16
 	get_parent().add_child(s)
 	switch_off(broken_time)
+	var city = get_tree().get_first_node_in_group("city_life")
+	if city:
+		city.debris(global_position+Vector2.DOWN*mount_lift,mount_lift)
 	if info.get("player", false):
 		var p := get_tree().get_first_node_in_group("player")
 		if p and p.has_method("on_light_destroyed"):
