@@ -31,6 +31,16 @@ func _run():
 		await d._enter_arena(id)
 		var boss = d.alive.front()
 		var fx = boss.arcade
+		var cam = hero.get_node("Camera2D")
+		check(cam.secondary_focus==boss and cam.zoom.x<cam.target_zoom,"Opening view "+id)
+		if n==10:
+			var wanted: float = cam.target_zoom
+			Input.action_press("zoom_in")
+			await process_frame
+			await process_frame
+			Input.action_release("zoom_in")
+			check(cam.secondary_focus==null and cam._intro_time==0.,"Manual zoom override")
+			cam.target_zoom = wanted
 		check(d.music.theme == ("rampage" if id=="pinch" else "prism"),"Music")
 		for i in 190: await physics_frame
 		check(boss.sequence>0,"Did not start")
@@ -68,10 +78,20 @@ func _run():
 			boss._update_animation(1./60.)
 			fx.tick(1./60.)
 		check(boss.rig.action==("jam" if n==10 else "mute"),"Interrupt "+id)
+		var stage = d.arena.get_node("Stage")
+		stage._process(.1)
+		check(stage.action==boss.rig.action,"Stage missed interrupt "+id)
+		if id=="madame_static":
+			d.terrain.conduct(Vector2i(2,4))
 		boss.set_physics_process(true)
 		boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
 		await physics_frame
 		check(d.phase==d.Phase.CHEST and d.chest.golden,"Reward "+id)
+		for lamp in d.arena.get_children():
+			if lamp.is_in_group("light_fixture"):
+				check(lamp.colour=="pink","Unsafe victory light "+id)
+		for tile in d.terrain.tiles.values():
+			check(d.terrain.damage(tile)==0,"Active floor after reward "+id)
 		d.chest.queue_free()
 		await d._leave_arena()
 	print("Arcade failures ",failures)

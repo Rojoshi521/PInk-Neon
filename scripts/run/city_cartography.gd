@@ -47,7 +47,9 @@ func _deck(base: PackedVector2Array, top: PackedVector2Array, level: float, ramp
 func draw(map, canvas: CanvasItem, viewport, layer := -1) -> void:
 	begin(canvas,viewport)
 	var patches := {}
-	if not map.arena_id:
+	if map.arena_id:
+		patches[Vector2i.ZERO] = map.director.terrain.tiles.values()
+	else:
 		for tile in map.director.terrain.tiles.values():
 			var grid := Vector2i((Vector2(tile.key)/CB.CellDB.Network.SIZE).floor())
 			if not patches.has(grid):
@@ -62,7 +64,7 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 	var lift := level * CB.Elevation.STEP
 	var tiles: int = CB.CellDB.BossCells.SIZE.x if map.arena_id else CB.CellDB.Network.SIZE
 	var top := draw_floor(block.global_position,map._outline(),level,tiles,layer)
-	for cell in block.get_children():
+	for cell in ([block] if map.arena_id else block.get_children()):
 		if cell.has_meta("cell_id"):
 			for lamp in cell.get_children():
 				if lamp is Lamps and (layer<0 or roundi(lamp.mount_lift/CB.Elevation.STEP)==layer):
@@ -91,7 +93,7 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 				details.area(poly,title,note,Color("b1a2ca"),level)
 		if not map.arena_id and map.visited.has(block.get_meta("grid")):
 			terrain.draw_colored_polygon(top,Color("3fedce13"))
-		draw_patches(patches)
+		draw_patches(patches,block.global_position if map.arena_id else Vector2.ZERO)
 	for surface in map._surfaces(block):
 		var art = surface.get_node("Sprite")
 		if layer>=0 and (layer*CB.Elevation.STEP<surface.base_height or layer*CB.Elevation.STEP>surface.height):
@@ -130,11 +132,11 @@ func draw_surface(transform: Transform2D, bottom: PackedVector2Array, roof: Pack
 	details.area(top,"Ramp" if ramp else "Platform","Walk between levels" if ramp else "Raised walking surface",GOLD if ramp else CYAN,roundi(level))
 
 
-func draw_patches(patches: Array):
+func draw_patches(patches: Array, origin := Vector2.ZERO):
 	const Paint = preload("res://scripts/map/terrain_paint.gd")
 	for tile in patches:
 		var points := PackedVector2Array()
-		var center := CB.tile_pos(tile.key.x,tile.key.y)
+		var center := origin+CB.tile_pos(tile.key.x,tile.key.y)
 		for corner in CB.outline(Vector2i.ONE):
 			points.append(view.project(center+corner*.92,tile.lift))
 		var tint := Color(Paint.COLORS.get(tile.kind,"c9c1de"))

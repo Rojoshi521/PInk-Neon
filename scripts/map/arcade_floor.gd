@@ -46,12 +46,24 @@ func _draw() -> void:
 				for s in [-1,1]:
 					draw_line(p+cross*s*64-axis*77,p+cross*s*64+axis*77,GOLD if pit else PURPLE,4,true)
 			elif not pit:
-				for i in range(-4,5):
-					var h := 5.+14.*(1+sin(i*1.7+x*3+y*7))
-					draw_line(p+Vector2(i*13,h*.5),p+Vector2(i*13,-h*.5),Color(PURPLE,.35),7,true)
+				# Printed traces on the glass rather than opaque decals over relays.
+				if t not in RELAYS:
+					var dir := Vector2(1,.5 if (x+y)%2 else -.5)
+					var turn := Vector2(1,-dir.y)
+					for k: int in [-1,1]:
+						var start := p-dir*77+turn*k*28
+						var end := p+dir*(18+k*22)+turn*k*28
+						draw_polyline([start,end,end+turn*18],Color(PURPLE,.31),4,true)
+						draw_circle(end+turn*18,6,Color(CYAN,.45),false,3.)
 			else:
-				for r in [30,21]:
-					draw_polyline(diamond(p,r/154.),Color(GOLD,.4),4,true)
+				var stamp := Color(GOLD,.47)
+				if (x+y)%3==0:
+					draw_circle(p,33,stamp,false,4,true)
+					draw_circle(p,25,stamp,false,3,true)
+					draw_colored_polygon(diamond(p,.11),stamp)
+				else:
+					for r in [30,21]:
+						draw_polyline(diamond(p,r/154.),stamp,4,true)
 	for t in (CHUTES if pit else RELAYS):
 		var p := pos(t)
 		var c := GOLD if pit else CYAN

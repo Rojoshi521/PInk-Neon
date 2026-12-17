@@ -1,6 +1,7 @@
 extends RefCounted
 ## Self-contained arenas. Never pass these through the seven-tile run layout.
 const Locations = preload("res://scripts/map/location_cells.gd")
+const Terrain = preload("res://scripts/map/arena_terrain.gd")
 const SIZE := Vector2i(9,9)
 const SPECS := {
 	"sold_out":["Sold Out","The Food Court","district",Vector2(4,2)],
@@ -78,37 +79,30 @@ static func make(id: String) -> Dictionary:
 			cell.props = [
 				["rise:plaza2",.75,6.75,1,0], ["rise:ramp2",2.75,6.75,1,3],
 				["rise:plaza2",6.75,.75,1,1], ["rise:ramp2",6.75,2.75,1,0],
-				["Flood",.35,7.2,0,false,2], ["Flood",7.2,.35,0,true,2],
 				["kit:cargo",.6,1.95,1,1], ["kit:cargo",1.95,.6,1,0],
-				Locations.prop("crusher",.55,.55,290), ["Pylon",.65,3.9,0,false], ["Pylon",3.9,.65,0,true],
+				Locations.prop("crusher",.55,.55,290),
 				Locations.prop("fuel",.55,2.95,96), Locations.prop("fuel",2.95,.55,96),
 				# Keep the lanes behind both cases open to the arena rim.
-				["kit:case",4.8,6.15,1,0], ["kit:case",6.15,4.8,1,1],
-				["FloorLight",6.15,8,0,true], ["FloorLight",8,6.15,0,false]]
+				["kit:case",4.8,6.15,1,0], ["kit:case",6.15,4.8,1,1]]
 		"prism":
 			# Twin balconies step down to the unobstructed dance floor.
 			cell.props = [
 				["rise:market1",.6,4,1,0], ["rise:steps1",2.1,4,1,3],
 				["rise:market1",4,.6,1,1], ["rise:steps1",4,2.1,1,0],
-				["Spot",.4,3.1,0,false,1], ["Spot",3.1,.4,0,true,1],
-				["Arc",.4,5,0,false,1], ["Arc",5,.4,0,true,1],
 				["kit:booth",.38,.38,1,0], ["kit:bass",.15,1.65,1,0], ["kit:bass",1.65,.15,1,1],
 				["kit:booth",.7,7.3,1,0], ["kit:booth",7.3,.7,1,1],
-				["Halo",1.75,7,0,false], ["Halo",7,1.75,0,true],
 				["kit:bass",3.5,7.85,1,0], ["kit:bass",7.85,3.5,1,1],
-				Locations.prop("frost",4.55,7.85,90), Locations.prop("frost",7.85,4.55,90),
-				["FloorLight",5.75,7.9,0,false], ["FloorLight",7.9,5.75,0,true]]
+				Locations.prop("frost",4.55,7.85,90), Locations.prop("frost",7.85,4.55,90)]
 		"rgb01":
 			# Raised maintenance crossing along the back with two ways up.
 			cell.props = [
 				["rise:block2",1,.75,1,0], ["rise:walk2",3.5,.75,1,1,true],
 				["rise:block2",6,.75,1,0], ["rise:stairs2",1,2.75,1,0],
 				["rise:stairs2",6,2.75,1,0],
-				["Pylon",.55,.5,0,false,2], ["Pylon",6.45,.5,0,true,2],
-				["Pylon",7.75,4.55,0,true], ["Pylon",4.55,7.75,0,false], ["Pylon",.6,6.8,0,false],
 				["kit:capacitor",.55,5.35,1,1], ["kit:solar",2.15,7.7,1,0],
 				Locations.prop("dish",7.75,2.1,210), ["kit:capacitor",7.7,6.05,1,0],
 				Locations.prop("fire",.55,4.3,94), Locations.prop("fire",3.25,7.75,94)]
+	cell.props.append_array(Terrain.lamps(id))
 	return cell
 
 

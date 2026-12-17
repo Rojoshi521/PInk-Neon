@@ -3,9 +3,7 @@ const CB = preload("res://scripts/map/cell_builder.gd")
 const Paint = preload("res://scripts/map/terrain_paint.gd")
 const Grind = preload("res://scripts/map/grind_rail.gd")
 const NEIGHBORS := [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]
-const PERIOD := 5.0
-const WARNING := 3.0
-const LIVE := 4.25
+const Tile = preload("res://scripts/map/terrain_tile.gd")
 const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
 	"ice":"ICE  /  Extended dash","steam":"STEAM  /  Concealed",
 	"shock":"POWER GRID","gravity":"GRAVITY WELL","belt":"CONVEYOR",
@@ -13,6 +11,8 @@ const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
 	"vent":"[F]  LAUNCH","rail":"[F]  GRIND","hole":"[F]  UNDERGROUND"}
 var generator := preload("res://scripts/map/terrain_layout.gd").new()
 var tiles := {}
+var origin := Vector2.ZERO
+var _city := {}
 var holes := []
 var director
 var clock := 0.
@@ -54,27 +54,81 @@ static func key_at(pos: Vector2) -> Vector2i:
 
 
 func put(key: Vector2i, kind: String, lift: float) -> Dictionary:
-	var tile := {"kind":kind,"lift":lift,"key":key,"axis":Vector2i.RIGHT,
-		"heat":0.,"burn":0.,"spread":0.,"charge":0.}
+	var tile := Tile.create(key,kind,lift)
 	tiles[key] = tile
 	return tile
 
 
+func enter_arena(room: Node2D):
+	# Save the city by reference, including its remaining fire and pulse times.
+	_city = {"tiles":tiles,"clock":clock,"tick":tick}
+	origin = room.global_position
+	clock = 0.
+	tick = 0.
+	tiles = {}
+	var stage = room.get_node_or_null("Stage")
+	if stage:
+		tiles = stage.tiles
+		stage.floor_preview.hide()
+	_reset_contact()
+
+
+func leave_arena():
+	if _city.is_empty(): return
+	origin = Vector2.ZERO
+	tiles = _city.tiles
+	clock = _city.clock
+	tick = _city.tick
+	_city = {}
+	_reset_contact()
+
+
+func clear_hazards():
+	clock = 0.
+	for tile in tiles.values():
+		tile.heat = 0.
+		tile.burn = 0.
+		tile.spread = 0.
+		tile.charge = 0.
+	_reset_contact()
+
+
+func _reset_contact():
+	ride = Vector2.INF
+	rail_target = Vector2.INF
+	prompt = ""
+	if director and director._player():
+		director._player().terrain_kind = ""
+	queue_redraw()
+	overlay.queue_redraw()
+
+
+func world_key(pos: Vector2) -> Vector2i:
+	return key_at(pos-origin)
+
+
+func world_center(key: Vector2i) -> Vector2:
+	return origin+center(key)
+
+
 func at(pos: Vector2, lift: float) -> Dictionary:
-	var tile: Dictionary = tiles.get(key_at(pos),{})
+	var tile: Dictionary = tiles.get(world_key(pos),{})
 	return tile if tile and absf(tile.lift-lift)<12 else {}
 
 
 func ignite(key: Vector2i):
+	if director and director.arena and director.phase!=director.Phase.FIGHT:
+		return
 	var tile: Dictionary = tiles.get(key,{})
 	if tile and tile.kind=="oil" and tile.burn <= 0:
 		tile.burn = clock+4.
 		tile.spread = clock+.32
-		if director:
+		if director and not director.arena:
 			director.life.blast(center(key),105.,tile.lift)
 
 
 func blast(point: Vector2, radius: float, lift: float):
+	point -= origin
 	for tile in tiles.values():
 		if tile.kind=="oil" and absf(tile.lift-lift)<24 and ((center(tile.key)-point)*Vector2(1,2)).length() <= radius+80:
 			ignite(tile.key)
@@ -98,9 +152,9 @@ func conduct(key: Vector2i):
 
 
 func advance(delta: float, occupied: Dictionary):
-	var before := fmod(clock,PERIOD)
+	var before := fmod(clock,Tile.PERIOD)
 	clock += delta
-	var pulse := before < LIVE and fmod(clock,PERIOD) >= LIVE
+	var pulse := before < Tile.LIVE and fmod(clock,Tile.PERIOD) >= Tile.LIVE
 	for tile in tiles.values():
 		match tile.kind:
 			"shock":
@@ -123,7 +177,7 @@ func _physics_process(delta: float):
 	var player = director._player()
 	if not player:
 		return
-	var combat: bool = director.phase==director.Phase.FIGHT and not director.arena
+	var combat: bool = director.phase==director.Phase.FIGHT
 	var actors := get_tree().get_nodes_in_group("npc")
 	actors.append(player)
 	var occupied := {}
@@ -132,12 +186,13 @@ func _physics_process(delta: float):
 		if actor.get("dead")==true or actor.get("height")==null:
 			continue
 		var tile := at(actor.global_position,actor.height)
-		if director.arena or actor.get("_vaulting")==true or (actor==player and actor.thrust_time>0.):
+		if (director.arena and not combat) or actor.get("_vaulting")==true or (actor==player and actor.thrust_time>0.):
 			tile = {}
 		standing[actor] = tile
 		if tile:
 			occupied[tile.key] = true
-	advance(delta,occupied)
+	if not director.arena or combat:
+		advance(delta,occupied)
 	tick -= delta
 	var hurt := tick<=0
 	if hurt:
@@ -167,8 +222,10 @@ func _physics_process(delta: float):
 			elif kind=="garden" and actor.health<actor.max_health:
 				actor.heal(actor.max_health*.05*delta)
 			update_prompt(player,tile)
-		if kind in ["belt","gravity","flux"] and actor.has_method("_can_step"):
-			var step := force_at(tile,actor.global_position)*delta*polarity(tile)
+		# Leave scripted boss attacks on their telegraphed paths.
+		var scripted: bool = director.arena!=null and actor.get("boss_id")!=null
+		if kind in ["belt","gravity","flux"] and actor.has_method("_can_step") and not scripted:
+			var step := force_at(tile,actor.global_position-origin)*delta*polarity(tile)
 			if actor._can_step(step):
 				actor.move_and_collide(step)
 				actor._update_height()
@@ -180,7 +237,7 @@ func _physics_process(delta: float):
 	for item in get_tree().get_nodes_in_group("loose_pickup"):
 		var tile := at(item.global_position,item.lift)
 		if tile and tile.kind=="belt":
-			var step := force_at(tile,item.global_position)*delta
+			var step := force_at(tile,item.global_position-origin)*delta
 			# Stop at the discharge end, on the same traversable floor.
 			if at(item.global_position+step,item.lift).get("kind")=="belt":
 				item.global_position += step
@@ -220,7 +277,7 @@ func update_prompt(player, tile: Dictionary):
 	# Terrain art identifies the surface. Only show controls and immediate danger.
 	prompt = ""
 	caption_at = player.global_position-Vector2(0,player.height+230)
-	if damage(tile)>0 or (tile.kind=="shock" and fmod(clock,PERIOD)>=WARNING):
+	if damage(tile)>0 or Tile.warning(tile,clock):
 		prompt = "DANGER  /  MOVE"
 	elif tile.kind=="vent" or (tile.kind=="hole" and holes.size()>=2):
 		prompt = LABELS[tile.kind]
@@ -290,6 +347,7 @@ func grind_step(pos: Vector2, delta: float) -> Vector2:
 
 
 func steer(shot, point: Vector2, delta: float):
+	point -= origin
 	var tile: Dictionary = tiles.get(key_at(point),{})
 	if not tile or shot.height-tile.lift < 0 or shot.height-tile.lift > 155:
 		return
@@ -326,10 +384,10 @@ func _draw():
 			else:
 				Grind.beam(self,a+rise,b+rise,clock,target==b)
 			continue
-		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
+		var pos := world_center(tile.key)-Vector2.DOWN*float(tile.lift)
 		if view.has_point(camera*pos):
 			var spent: bool = tile.kind=="clinic" and tile.has("used") and tile.used==director.history.size()
-			Paint.floor_tile(self,tile,pos,clock,fmod(clock,PERIOD)>=WARNING,spent)
+			Paint.floor_tile(self,tile,pos,clock,Tile.warning(tile,clock),spent)
 
 
 func _draw_overlay():
@@ -337,7 +395,7 @@ func _draw_overlay():
 		var launching: bool = tile.kind=="vent" and clock-tile.get("activated_at",-10.)<.52
 		if not launching and tile.kind!="steam" and tile.burn<=clock and tile.charge<=clock:
 			continue
-		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
+		var pos := world_center(tile.key)-Vector2.DOWN*float(tile.lift)
 		if get_viewport_rect().grow(300).has_point(get_global_transform_with_canvas()*pos):
 			if launching:
 				Paint.Utilities.launch(overlay,pos,clock-tile.activated_at)

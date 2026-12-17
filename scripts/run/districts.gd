@@ -139,7 +139,10 @@ func enter(g):
 	d.arena.add_child(field)
 	d.phase = d.Phase.FIGHT
 	d.music.district(field.score())
-	d._banner(DATA[active][0].to_upper(),DATA[active][5].to_upper())
+	if active=="zero":
+		d._banner("THE ARCHITECT","GHOSTLINE   /   LAST STOP")
+	else:
+		d._banner(DATA[active][0].to_upper(),DATA[active][5].to_upper())
 	spawn()
 
 func spawn():

@@ -1203,7 +1203,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if info.get("electric",false) and terrain_kind=="water":
 		var street = get_tree().get_first_node_in_group("street_terrain")
 		if street:
-			street.conduct(street.key_at(global_position))
+			street.conduct(street.world_key(global_position))
 	if invulnerable > 0.0:
 		if dash_timer > 0.0 and kind == "bullet" and not info.get("player", false):
 			passives.dodge(direction)

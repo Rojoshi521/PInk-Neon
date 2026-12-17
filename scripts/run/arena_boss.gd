@@ -66,6 +66,8 @@ func _buff_drop_chance() -> float:
 func setup(id: String, room: Node2D) -> void:
 	arena = room
 	boss_id = id
+	if arena.has_node("Stage"):
+		arena.get_node("Stage").boss = self
 	if id == "prism":
 		cooldown = 1.2 / ABILITY_RATE
 	display_name = Arenas.SPECS[id][0]

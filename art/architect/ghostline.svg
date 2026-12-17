@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3072" height="1536" viewBox="0 0 1024 512" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+  <linearGradient id="ivory" x1="0" y1="0" x2=".3" y2="1">
+    <stop stop-color="#fff9ed"/><stop offset=".48" stop-color="#e2e8ff"/><stop offset=".52" stop-color="#9793ca"/><stop offset="1" stop-color="#534678"/>
+  </linearGradient>
+  <linearGradient id="gold" x1=".15" y1="0" x2=".25" y2="1">
+    <stop stop-color="#fff6bc"/><stop offset=".38" stop-color="#ffbd53"/><stop offset=".5" stop-color="#ffdc85"/><stop offset=".55" stop-color="#b76143"/><stop offset="1" stop-color="#f18b50"/>
+  </linearGradient>
+  <linearGradient id="silk" x1="0" y1="0" x2=".8" y2=".85">
+    <stop stop-color="#594579"/><stop offset=".45" stop-color="#271f46"/><stop offset=".83" stop-color="#100d29"/><stop offset="1" stop-color="#522259"/>
+  </linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#06051a"/><stop offset=".58" stop-color="#210e38"/><stop offset="1" stop-color="#711944"/>
+  </linearGradient>
+  <linearGradient id="rose" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#ffd1ed"/><stop offset=".21" stop-color="#ff6cb1"/><stop offset=".64" stop-color="#fc147d"/><stop offset="1" stop-color="#a31669"/>
+  </linearGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2=".35" y2="1">
+    <stop stop-color="#edfffa"/><stop offset=".4" stop-color="#60ffff"/><stop offset="1" stop-color="#3870dc"/>
+  </linearGradient>
+  <radialGradient id="lamp">
+    <stop stop-color="#fff6dc"/><stop offset=".24" stop-color="#ff91cb"/><stop offset=".5" stop-color="#ff117f"/><stop offset="1" stop-color="#ed1684" stop-opacity="0"/>
+  </radialGradient>
+  <g id="wing">
+    <path d="M125 62L58 34 60 65 28 53 44 132 74 159 106 110Z" fill="url(#silk)" stroke="#0c081d" stroke-width="8"/>
+    <path d="M68 64L67 23 78 10 90 22 90 67" fill="url(#gold)" stroke="#0c081d" stroke-width="7"/>
+    <path d="M77 24V48M37 64L61 77" stroke="#ff429f" stroke-width="6"/>
+    <path d="M32 140L18 130 20 169 40 198 73 183 72 143Z" fill="url(#gold)" stroke="#0c081d" stroke-width="8"/>
+    <path d="M29 149L30 165 41 179" fill="none" stroke="#49eafa" stroke-width="5"/>
+    <path d="M50 143L60 194 94 225 128 245 128 202Z" fill="url(#ivory)" stroke="#0c081d" stroke-width="8"/>
+    <path d="M64 178L99 202 96 215 76 199Z" fill="#fff9ee"/>
+    <path d="M97 203L111 211 119 235 103 222Z" fill="#32254b"/>
+    <path d="M58 148L107 165 121 197 96 190 72 173Z" fill="#a3125e"/>
+    <path d="M62 151Q89 159 121 183Q88 198 62 151Z" fill="url(#rose)" stroke="#ff428d" stroke-width="5"/>
+    <path d="M74 160L114 182Q91 185 74 160Z" fill="#ffffe2"/>
+    <path d="M68 147L92 160" stroke="#ea66b7" stroke-width="4"/>
+  </g>
+  <g id="badge">
+    <path d="M94 91L52 79 58 99 97 110M92 112L64 106 71 117 101 122" fill="url(#gold)" stroke="#17102a" stroke-width="4"/>
+    <path d="M57 88L83 95" stroke="#fffdda" stroke-width="3"/>
+    <path d="M43 96L62 109 57 126 40 127Z" fill="url(#gold)" stroke="#130a24" stroke-width="5"/>
+    <circle cx="51" cy="116" r="5" fill="#ffaacb"/>
+  </g>
+  <g id="digit">
+    <path d="M109 85H119L123 90V109L119 114H109L105 109V90Z" fill="none" stroke="#fa196f" stroke-width="9"/>
+    <path d="M109 85H119L123 90V109L119 114H109L105 109V90Z" fill="none" stroke="#fff0d3" stroke-width="4"/>
+  </g>
+</defs>
+<!-- Ghostline conductor. The destination board, peak and cheek plates move together. -->
+<g stroke="#0b071a" stroke-width="8">
+  <path d="M44 114L57 183Q128 257 199 183L212 114Z" fill="url(#glass)"/>
+  <use xlink:href="#wing"/>
+  <use xlink:href="#wing" transform="translate(256 0) scale(-1 1)"/>
+  <path d="M110 201L128 188 146 201 138 233 128 245 118 233Z" fill="url(#silk)" stroke-width="5"/>
+  <path d="M118 206L128 201 138 206 128 227Z" fill="url(#blue)" stroke="none"/>
+  <path d="M109 55L113 20 128 5 143 20 147 55" fill="url(#gold)"/>
+  <path d="M128 15L137 28 128 49 119 28Z" fill="url(#rose)" stroke-width="3"/>
+  <path d="M47 116L10 70Q19 52 67 48L128 32 189 48Q237 52 246 70L209 116 127 137Z" fill="url(#ivory)"/>
+  <path d="M19 70L66 58 128 43 190 58 237 70 202 70 128 57 54 70Z" fill="#fffde9" stroke="none"/>
+  <path d="M22 78L51 90 83 69 57 106Z" fill="#ff5dac" stroke="none"/>
+  <path d="M232 78L205 90 173 69 200 106Z" fill="#4edff6" stroke="none"/>
+  <path d="M41 94L128 65 215 94 207 134 128 148 49 134Z" fill="url(#silk)"/>
+  <path d="M49 118Q128 97 207 118Q195 147 128 170Q61 147 49 118Z" fill="url(#gold)"/>
+  <path d="M54 117Q128 99 202 117L184 135 128 158 72 135Z" fill="#151027" stroke-width="4"/>
+  <path d="M68 126L120 125 128 148Z" fill="#544473" stroke="none"/>
+  <path d="M188 126L136 125 128 148Z" fill="#332951" stroke="none"/>
+  <use xlink:href="#badge"/>
+  <use xlink:href="#badge" transform="translate(256 0) scale(-1 1)"/>
+  <path d="M88 76L128 57 168 76 164 116 128 133 92 116Z" fill="url(#gold)" stroke-width="6"/>
+  <path d="M97 82L128 68 159 82 156 113 128 124 100 113Z" fill="#160d2d" stroke-width="4"/>
+  <use xlink:href="#digit"/>
+  <use xlink:href="#digit" transform="translate(28)"/>
+  <path d="M14 70L32 56 77 49M38 145L47 177M67 198L86 216" fill="none" stroke="#ff6aad" stroke-width="4"/>
+  <path d="M194 55L225 60 237 69M214 150L205 178" fill="none" stroke="#a6ffff" stroke-width="4"/>
+</g>
+<!-- Left half of the split greatcoat. Rails in the lining lead back to the core. -->
+<g transform="translate(264 0)" stroke="#0c081e" stroke-width="8">
+  <path d="M71 51L190 60 210 182 179 257 136 305 30 345 55 231 43 148Z" fill="#20153f"/>
+  <path d="M104 150L173 211 171 298 150 319 136 253 77 297Z" fill="#0c091e"/>
+  <path d="M95 112L156 166 121 272 80 305 37 334 58 228Z" fill="url(#glass)" stroke-width="5"/>
+  <path d="M136 194L105 273 77 298 99 230 117 190ZM126 250L148 204 138 259 119 282Z" stroke="none" fill="url(#rose)"/>
+  <path d="M37 326L62 191 113 170 81 280Z" fill="url(#ivory)" stroke-width="6"/>
+  <path d="M13 36L100 37 179 76 199 143 142 186 89 238 40 293 54 194 15 113Z" fill="url(#silk)"/>
+  <path d="M67 111L132 178 69 237Z" fill="#110e26" stroke-width="4"/>
+  <path d="M69 158L83 197 81 225M66 194L72 220 70 237" fill="none" stroke="#635584" stroke-width="3"/>
+  <path d="M97 126L127 165 109 191 68 120Z" fill="#9d7ca1" stroke-width="4"/>
+  <path d="M63 23L104 6 186 80 180 186 112 144 118 109 86 108Z" fill="url(#ivory)"/>
+  <path d="M105 24L181 88 184 143 160 127Z" fill="#312447" stroke-width="5"/>
+  <path d="M115 43L172 94 175 105 132 73Z" fill="url(#gold)" stroke="none"/>
+  <path d="M71 28L100 17 124 72 98 53Z" fill="#fffbed" stroke="none"/>
+  <path d="M63 26L127 109 101 108 97 78 37 74Z" fill="#8970a3" stroke="none"/>
+  <path d="M10 26Q38 17 84 40L124 86 90 112 29 115 8 72Z" fill="url(#gold)"/>
+  <path d="M14 31Q78 29 107 84L67 81 18 58Z" fill="url(#ivory)" stroke-width="5"/>
+  <path d="M23 37L67 46 87 64 43 50Z" fill="#fffcef" stroke="none"/>
+  <path d="M16 73L75 91 94 90 75 104 20 89Z" fill="#341c3d" stroke="none"/>
+  <path d="M28 83L66 95" stroke="#ff61ac" stroke-width="5"/>
+  <path d="M18 99L73 116 74 132 33 124Z" fill="url(#gold)" stroke-width="5"/>
+  <path d="M29 124L34 152M42 128L48 159M57 132L63 164" stroke="#f9ad5d" stroke-width="6"/>
+  <path d="M66 108L90 79 115 108 90 133Z" fill="url(#gold)" stroke-width="6"/>
+  <path d="M77 107L90 91 103 107 90 121Z" fill="url(#rose)" stroke-width="4"/>
+  <path d="M46 288L64 253 136 188 164 166" stroke="#f0aa62" fill="none" stroke-width="6"/>
+  <path d="M74 267L127 212M71 286L126 227" stroke="#62dbff" fill="none" stroke-width="3"/>
+  <path d="M80 262L80 274M90 253L90 263M100 241L100 252M110 230L110 241" stroke="#87daff" stroke-width="4"/>
+  <path d="M90 135Q85 187 138 187" fill="none" stroke="#cc7d4c" stroke-width="5"/>
+  <path d="M89 139Q91 181 132 184" fill="none" stroke="#fff0ab" stroke-width="2.5"/>
+  <circle cx="107" cy="169" r="7" fill="#ffe28f" stroke-width="3"/>
+  <path d="M10 42L15 72 32 88M48 267L56 193M37 329L47 293" fill="none" stroke="#ff62b7" stroke-width="5"/>
+  <path d="M169 222L165 263 149 283" stroke="#e4cdff" stroke-width="4" fill="none"/>
+</g>
+<!-- Art Deco signal towers fan out like six separate wings. -->
+<g transform="translate(496 0)" stroke="#0b071a" stroke-width="7">
+  <path d="M44 5V57" stroke-width="11"/>
+  <path d="M44 5V43" stroke="#ff4ea2" stroke-width="4"/>
+  <path d="M12 108L12 75 24 65 24 43 43 24 72 46 72 80 94 92 89 230 46 280 9 239Z" fill="url(#silk)"/>
+  <path d="M31 49L43 35 63 50 63 81 35 74Z" fill="url(#gold)" stroke-width="4"/>
+  <path d="M44 43V74" stroke="#3f2044" stroke-width="5"/>
+  <path d="M18 88L44 66 82 96 45 94Z" fill="url(#ivory)" stroke-width="4"/>
+  <path d="M11 104L42 81 96 104 93 119 44 101 11 128Z" fill="url(#gold)" stroke-width="5"/>
+  <path d="M18 132L43 111 85 126 83 201 60 230 43 221 21 188Z" fill="#100d2b" stroke-width="3"/>
+  <path d="M45 110L46 241 72 212 74 121Z" fill="#443468" stroke="none"/>
+  <path d="M23 137L33 129M23 151L33 143M23 165L33 157M23 180L33 172M23 193L33 185" stroke="#ff65a6" stroke-width="6"/>
+  <path d="M54 131L74 139M54 145L74 153M54 174L73 182M54 188L73 196" stroke="#6be9ff" stroke-width="6"/>
+  <path d="M54 159L74 167M54 202L63 206" stroke="#ffcb83" stroke-width="5"/>
+  <path d="M11 198L45 229 91 206 43 268Z" fill="url(#ivory)" stroke-width="5"/>
+  <path d="M42 106L44 213M11 101L12 168M21 65L30 58" stroke="#ff69a2" stroke-width="4"/>
+  <path d="M87 131L86 185" stroke="#86f2ff" stroke-width="4"/>
+</g>
+<!-- A city cell suspended in a brass compass. -->
+<g transform="translate(616 0)" stroke="#0b071a" stroke-width="8">
+  <path d="M92 5L165 61 179 92 158 133 92 179 24 132 5 92 18 62Z" fill="url(#gold)"/>
+  <path d="M92 23L153 68 161 93 142 127 92 159 40 127 22 93 31 68Z" fill="#130c2e" stroke-width="5"/>
+  <path d="M31 84L45 66 91 35 139 66 153 84M43 118L92 150 141 118" fill="none" stroke="#e2348c" stroke-width="5"/>
+  <circle cx="92" cy="92" r="56" fill="url(#lamp)" stroke="none"/>
+  <path d="M47 86L92 62 138 86 134 116 92 141 51 116Z" fill="#7f2595" stroke-width="5"/>
+  <path d="M47 86L92 109 138 86 92 62Z" stroke="#d7ffff" fill="url(#blue)" stroke-width="3"/>
+  <path d="M51 94L90 114 90 134 54 114Z" stroke="none" fill="url(#rose)"/>
+  <path d="M97 115L133 96 130 112 97 132Z" stroke="none" fill="#47a6e0"/>
+  <path d="M69 94V66L80 61 80 46 93 34 106 46 106 70 118 66V93L93 105Z" fill="#3b2068" stroke-width="5"/>
+  <path d="M71 91V69L82 65V95M85 48L93 41V101L85 97Z" stroke="none" fill="#ff4ba5"/>
+  <path d="M89 50V87M103 51V95M113 73V88" stroke="#fffedb" stroke-width="4"/>
+  <path d="M91 20L96 34 109 39 96 42 91 56 88 43 76 39 88 34Z" fill="white" stroke="none"/>
+  <path d="M14 92L23 82 29 92 23 103ZM154 92L162 81 170 92 162 104Z" fill="url(#blue)" stroke-width="3"/>
+</g>
+<!-- Jointed white gloves with ticket-punch cuffs. -->
+<defs>
+  <g id="finger" stroke="#0c081e" stroke-width="6">
+    <path d="M0 81L-1 18 5 4Q11 -1 20 5L25 18 25 75 14 88Z" fill="url(#ivory)"/>
+    <path d="M1 32L23 29M2 54L22 50" stroke-width="5"/>
+    <path d="M6 12L10 8 18 11M6 37L6 46" fill="none" stroke="white" stroke-width="4"/>
+    <path d="M19 15L19 25M18 35L18 43" stroke="#847ca8" stroke-width="4"/>
+  </g>
+  <g id="knuckle" stroke="#0c081e" stroke-width="6">
+    <path d="M-3 15L5 1 22 3 29 17 25 47 18 55 1 49Z" fill="url(#ivory)"/>
+    <path d="M1 29L24 34" stroke-width="5"/>
+    <path d="M4 18L10 9 19 10" stroke="#fffcea" stroke-width="5" fill="none"/>
+    <path d="M7 36L18 39 16 46 6 44Z" fill="#544665" stroke="none"/>
+  </g>
+  <g id="wrist" stroke="#0c081e" stroke-width="8">
+    <path d="M31 119L116 117 124 172 93 187 44 179 26 157Z" fill="url(#silk)"/>
+    <path d="M29 147L72 161 119 144 117 166 75 180 31 170Z" fill="url(#gold)" stroke-width="5"/>
+    <path d="M41 162L74 172 100 162" stroke="#fff3b1" stroke-width="3" fill="none"/>
+    <path d="M29 137L29 111 107 108 126 138 81 158Z" fill="url(#ivory)"/>
+    <path d="M55 138L78 144 107 135" fill="none" stroke="#f34296" stroke-width="6"/>
+  </g>
+  <g id="open" stroke="#0c081e" stroke-width="7">
+    <use xlink:href="#wrist"/>
+    <use xlink:href="#finger" transform="translate(6 38) rotate(-12) scale(.93 .85)"/>
+    <use xlink:href="#finger" transform="translate(32 17) rotate(-6)"/>
+    <use xlink:href="#finger" transform="translate(64 4) scale(1 1.1)"/>
+    <use xlink:href="#finger" transform="translate(99 14) rotate(7)"/>
+    <path d="M19 88L43 76 96 72 115 84 110 128 78 148 43 134 25 117Z" fill="url(#ivory)"/>
+    <path d="M33 95L69 81 106 93 93 126 73 136 48 125Z" fill="url(#silk)" stroke-width="4"/>
+    <path d="M48 107L70 88 91 105 70 127Z" fill="url(#gold)" stroke-width="4"/>
+    <path d="M59 107L70 97 81 106 70 118Z" fill="#ff3394" stroke="none"/>
+    <path d="M88 128L100 101 124 76 140 72 152 87 144 107 117 132 100 137Z" fill="url(#ivory)"/>
+    <path d="M106 99L132 115M119 89L134 80" stroke-width="5"/>
+    <path d="M113 98L127 83" stroke="white" stroke-width="5"/>
+    <path d="M13 54L20 76M25 94L34 114 48 125" stroke="#ff79bc" stroke-width="4" fill="none"/>
+  </g>
+  <g id="closed" stroke="#0c081e" stroke-width="7">
+    <use xlink:href="#wrist"/>
+    <path d="M12 77L37 49 96 54 133 80 119 122 86 144 47 133 22 117Z" fill="url(#silk)"/>
+    <use xlink:href="#knuckle" transform="translate(9 54) rotate(-6)"/>
+    <use xlink:href="#knuckle" transform="translate(37 43)"/>
+    <use xlink:href="#knuckle" transform="translate(67 40)"/>
+    <use xlink:href="#knuckle" transform="translate(98 48) rotate(5)"/>
+    <path d="M132 73Q149 87 136 115L113 136 66 126 55 105 68 94 103 94 116 70Z" fill="url(#ivory)"/>
+    <path d="M95 98L99 130M119 78L135 94" stroke-width="6"/>
+    <path d="M66 107L72 102 86 103M109 99L117 86" stroke="white" stroke-width="5" fill="none"/>
+    <path d="M13 71L19 99 42 122" stroke="#ff7dc0" stroke-width="5" fill="none"/>
+  </g>
+</defs>
+<use xlink:href="#open" transform="translate(0 288)"/>
+<use xlink:href="#closed" transform="translate(504 304)"/>
+<g transform="translate(680 304)">
+  <use xlink:href="#finger" transform="translate(102 4) rotate(4) scale(1 1.1)"/>
+  <use xlink:href="#closed" transform="translate(0 30) scale(1 .83)"/>
+  <path d="M99 52L123 53 122 78 100 84Z" fill="url(#ivory)" stroke="#0b071a" stroke-width="5"/>
+  <path d="M105 55L117 56" stroke="white" stroke-width="5"/>
+</g>
+</svg>

@@ -461,6 +461,7 @@ func _load_arena(cell: Dictionary) -> void:
 	arena.position = ARENA_ORIGIN
 	arena.add_child(preload("res://tests/floor_grid.gd").ring_body(Vector2i.ZERO,cell.size))
 	_world().add_child(arena)
+	terrain.enter_arena(arena)
 	if arena.has_node("Rim"):
 		routes.pending_rims.append(arena.get_node("Rim"))
 	_relocate(arena.get_node("PlayerStart").global_position)
@@ -479,6 +480,7 @@ func _enter_arena(id: String) -> void:
 	alive.append(boss)
 	history.append({"round":Run.round_num,"boss":id,"spot":newest,"theme":cell.theme,"layout":cell.name,"cells":[cell.id]})
 	_banner(boss.display_name.to_upper(),CellDB.BossCells.SPECS[id][1].to_upper())
+	_player().get_node("Camera2D").frame_boss(boss)
 	phase = Phase.FIGHT
 	music.fight(id)
 
@@ -486,6 +488,7 @@ func _enter_arena(id: String) -> void:
 func _leave_arena() -> void:
 	while _player()._vaulting:
 		await get_tree().physics_frame
+	terrain.leave_arena()
 	_relocate(return_position,return_piece)
 	arena.queue_free()
 	arena = null
@@ -752,6 +755,12 @@ func _round_cleared() -> void:
 	Run.mastery.save()
 	events.finish(true)
 	stations.end_round()
+	if arena:
+		# Make the victory lap safe even if the chest lands under a red light.
+		for lamp in arena.get_children():
+			if lamp is CellBuilder.PatternLight:
+				lamp.set_grid(false,"pink")
+		terrain.clear_hazards()
 	if not arena:
 		var earned := _challenge_pay(layout.pieces[newest].get("unlocks",[]))
 		if earned>0:
@@ -1138,7 +1147,22 @@ func _draw_banner(c: Control) -> void:
 		c.draw_string_outline(font,pos,line,HORIZONTAL_ALIGNMENT_CENTER,view.x,20,6,Color(0,0,0,a))
 		c.draw_string(font,pos,line,HORIZONTAL_ALIGNMENT_CENTER,view.x,20,Color(1,.85,.95,a))
 		return
+	if phase==Phase.FIGHT and districts.active=="zero" and is_instance_valid(districts.field):
+		districts.field.draw_arrival(c,_banner_text,_banner_sub,_banner_t)
+		return
 	var display := preload("res://scripts/metro_ui.gd").font()
+	if arena and arena.has_node("Stage") and phase==Phase.FIGHT:
+		# Keep the middle clear during the opening camera move and first tell.
+		var stage = arena.get_node("Stage")
+		var hue: Color = stage.LIGHTS[stage.arena][0]
+		var at := Vector2(view.x*.044,view.y*.27)
+		a *= smoothstep(2.32,2.75,_banner_t)
+		c.draw_line(at-Vector2(16,47),at+Vector2(-16,42),Color(hue,a),5)
+		c.draw_string_outline(display,at,_banner_text,0,-1,46,8,Color(0,0,0,a))
+		c.draw_string(display,at,_banner_text,0,-1,46,Color(hue,a))
+		c.draw_string_outline(font,at+Vector2(0,34),_banner_sub,0,-1,21,6,Color(0,0,0,a))
+		c.draw_string(font,at+Vector2(0,34),_banner_sub,0,-1,21,Color(1,.9,.96,a))
+		return
 	var accent: Color = events.EVENTS[events.active][2] if events.active!="" else Color(1,.3,.75)
 	if districts.active!="":
 		accent = districts.DATA[districts.active][1]

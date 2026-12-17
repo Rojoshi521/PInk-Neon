@@ -16,16 +16,18 @@ static func mark(kind: String,pos: Vector2,lift: float,name: String) -> Dictiona
 
 static func collect(d) -> Array:
 	var out := []
+	var terrain = d.terrain
+	for t in terrain.tiles.values():
+		if t.kind in ["clinic","garden"]:
+			out.append(mark("supply",terrain.world_center(t.key),t.lift,"Healing station" if t.kind=="clinic" else "Regenerative garden"))
+			out[-1].surface = t.kind
+		var warn: bool = terrain.Tile.warning(t,terrain.clock)
+		if terrain.damage(t)>0 or warn or t.heat>.4:
+			var label := "Live current" if t.charge>terrain.clock else ("Burning oil" if t.burn>terrain.clock else ("Power warning" if warn else "Hot metal"))
+			out.append(mark("hazard",terrain.world_center(t.key),t.lift,label))
+			out[-1].surface = t.kind
 	if not d.arena:
 		var field = d.terrain
-		for t in field.tiles.values():
-			if t.kind in ["clinic","garden"]:
-				out.append(mark("supply",field.center(t.key),t.lift,"Healing station" if t.kind=="clinic" else "Regenerative garden"))
-				out[-1].surface = t.kind
-			var warn: bool = t.kind=="shock" and fmod(field.clock,field.PERIOD)>=field.WARNING
-			if field.damage(t)>0 or warn or t.heat>.4:
-				out.append(mark("hazard",field.center(t.key),t.lift,"Live current" if t.charge>field.clock else ("Burning oil" if t.burn>field.clock else ("Power warning" if warn else "Hot metal"))))
-				out[-1].surface = t.kind
 		for station in d.routes.stations:
 			out.append(mark("subway" if station.visited else "station",station.pos,station.lift,
 				"M%02d  /  %s" % [station.id,"Connected" if station.visited else "Unvisited"]))

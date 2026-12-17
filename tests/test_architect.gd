@@ -64,10 +64,18 @@ func _run():
 	while d.phase!=d.Phase.FIGHT: await process_frame
 	var b = d.alive[0]
 	assert(b.boss_id=="architect" and b.sprite.parts.size()==14)
+	for part in b.sprite.parts.values():
+		assert(part.texture==b.sprite.ATLAS and part.region_enabled)
+		assert(Rect2(Vector2.ZERO,part.texture.get_size()).encloses(part.region_rect))
+	for i in 76: await physics_frame
+	assert(b.action=="arrival" and b.sprite.open>0. and b.sprite.open<1.)
+	assert(host.field.overlay.get_shader_parameter("clock_extent").x>0.)
+	await _snap("architect_arrival")
 	d._relocate(d.arena.global_position+d.CellBuilder.tile_pos(5.7,5.7))
 	d._banner_t = 0
-	for i in 115: await physics_frame
+	for i in 39: await physics_frame
 	assert(b.action=="columns")
+	assert(b.sprite.open==1. and b.sprite.parts.palm0.region_rect.position==b.sprite.REGIONS.fist.position*3.)
 	await _snap("architect")
 	for move in ["columns","zoning","fold","erase"]:
 		b._cast(move)
@@ -89,7 +97,12 @@ func _run():
 	b.health = b.max_health*.49
 	while not b.phase_two: await physics_frame
 	assert(b.action=="rebuild")
-	for i in 108: await physics_frame
+	# Sample the boss clock, including when a slow effect is active.
+	while b.action=="rebuild" and b.elapsed<b.LENGTH.rebuild*.45:
+		await physics_frame
+	print("Core reveal ",b.action," ",b.elapsed," ",b.sprite.expose)
+	assert(b.sprite.split and b.sprite.expose>.9)
+	assert(b.sprite.parts.core0.scale.x>1./12.)
 	await _snap("architect_core")
 	var start = b.health
 	b.hit(200,b.global_position,Vector2.UP,{})

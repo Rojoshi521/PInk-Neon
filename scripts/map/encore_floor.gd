@@ -19,6 +19,7 @@ func _draw() -> void:
 			var p := pos(t)
 			var dark := Color("23243a")
 			if arena=="rummage": dark = Color("383337")
+			if arena=="toxolotl": dark = Color("102632")
 			if (x+y)%2: dark = dark.lightened(.06)
 			if arena=="crescendo":
 				dark = Color("181022") if x in [1,2,4,5,6] and y%5<3 else Color("cec4b9")
@@ -26,6 +27,10 @@ func _draw() -> void:
 			draw_polyline(diamond(p,.99),Color(DARK,.8),3,true)
 			match arena:
 				"crescendo":
+					# Ivory bevel and ebony lip along the playable keys.
+					var edge := diamond(p,.94)
+					draw_polyline([edge[1],edge[2],edge[3]],Color(DARK,.48),10,true)
+					draw_polyline([edge[3],edge[0],edge[1]],Color(WHITE,.28),5,true)
 					var id := KEYS.find(t)
 					if id>=0:
 						var c: Color = KEY_COLORS[id]
@@ -34,7 +39,9 @@ func _draw() -> void:
 						draw_polyline(diamond(p,.58),c if not disabled.has(t) else STEEL_GREY,6,true)
 						draw_string(ThemeDB.fallback_font,p-Vector2(54,-13),["!","»","+","Ⅱ","○","♥"][id],HORIZONTAL_ALIGNMENT_CENTER,108,38,c)
 					else:
-						draw_line(p+Vector2(-115,0),p-Vector2(0,58),Color(GOLD,.45),3,true)
+						draw_line(p+Vector2(-115,0),p-Vector2(0,58),Color(GOLD,.54),3,true)
+						if y in [0,8]:
+							draw_polyline(diamond(p,.16),Color(GOLD,.72),5,true)
 				"rummage":
 					if t in BINS: _bin(p)
 					else:
@@ -57,7 +64,11 @@ func _draw() -> void:
 						draw_polyline([p+Vector2(-29,4),p+Vector2(0,-11),p+Vector2(29,4)],GOLD,7)
 				"toxolotl":
 					if not deck(t):
+						draw_colored_polygon(diamond(p,.84),Color("0c4048"))
 						draw_polyline(diamond(p,.86),Color(CYAN,.21),3)
+						for j in 3:
+							var at := p+Vector2(0,j*15-15)
+							draw_arc(at,34+j*12,.38,1.48,12,Color(CYAN,.21),3,true)
 	if arena in ["sold_out","rummage"]:
 		_floor_badge(hue)
 	if arena=="toxolotl":

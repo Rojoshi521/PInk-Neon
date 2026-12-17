@@ -41,8 +41,7 @@ func populate(field, block: Node2D, map_seed: int):
 
 
 static func put(stamps: Array, key: Vector2i, kind: String, lift: float) -> Dictionary:
-	var tile := {"key":key,"kind":kind,"lift":lift,"axis":Vector2i.RIGHT,
-		"heat":0.,"burn":0.,"spread":0.,"charge":0.}
+	var tile := preload("res://scripts/map/terrain_tile.gd").create(key,kind,lift)
 	stamps.append(tile)
 	return tile
 

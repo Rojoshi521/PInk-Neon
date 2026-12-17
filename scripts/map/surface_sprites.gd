@@ -35,6 +35,10 @@ static func draw(c: Node2D, t: Dictionary, p: Vector2, time: float, warn: bool, 
 			if dx>0.:
 				c.draw_texture_rect_region(ATLAS,Rect2(-108,-68,dx,136),Rect2(src+Vector2(432-dx*2,0),Vector2(dx*2,272)))
 		"water":
+			if warn and t.get("wired",false):
+				var pulse := .5+.5*sin(time*16.)
+				c.draw_rect(Rect2(-93,-93,186,186),Color(HOT,.22+.23*pulse))
+				c.draw_circle(Z,70+pulse*13,HOT.lerp(Color.WHITE,pulse),false,6,true)
 			for i in 5:
 				var f := fposmod(local*.66+i*.39,1.)
 				var at := Vector2(sin(i*8.3)*55,cos(i*2.7)*50)

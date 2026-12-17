@@ -374,6 +374,7 @@ static func district_entries() -> Array:
 			var event: Array = preload("res://scripts/run/district_event.gd").DATA[id]
 			rows = [["Entry",info[4]],["Challenge",info[5]],[event[0],event[2]],["Reward",info[6]]]
 			if id=="zero":
+				rows.append(["Ghostline","When the city erased District 00, its architect saved one cell inside his chest. Every night he rides the black subway back to rebuild it."])
 				rows.append(["The Architect","Leave the striped tiles before the lines close. Enter the safe block during Erasure. Deal 180 damage in four seconds during Rebuild to stun the Architect and double your damage."])
 			if id=="zero" and not Run.ghost_riders.is_empty():
 				rows.append(["Recovered fragment","The last train stops at 00:00."])

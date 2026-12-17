@@ -33,6 +33,8 @@ func _ready():
 	super._ready()
 	player = get_tree().get_first_node_in_group("player")
 	player.get_node("Camera2D").frame_boss(self)
+	if arena.has_node("Stage"):
+		arena.get_node("Stage").boss = self
 	_set_state(State.CHASE)
 	nameplate.hide()
 	plan.name = "Blueprint"

@@ -39,9 +39,12 @@ static func cell(key: String, data: Array) -> Dictionary:
 				"zero": c.special[p] = "marble" if (x+y)%3==0 else "plate"
 	# Keep the Skyway lanes and corner gates clear of solid fixtures.
 	if key=="sky": return c
-	var fixture: String = {"sakura":"Streetlamp","meat":"Flood","net":"Pylon","club":"Spot","growth":"Halo","zero":"Twin"}[key]
-	for xy in [Vector2(.3,4),Vector2(4,.3),Vector2(8,4),Vector2(4,8)]:
-		c.props.append([fixture,xy.x,xy.y,0,xy.x>xy.y])
+	if key=="zero":
+		c.props.append_array(CB.CellDB.BossCells.Terrain.lamps(key))
+	else:
+		var fixture: String = {"sakura":"Streetlamp","meat":"Flood","net":"Pylon","club":"Spot","growth":"Halo"}[key]
+		for xy in [Vector2(.3,4),Vector2(4,.3),Vector2(8,4),Vector2(4,8)]:
+			c.props.append([fixture,xy.x,xy.y,0,xy.x>xy.y])
 	var kit: String = {"sakura":"bench","meat":"cargo","net":"power","club":"booth","growth":"cooler","zero":"case"}[key]
 	for xy in [Vector2(.35,.35),Vector2(7.9,.35),Vector2(.35,7.9)]:
 		c.props.append(["kit:"+kit,xy.x,xy.y,1,int(xy.x>xy.y)])
@@ -55,7 +58,8 @@ func _ready():
 	for lamp in get_tree().get_nodes_in_group("light_fixture"):
 		if get_parent().is_ancestor_of(lamp) and lamp.has_method("set_grid"):
 			lamps.append(lamp)
-			lamp.set_grid(false,{"sakura":"pink","meat":"red","net":"blue","club":"purple","growth":"green","zero":"blue"}[id])
+			if id!="zero":
+				lamp.set_grid(false,{"sakura":"pink","meat":"red","net":"blue","club":"purple","growth":"green"}[id])
 	add_child(scenery)
 	add_child(ambience)
 	if id=="sky":
@@ -90,15 +94,21 @@ func _ready():
 uniform sampler2D image:hint_screen_texture,filter_nearest;
 uniform vec2 rider;
 uniform vec3 neon: source_color;
+uniform vec2 clock_center;
+uniform vec2 clock_extent;
 void fragment(){
  vec2 uv=SCREEN_UV;
+ // Keep the clock, hands and face clear of the district's scan distortion.
+ vec2 dial=(uv-clock_center)/max(clock_extent,vec2(.00001));
+ float signal=1.-smoothstep(.84,1.16,length(dial));
  float band=step(.975,sin(uv.y*112.+TIME*5.));
- uv.x+=.004*band*sin(TIME*12.);
+ uv.x+=.004*band*sin(TIME*12.)*(1.-signal);
  vec3 rgb=texture(image,uv).rgb;
  float v=dot(rgb,vec3(.3,.6,.1));
  float distance_to_rider=length((SCREEN_UV-rider)*vec2(2304.,1080.));
  float mask=1.-smoothstep(65.,105.,distance_to_rider);
- COLOR=vec4(mix(vec3(v),rgb+neon*.21,mask),1.);
+ // The dial restores colour locally, leaving the rest of District 00 drained.
+ COLOR=vec4(mix(mix(vec3(v),rgb,signal),rgb+neon*.21,mask),1.);
 }"""
 		overlay.set_shader_parameter("neon",Run.CHARACTERS[Run.character].accent)
 		rect.material = overlay
@@ -167,6 +177,13 @@ func _process(delta):
 	match id:
 		"zero":
 			overlay.set_shader_parameter("rider",(actor.get_global_transform_with_canvas().origin-Vector2(0,78))/get_viewport_rect().size)
+			if host.d.alive:
+				var rig = host.d.alive[0].sprite
+				var canvas: Transform2D = rig.get_global_transform_with_canvas()
+				var view := get_viewport_rect().size
+				var radius := Vector2(112.,99.)*(1.14 if rig.split else 1.)
+				overlay.set_shader_parameter("clock_center",canvas*rig.HUB/view)
+				overlay.set_shader_parameter("clock_extent",canvas.get_scale()*radius/view)
 		"club":
 			for i in dancers.size(): dancers[i].rotation = .17*sin(TAU*elapsed*2.+i)
 		"growth":
@@ -242,6 +259,34 @@ func _draw():
 			draw_line(aim-1600*dir,aim+1600*dir,Color.WHITE if fire else tint,20 if fire else 5)
 	draw_set_transform(Vector2.ZERO)
 	event.draw(self)
+
+
+func draw_arrival(c: Control, title: String, line: String, remaining: float):
+	# Three stops light up as the chips take their places on the clock.
+	const Metro = preload("res://scripts/metro_ui.gd")
+	var t := 3.5-remaining
+	if t>=1.7: return
+	var view := c.get_viewport_rect().size
+	var scale_factor := minf(1.,view.x/1640.)
+	var slide := smoothstep(0.,.24,t)-smoothstep(1.42,1.7,t)
+	var at := Vector2(view.x*.035-(1.-slide)*570.,view.y*.235)
+	c.draw_set_transform(at,0.,Vector2.ONE*scale_factor)
+	var plate := PackedVector2Array([Vector2.ZERO,Vector2(482,0),Vector2(500,18),
+		Vector2(500,111),Vector2(482,129),Vector2(0,129),Vector2.ZERO])
+	c.draw_colored_polygon(plate,Color("100b20f2"))
+	c.draw_polyline(plate,Metro.INK,11.,true)
+	c.draw_polyline(plate,Metro.PINK,2.,true)
+	c.draw_rect(Rect2(0,0,9,129),Metro.PINK)
+	c.draw_circle(Vector2(67,59),40,Metro.ROUTE[2])
+	c.draw_circle(Vector2(67,59),36,Metro.INK)
+	var font := Metro.font()
+	c.draw_string(font,Vector2(26,71),"00",HORIZONTAL_ALIGNMENT_CENTER,82,38,Metro.ROUTE[2])
+	c.draw_string(font,Vector2(126,58),title,HORIZONTAL_ALIGNMENT_LEFT,-1,34,Metro.WHITE)
+	c.draw_string(font,Vector2(128,89),line,HORIZONTAL_ALIGNMENT_LEFT,-1,20,Metro.ROUTE[1])
+	c.draw_line(Vector2(125,109),Vector2(472,109),Metro.PINK,3.)
+	for i in 3:
+		Metro.stop(c,Vector2(140+157*i,109),Metro.ROUTE[2] if t>.28+i*.33 else Color("655779"),7.)
+	c.draw_set_transform(Vector2.ZERO)
 
 
 func draw_event(c: Control):

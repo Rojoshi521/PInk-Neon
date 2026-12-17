@@ -1,8 +1,20 @@
 extends AnimatedSprite2D
-## The Regent of District 00. Pixel parts are drawn once, then posed on the boss clock.
-const PALETTE := [Color("060610"),Color("19182b"),Color("353347"),Color("67647a"),Color("aca9bf"),Color("e6e4f5"),Color.WHITE]
-static var plates := {}
-var sheet: Image
+## District 00's conductor builds the city from a single floating cell.
+## The atlas is drawn at 12 px per rig unit, with separate mirrored pairs.
+const ATLAS = preload("res://art/architect/ghostline.svg")
+const REGIONS := {
+	"mask":Rect2(0,0,256,256), "mantle":Rect2(264,0,224,352),
+	"spire":Rect2(496,0,104,288), "core":Rect2(616,0,184,184),
+	"palm":Rect2(0,288,160,192), "fist":Rect2(504,304,160,192),
+	"point":Rect2(680,304,160,192)
+}
+const INK := Color("10091f")
+const ROSE := Color("ff278d")
+const ICE := Color("52f6ff")
+const GOLD := Color("ffc565")
+const HOT := Color("fff3ce")
+const HUB := Vector2(0,-80)
+const Blend = preload("res://scripts/pose_blend.gd")
 var parts := {}
 var time := 0.
 var outgoing := {}
@@ -12,109 +24,40 @@ var progress := 0.
 var split := false
 var look := 0.
 var burst := 0.
-var core_angle := 0.
+var open := 0.
+var expose := 0.
+var charge := 0.
+var collapse := 0.
+var sparks := Node2D.new()
 
-func _rect(x:int,y:int,w:int,h:int,c:int):
-	sheet.fill_rect(Rect2i(x,y,w,h),PALETTE[c])
-
-func _poly(points: Array, c: int):
-	var poly := PackedVector2Array()
-	for i in range(0,points.size(),2):
-		poly.append(Vector2(points[i],points[i+1]))
-	for y in sheet.get_height():
-		var xs := []
-		for i in poly.size():
-			var a := poly[i-1]
-			var b := poly[i]
-			if (a.y<=y)!=(b.y<=y):
-				xs.append(roundi(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y)))
-		xs.sort()
-		for i in range(0,xs.size(),2):
-			_rect(xs[i],y,xs[i+1]-xs[i]+1,1,c)
-
-func _save(id: String):
-	plates[id] = ImageTexture.create_from_image(sheet)
-
-func _paint():
-	sheet = Image.create(54,80,false,Image.FORMAT_RGBA8)
-	# Porcelain shoulder, lapel and a robe tapering into hanging data strips.
-	_poly([2,4,26,10,49,1,53,20,38,24,30,43,42,77,20,67,9,79,13,45,3,27],0)
-	_poly([5,8,26,14,46,5,47,16,30,28,19,57,12,69,16,43,8,29],2)
-	_poly([7,12,20,22,27,26,18,48,18,38,11,32],1)
-	_poly([4,5,26,13,48,3,51,17,35,19,20,32,13,24],4)
-	_poly([4,5,26,12,48,3,43,10,25,18],6)
-	_poly([26,18,44,11,37,16,22,24],1)
-	_poly([12,15,21,19,14,20,9,14],5)
-	_poly([9,27,14,30,18,48,12,41],4)
-	_poly([20,40,32,26,28,41,37,70,24,62],1)
-	_poly([27,47,35,65,30,62],3)
-	for i in 4:
-		_rect(14+i*3,47+i*3,1,15-i*2,5 if i==0 else 3)
-		_rect(14+i*3,64+i*3,1,2,6)
-	_rect(7,8,3,4,0)
-	_rect(8,8,1,2,6)
-	_save("mantle")
-	sheet = Image.create(46,55,false,Image.FORMAT_RGBA8)
-	_poly([2,14,13,20,23,10,33,20,43,14,40,36,31,46,23,54,15,46,6,36],0)
-	for i in 5:
-		var x: int = [6,14,21,28,36][i]
-		var y: int = [11,6,1,6,11][i]
-		_rect(x-2,y,7,24-y,0)
-		_rect(x,y+1,4,21-y,4)
-		_rect(x,y+1,2,21-y,6)
-		_rect(x+1,y+4,1,5,1)
-	_poly([4,16,23,24,42,16,39,31,23,51,7,31],4)
-	_poly([4,16,23,24,23,50,8,31],5)
-	_poly([5,18,23,25,41,18,36,29,23,38,10,29],0)
-	_poly([11,26,23,27,35,26,23,34],6)
-	_poly([15,35,21,40,21,46],2)
-	_poly([31,35,25,40,25,46],1)
-	_rect(22,39,2,9,0)
-	_save("mask")
-	sheet = Image.create(23,62,false,Image.FORMAT_RGBA8)
-	_poly([0,0,22,9,21,46,16,44,15,58,12,55,11,61,6,57,6,38,1,32],0)
-	_poly([2,4,19,11,18,42,13,38,10,54,8,34,4,30],2)
-	_poly([2,4,19,11,16,15,3,8],5)
-	_rect(5,12,2,16,4)
-	_rect(10,16,5,12,1)
-	for j in 5: _rect(11,17+j*2,3,1,5 if j%3==0 else 3)
-	_rect(17,19,1,19,6)
-	_save("spire")
-	for pose in ["palm","fist","point"]:
-		sheet = Image.create(31,40,false,Image.FORMAT_RGBA8)
-		_poly([3,16,26,12,30,23,22,36,14,39,4,31],0)
-		_poly([5,18,25,15,27,23,20,34,13,35,6,29],4)
-		_poly([7,21,23,16,21,29,14,33,8,28],1)
-		_poly([11,24,16,20,20,24,16,29],6)
-		for i in 4:
-			var y: int = [7,2,0,5][i] if pose=="palm" or (pose=="point" and i==2) else 12
-			var x := 2+i*6
-			_rect(x,y,6,21-y,0)
-			_rect(x+1,y+1,4,18-y,4)
-			_rect(x+1,y+1,2,16-y,6)
-			_rect(x+1,y+5,4,1,1)
-		_poly([20,23,28,14,30,17,29,25,21,32,18,30],0)
-		_poly([21,24,28,17,27,24,21,29],5)
-		_save(pose)
-	sheet = Image.create(31,31,false,Image.FORMAT_RGBA8)
-	for i in [15,13,10,8,4]:
-		_poly([15,15-i,15+i,15,15,15+i,15-i,15],{15:0,13:6,10:3,8:0,4:6}[i])
-	_save("core")
 
 func _ready():
-	if plates.is_empty(): _paint()
 	scale = Vector2.ONE*2.5
-	for key in ["spire","mantle","palm","mask","core"]:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for key in ["spire","mantle","mask","palm","core"]:
 		var count := 6 if key=="spire" else (4 if key=="palm" else (2 if key=="mantle" else 1))
 		for i in count:
 			var part := Sprite2D.new()
 			part.name = key+str(i)
-			part.texture = plates[key]
+			part.texture = ATLAS
+			part.region_enabled = true
+			part.region_filter_clip_enabled = true
 			part.use_parent_material = true
 			part.flip_h = i%2==1
 			add_child(part)
 			parts[part.name] = part
+			_plate(part,key)
+	sparks.name = "Signal"
+	sparks.draw.connect(_signal)
+	add_child(sparks)
 	pose("arrival",0.,false,0.,0.)
+
+
+func _plate(part: Sprite2D, key: String):
+	var r: Rect2 = REGIONS[key]
+	part.region_rect = Rect2(r.position*3.,r.size*3.)
+	part.scale = Vector2.ONE/12.
+
 
 func pose(action: String, ratio: float, phase_two: bool, direction: float, delta: float):
 	time += delta
@@ -129,87 +72,178 @@ func pose(action: String, ratio: float, phase_two: bool, direction: float, delta
 	split = phase_two
 	look = lerpf(look,clampf(direction,-1.,1.),1.-exp(-8.*delta))
 	burst = maxf(0.,burst-delta*4.)
-	var hover := 3.*sin(time*2.7)
-	var opening := 1.-smoothstep(0.,.88,progress) if action=="arrival" else 0.
-	var collapse := progress if action=="defeat" else 0.
-	var expose := sin(progress*PI) if action=="rebuild" else 0.
-	var charge := sin(progress*PI) if action in ["columns","zoning","erase","fold"] else 0.
-	var bow := 12. if action=="stunned" else 0.
-	var lift := hover+12.*opening+bow+7.*burst
+	open = smoothstep(.12,.88,progress) if action=="arrival" else 1.
+	collapse = progress if action=="defeat" else 0.
+	expose = sin(progress*PI) if action=="rebuild" else 0.
+	charge = sin(progress*PI) if action in ["columns","zoning","erase","fold"] else 0.
+	var bow := 11. if action=="stunned" else 0.
+	var lift := 2.3*sin(time*2.7)+bow+5.*burst
 	var spread := 1. if split else 0.
+	# Towers rise from the track in three pairs and fan out for phase II.
 	for i in 6:
 		var s := -1 if i%2==0 else 1
 		var n := floori(i/2.)
-		var wing = parts["spire"+str(i)]
-		wing.position = Vector2(s*(30+n*10+expose*14+spread*5+charge*3),-76+n*12-lift*.45+sin(time*3+n)*3+opening*60)
-		wing.rotation = -s*(.28+n*.25+spread*.3+charge*.3)
+		var wing: Sprite2D = parts["spire"+str(i)]
+		var raised := smoothstep(.12+n*.09,.66+n*.09,progress) if action=="arrival" else 1.
+		var x := 27.+n*12.+expose*12.+spread*5.+charge*3.
+		wing.position = Vector2(s*x*raised,-101.+n*12.+lift*.44+sin(time*3+n)*2.+(1.-raised)*70.-spread*6.)
+		wing.rotation = s*(.14+n*.29+spread*.19+charge*.15)*raised
+		wing.modulate = Color.WHITE.lerp(Color("ff89cc"),.47*spread)
+		wing.modulate.a = raised
 	for i in 2:
 		var s := i*2-1
-		var coat = parts["mantle"+str(i)]
-		coat.position = Vector2(s*(15+expose*12+spread*2),-51+lift)
-		coat.rotation = s*(.04*sin(time*2)+expose*.18)
-	parts.mask0.position = Vector2(look*4,-102+lift-expose*7)
-	parts.mask0.rotation = look*.09
-	parts.core0.position = Vector2(0,-60+lift)
-	# Integrate spin so a new phase cannot retroactively rotate the whole core.
-	core_angle = fposmod(core_angle+delta*(1.2+spread*1.8+expose*6.),TAU)
-	parts.core0.rotation = core_angle
-	parts.core0.scale = Vector2.ONE*(.9+.1*sin(time*5)+expose*.55+burst*.35)
-	for i in 4:
-		var s := i%2*2-1
-		var hand = parts["palm"+str(i)]
-		var end := Vector2(60+sin(time*3+i)*3,-82+40*floori(i/2.)+cos(time*3+i)*4)
-		var palm := "palm"
-		match action:
-			"columns":
-				end.y += -charge*26+burst*39
-				palm = "fist"
-			"zoning":
-				end.x += charge*19
-				end.y -= charge*19
-				palm = "point"
-			"erase":
-				end += Vector2(-22,-34)*charge
-			"fold":
-				end.y += sin(progress*TAU+i)*24
-				palm = "point"
-			"rebuild":
-				end = end.lerp(Vector2(28,-88+51*floori(i/2.)),expose)
-			"stunned":
-				end.y += 24
-				palm = "fist"
-		hand.texture = plates[palm]
-		hand.position = Vector2(s*end.x,end.y).lerp(Vector2(0,-60),opening)
-		hand.rotation = s*(.45 if i<2 else 1.94)+s*burst*.63
+		var coat: Sprite2D = parts["mantle"+str(i)]
+		coat.position = Vector2(s*(17.+expose*10.+spread*2.+(1.-open)*34.),-47.+lift+(1.-open)*16.)
+		coat.rotation = s*(.035*sin(time*2.)+expose*.21)
+		coat.modulate.a = open
+	var head: Sprite2D = parts.mask0
+	head.position = Vector2(look*3.5,-103.+lift-expose*6.-(1.-open)*30.)
+	head.rotation = look*.07+bow*.012
+	head.modulate.a = smoothstep(.2,.82,open)
+	var core: Sprite2D = parts.core0
+	core.position = Vector2(0,-50.+lift*.75+sin(time*4.)*1.4-expose*5.)
+	core.rotation = .06*sin(time*2.7)+.17*burst
+	core.scale = Vector2.ONE*(.9+.04*sin(time*4.)+expose*.62+burst*.12)/12.
+	core.modulate = Color("8879ab") if action=="stunned" else Color.WHITE
+	core.modulate.a = smoothstep(.0,.29,progress) if action=="arrival" else 1.
+	for i in 4: _hand(i,lift)
 	for part in parts.values():
 		if settle>0.:
 			var t := 1.-settle/.16
-			var progress_part := preload("res://scripts/pose_blend.gd").ease_pose(t if part.name.begins_with("palm") else t/.8)
-			part.transform = outgoing[part].interpolate_with(part.transform,progress_part)
-		if collapse>0:
-			part.position += (part.position-Vector2(0,-62))*collapse*2.+Vector2.DOWN*collapse*collapse*80.
-			part.rotation += signf(part.position.x)*collapse*2.
-	modulate.a = (1.-opening)*(1.-collapse)
+			var blend := Blend.ease_pose(t if part.name.begins_with("palm") else t/.8)
+			part.transform = outgoing[part].interpolate_with(part.transform,blend)
+		if collapse>0.:
+			var away: Vector2 = part.position-HUB
+			part.position += away*(.63*sin(collapse*PI)-collapse*collapse)+Vector2.DOWN*29.*collapse
+			part.rotation += signf(away.x)*collapse*1.65
+			part.scale *= 1.-smoothstep(.26,1.,collapse)
+	modulate.a = 1.-smoothstep(.64,1.,collapse)
 	queue_redraw()
+	sparks.queue_redraw()
+
+
+func _hand(i: int, lift: float):
+	var s := i%2*2-1
+	var upper := i<2
+	var hand: Sprite2D = parts["palm"+str(i)]
+	var point := Vector2(72. if upper else 57.,-87. if upper else -34.)
+	point += Vector2(sin(time*2.6+i)*2.,cos(time*3+i)*3.+lift*.38)
+	var pose_id := "palm" if upper else "fist"
+	var angle := .37 if upper else 1.04
+	match stance:
+		"columns":
+			point.y += -charge*30.+burst*44.
+			angle = .16+burst*1.04
+			pose_id = "fist"
+		"zoning":
+			point += Vector2(15.,-19.)*charge
+			angle = .46 if upper else 1.85
+			pose_id = "point"
+		"erase":
+			point += Vector2(-24. if upper else 12.,-43. if upper else -24.)*charge
+			angle = .1 if upper else 1.64
+			pose_id = "palm"
+		"fold":
+			point.y += sin(progress*TAU+i)*19.
+			angle = 1.12+cos(progress*TAU+i)*.52
+			pose_id = "point"
+		"rebuild":
+			point = point.lerp(Vector2(42.,-77. if upper else -25.),expose)
+			angle = -.81 if upper else -2.22
+			pose_id = "palm"
+		"stunned":
+			point.y += 19.
+			angle = 2.73
+			pose_id = "fist"
+	_plate(hand,pose_id)
+	hand.scale *= .92 if upper else .94
+	point.x *= s
+	hand.position = Vector2(0,-50).lerp(point,open)
+	hand.rotation = s*(angle+burst*.33)
+	hand.modulate.a = smoothstep(.33,.85,open)
+
 
 func _draw():
-	var center := Vector2(0,-76)
-	draw_arc(center,51,0,TAU,64,Color("080713"),4)
-	draw_arc(center,51,0,TAU,64,Color.WHITE,1.4)
-	for i in 24:
-		var v := Vector2.RIGHT.rotated(time*.38+i*TAU/24.)
-		draw_line(center+v*49,center+v*(57 if i%3==0 else 53),Color.WHITE,1.4)
-	if split or stance=="rebuild":
-		for i in 4:
-			var angle := time*1.5+i*PI*.5
-			draw_arc(center,63,angle,angle+1.08,16,Color.WHITE,2)
+	# A railway clock with two concentric lines and twelve station stops.
+	var r := 64.+(5. if split else 0.)+expose*7.
+	var ink := ROSE if split else GOLD
+	var track := 1.-smoothstep(.0,.94,progress) if stance=="arrival" else 0.
+	var dial := 1.-track
+	if stance=="arrival":
+		for s in [-1,1]:
+			var near := Vector2(s*40.,-1.)
+			var far := Vector2(s*9.,-59.)
+			var tip := near.lerp(far,smoothstep(0.,.27,progress))
+			draw_line(near,tip,Color(ICE,track),1.5,true)
+			for j in 6:
+				var p := near.lerp(tip,(j+fposmod(time*7.,1.))/6.)
+				draw_line(p,p-Vector2(s*4.,0),Color(HOT,track),1.6,true)
+	for s in [-1,1]:
+		var a := PI*.5 - PI*dial if s<0 else PI*.5
+		draw_arc(HUB,r,a,a+PI*dial,64,INK,5.,true)
+		draw_arc(HUB,r,a,a+PI*dial,64,Color(ink,.92),1.6,true)
+		draw_arc(HUB,r-4.,a,a+PI*dial,64,Color(ICE,.68),.8,true)
+	for i in 60:
+		if i%5==0: continue
+		var v := Vector2.UP.rotated(TAU*i/60.)
+		draw_line(HUB+v*(r-2.),HUB+v*(r+1.),Color(HOT,dial*.8),.8,true)
+	for i in 12:
+		var v := Vector2.UP.rotated(TAU*i/12.)
+		var p := HUB+v*r
+		var strong := i%3==0
+		draw_line(p-v*3.,p+v*(6. if strong else 2.),Color(ink,dial),2.,true)
+		draw_circle(p,3.7 if strong else 2.8,Color(INK,dial))
+		draw_circle(p,2.3 if strong else 1.35,Color(HOT,dial))
+	# Three corrupted chips slot into the dial at midnight.
+	for i in range(-1,2):
+		var angle := i*PI/6.+(1.-dial)*TAU+collapse*TAU*.4
+		var center := HUB+Vector2.UP.rotated(angle)*(r+10.+track*36.)
+		draw_set_transform(center,angle)
+		for pin in [-1,0,1]:
+			draw_line(Vector2(-9,pin*3),Vector2(9,pin*3),GOLD,1.6,true)
+		draw_rect(Rect2(-8,-8,16,16),INK)
+		draw_rect(Rect2(-6,-6,12,12),ROSE if i else GOLD,false,1.2)
+		draw_colored_polygon([Vector2.UP*4,Vector2.RIGHT*4,Vector2.DOWN*4,Vector2.LEFT*4],ROSE)
+		draw_circle(Vector2.ZERO,1.6,HOT)
+	draw_set_transform(Vector2.ZERO)
 	for i in 4:
 		var end: Vector2 = parts["palm"+str(i)].position
-		var p := Vector2(0,-70)
-		for j in 10:
-			var w := (j+1.)/10.
-			var next := Vector2(0,-70).lerp(end,w)+Vector2.DOWN*sin(w*PI)*17
-			draw_line(p,next,Color("060611"),4)
-			draw_line(p,next,Color("deddeb"),1)
-			p = next
+		var cable := PackedVector2Array()
+		for j in 13:
+			var w := j/12.
+			cable.append(Vector2(0,-66).lerp(end,w)+Vector2.DOWN*sin(w*PI)*18.)
+		draw_polyline(cable,Color(INK,open),5.,true)
+		draw_polyline(cable,Color(ink,open),1.5,true)
+
+
+func _signal():
+	# Keep the city upright while its reticle rotates, and leave the
+	# silhouette exposed when interrupting Rebuild is possible.
+	var at: Vector2 = parts.core0.position
+	if stance=="stunned":
+		for s in [-1,1]:
+			sparks.draw_line(at+Vector2(-11,s*11),at+Vector2(11,-s*11),INK,6.,true)
+			sparks.draw_line(at+Vector2(-11,s*11),at+Vector2(11,-s*11),ROSE,3.,true)
+		return
+	if stance=="rebuild" or burst>0.:
+		for i in 4:
+			var a := time*2.+i*PI*.5
+			var r := 24.+expose*14.+burst*6.
+			sparks.draw_arc(at,r,a,a+1.18,24,INK,4.,true)
+			sparks.draw_arc(at,r,a,a+1.18,24,ICE if i%2 else ROSE,2.,true)
+	var pulse := .5+.5*sin(time*4.)
+	var eye: Sprite2D = parts.mask0
+	sparks.draw_set_transform_matrix(eye.transform)
+	for side in [-1,1]:
+		var p := Vector2(side*108.,139.)
+		var energy := (.54+pulse*.23+charge*.21)*eye.modulate.a
+		for j in 5:
+			sparks.draw_circle(p,32.+j*17.,Color(ROSE,energy*.17))
+		var lens := PackedVector2Array([Vector2(157*side,98),Vector2(50*side,158),Vector2(91*side,156),Vector2(129*side,137)])
+		sparks.draw_colored_polygon(lens,Color(HOT,eye.modulate.a))
+		var end := p+Vector2(side*(140.+charge*108.),-36.)
+		sparks.draw_line(p,end,Color(Color("ff86c7"),energy),12.,true)
+		if split:
+			sparks.draw_line(end,end+Vector2(side*96,-68.),Color(ICE,energy),13.,true)
+	sparks.draw_set_transform(Vector2.ZERO)
 

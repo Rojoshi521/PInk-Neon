@@ -20,6 +20,11 @@ func _run():
 		var survey := Survey.new()
 		await survey.inspect(canvas.cell,canvas.built)
 		survey.finish()
+		var stage = canvas.built.get_node("Stage")
+		if stage.arena!=id or stage.z_index>=-6 or stage.t<=0.:
+			survey.fails.append(["stage",id])
+		if not stage.find_children("*","CollisionObject2D",true,false).is_empty():
+			survey.fails.append(["stage collision",id])
 		for obj in canvas.built.get_children():
 			if obj is Survey.CellBuilder.WalkableScript and obj.route_to(null).is_empty():
 				survey.fails.append(["elevation",obj.name])

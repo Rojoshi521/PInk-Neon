@@ -16,16 +16,35 @@ var target_zoom := 1.0
 var hold_time := 0.0
 var _shake := 0.0
 var secondary_focus: Node2D
-var _follow_origin := Vector2.ZERO
+var _intro_time := 0.
+
 
 func frame_boss(boss: Node2D):
-	_follow_origin = position
+	if is_instance_valid(secondary_focus):
+		_release_focus()
 	secondary_focus = boss
 	boss.tree_exiting.connect(_release_focus, CONNECT_ONE_SHOT)
+	_intro_time = 1.85
+	_frame_arena(1.)
+	reset_smoothing()
+
+
+func _frame_arena(weight: float):
+	var view := get_viewport_rect().size
+	# Include the roof ornament and the front fascia, below the health bar.
+	var wide := minf(view.x/3240.,view.y*.82/2360.)
+	var center: Vector2 = secondary_focus.arena.global_position+Vector2(0,315.-view.y*.053/wide)
+	zoom = zoom.lerp(Vector2.ONE*wide,weight)
+	# Interpolate in screen space so the rider never dips behind the hotbar.
+	position = position.lerp(center-get_parent().global_position,weight*wide/zoom.x)
+
 
 func _release_focus():
+	if is_instance_valid(secondary_focus) and secondary_focus.tree_exiting.is_connected(_release_focus):
+		secondary_focus.tree_exiting.disconnect(_release_focus)
 	secondary_focus = null
-	position = _follow_origin
+	_intro_time = 0.
+	position = Vector2(0,get_parent().CAMERA_HEIGHT-get_parent().height)
 	zoom = Vector2.ONE*target_zoom
 	reset_smoothing()
 
@@ -54,17 +73,25 @@ func _process(delta: float) -> void:
 		hold_time = 0.0
 
 	target_zoom = clampf(target_zoom, min_zoom, max_zoom)
+	if is_instance_valid(secondary_focus) and (direction or not is_instance_valid(secondary_focus.arena) or secondary_focus.arena.is_queued_for_deletion()):
+		_release_focus()
 	var framing := target_zoom
 	if is_instance_valid(secondary_focus):
 		# Keep both the crown and the warning beneath the rider away from the HUD.
 		var between: Vector2 = secondary_focus.global_position-get_parent().global_position
 		var size := get_viewport_rect().size
-		var fit := minf(size.x*.80/(absf(between.x)+560.),size.y*.68/(absf(between.y)+400.))
+		var top := minf(-190.-get_parent().height,between.y-secondary_focus.nameplate_height-secondary_focus.height-26.)
+		var bottom := maxf(0.,between.y)+55.
+		var fit := minf(size.x*.80/(absf(between.x)+560.),size.y*.68/(bottom-top))
 		framing = minf(target_zoom,maxf(min_zoom,fit))
-		var aim := between*.5+Vector2.UP*146.
-		position = position.lerp(aim,1.-exp(-7.*delta))
+		var aim := Vector2(between.x*.5,(top+bottom)*.5)
+		position = aim if _intro_time>0. else position.lerp(aim,1.-exp(-7.*delta))
 	var z := lerpf(zoom.x, framing, 1.0 - exp(-smoothness * delta))
 	zoom = Vector2(z, z)
+	if _intro_time>0. and is_instance_valid(secondary_focus):
+		_intro_time = maxf(0.,_intro_time-delta)
+		zoom = Vector2.ONE*framing
+		_frame_arena(smoothstep(0.,1.18,_intro_time))
 
 	# Screen shake: jiggle the view, fading out quickly.
 	if _shake > 0.0:

@@ -215,6 +215,7 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 			paint.name = "ArcadeFloor"
 		else:
 			paint = preload("res://scripts/map/arena_floor.gd").new()
+			paint.name = "ArenaFloor"
 		paint.arena = cell.boss
 		paint.position = tile_pos(4,4)
 		paint.z_index = -9
@@ -301,6 +302,21 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 		if cell.has("boss"):
 			rim.venue = String(CellDB.BossCells.SPECS[cell.boss][1]).trim_prefix("The ").to_upper()
 		root.add_child(rim)
+		if cell.has("boss") or cell.id=="hidden/zero":
+			var id: String = cell.get("boss","zero")
+			var stage
+			match id:
+				"rampage","rummage","toxolotl":
+					stage = preload("res://scripts/map/industrial_stage.gd").new()
+				"prism","crescendo","rgb01","zero":
+					stage = preload("res://scripts/map/sky_stage.gd").new()
+				_:
+					stage = preload("res://scripts/map/arcade_stage.gd").new()
+			stage.name = "Stage"
+			stage.arena = id
+			stage.position = tile_pos(4,4)
+			stage.z_index = -9
+			root.add_child(stage)
 	return root
 
 
