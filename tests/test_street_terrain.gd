@@ -21,11 +21,19 @@ func _run():
 	var b := Vector2i.RIGHT
 	var c := b*2
 	sim.put(a,"shock",0)
+	var rider := {"global_position":Vector2.ZERO,"height":0.}
+	for kind in ["water","oil","ice","steam","shock","gravity","belt","slime","heat","glass","clinic","garden","flux"]:
+		sim.update_prompt(rider,sim.put(b,kind,0))
+		check(sim.prompt.is_empty(),"Passive terrain caption: "+kind)
+	sim.update_prompt(rider,sim.put(b,"vent",0))
+	check(sim.prompt.begins_with("[F]"),"Missing launch control")
 	sim.put(b,"water",0)
 	sim.put(c,"water",0)
 	sim.put(c+b,"water",80)
 	sim.put(c*2,"water",0)
 	sim.advance(3.4,{})
+	sim.update_prompt(rider,sim.tiles[a])
+	check(sim.prompt.contains("DANGER"),"Missing electrical warning")
 	check(sim.damage(sim.tiles[a])==0,"Warning damaged an actor")
 	sim.advance(.9,{})
 	check(sim.damage(sim.tiles[c])>0 and sim.damage(sim.tiles[c+b])==0 and sim.damage(sim.tiles[c*2])==0,"Conduction across floors")

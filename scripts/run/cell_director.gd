@@ -154,7 +154,7 @@ func _ready() -> void:
 	add_child(districts)
 	districts.setup(self)
 	var themes := CellDB.themes()
-	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng)
+	var first := PieceBuilder.generate(themes[rng.randi() % themes.size()], rng, true)
 	_station_round = rng.randi_range(2,3)
 	first.location = "Street"
 	first.rarity = "Common"

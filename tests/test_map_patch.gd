@@ -17,6 +17,21 @@ func check(value: bool, note: String):
 
 
 func _run():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4545
+	var terrain := preload("res://scripts/map/terrain_layout.gd").new()
+	for theme in Expansion.DB.themes():
+		var opener := Builder.generate(theme,rng,true)
+		var source := Expansion.DB.get_cell(opener.cells[0].id)
+		if not source.get("handmade",false):
+			check(source.signature.count("1")<=2 and source.signature[0]=="0","Crowded opening "+source.id)
+		var street := Builder.from_cell(Expansion.DB.get_cell(theme+"/0000"))
+		var plan := Builder.resolve_cell(street,street.cells[0].id)
+		for prop in plan.props:
+			check(not Builder.in_lane(Vector2i(roundi(prop[1]),roundi(prop[2]))),"Blocked street "+theme)
+		terrain.plan(street,Vector2i.ZERO,4545)
+		for tile in street.terrain_plan:
+			check(not Builder.in_lane(tile.key),"Surface in street crossing "+theme)
 	var layout := Layout.new()
 	layout.place(Builder.from_cell(Expansion.DB.get_cell("street/0000")),Vector2i.ZERO)
 	for kind in Expansion.TYPES + ["Sanctuary"]:

@@ -3,7 +3,6 @@ extends Node2D
 ## Contact points are on the perimeter. The two safe floor stops are inset.
 const Grid = preload("res://scripts/map/cell_grid.gd")
 const PANEL = preload("res://art/terrain/wall_panel.svg")
-const SIGN = preload("res://art/terrain/wall_run_sign.svg")
 const HEIGHT := 128.
 const GOLD := Color("ffae42")
 const INK := Color("150e20")
@@ -110,12 +109,6 @@ func _draw():
 		# Vertical illuminated grips lead up the facade, never onto the road.
 		for i in 3:
 			draw_rect(Rect2(end-13,58+i*21,26,10),Color(GOLD,.45+.55*sin(clock*4.+i)*.5))
-	# Put a readable sign at each entrance without mirroring the text.
-	var mirror := -1. if transform.x.x<0 else 1.
-	for x in ([80.,span-80.] if span>510. else [span*.5]):
-		draw_set_transform(Vector2(x,-78),0,Vector2(mirror,1))
-		draw_texture_rect(SIGN,Rect2(-109,-30,218,60),false)
-	draw_set_transform(Vector2.ZERO)
 	if runner<0.: return
 	for i in 10:
 		var t := fposmod(clock*4.+i*.37,1.)

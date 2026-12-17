@@ -300,6 +300,7 @@ func subway_check(preview: bool):
 		var entry = r.entrances[stop.id]
 		check(entry.global_position.is_equal_approx(r.point(stop)),"Subway misaligned with floor")
 		check(entry.ENTRANCE and entry.MARQUEE,"Missing subway artwork")
+		check(entry.bounds.has_point(r.point(stop)),"Station threshold outside entrance")
 	var a: Dictionary = r.stations[0]
 	var b: Dictionary = r.stations[1]
 	b.visited = false
@@ -307,7 +308,7 @@ func subway_check(preview: bool):
 		var entry = r.entrances[stop.id]
 		if preview:
 			var offset := Vector2(220,0)
-			for side in [1,-1]:
+			for side in [entry.facing,-entry.facing]:
 				var approach: Vector2 = stop.pos+Vector2(side*220,0)
 				if r.clear(r.stop(approach,stop.deck)):
 					offset = approach-stop.pos
@@ -414,6 +415,11 @@ func _run():
 	await zip_check(false)
 	await grind_check(false)
 	await transit_check(false)
+	for route in r.links:
+		if route.kind=="Grind":
+			check(not r.links.any(func(l): return l.kind=="Zip line" and l.a==route.a and l.b==route.b),"Two crossings on one span")
+		if route.kind=="Elevator":
+			check(not r.links.any(func(l): return l.kind=="Jump pad" and l.b==route.b),"Duplicate launch to elevator roof")
 	var used := {}
 	for route in r.links:
 		if used.has(route.kind):
@@ -447,7 +453,7 @@ func _run():
 			await physics_frame
 		check(space.intersect_point(probe).is_empty(),"Panel still blocks passage")
 		check(NavigationServer2D.map_get_iteration_id(nav_map)>before,"Navigation not refreshed")
-	var bench: Vector2 = CB.tile_pos(5*7+3,3)
+	var bench: Vector2 = CB.tile_pos(5*7+1,5.25)
 	var across := CB.tile_pos(0,1).normalized()
 	d._relocate(bench-across*78)
 	Input.action_press("move_left",absf(across.x))

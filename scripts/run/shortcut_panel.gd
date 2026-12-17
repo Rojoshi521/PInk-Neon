@@ -14,9 +14,7 @@ func mark(owner_node: Node):
 	paint.draw.connect(func():
 		var line := PackedVector2Array([Vector2(-38,-15),Vector2(3,0),Vector2(-16,20),Vector2(19,24),Vector2(8,58)])
 		paint.draw_polyline(line,Color("16132c"),11,true)
-		paint.draw_polyline(line,Color("ff8e35"),5,true)
-		paint.draw_string_outline(ThemeDB.fallback_font,Vector2(-60,-25),"BREAK",HORIZONTAL_ALIGNMENT_CENTER,120,16,5,Color.BLACK)
-		paint.draw_string(ThemeDB.fallback_font,Vector2(-60,-25),"BREAK",HORIZONTAL_ALIGNMENT_CENTER,120,16,Color("ffca64")))
+		paint.draw_polyline(line,Color("ff8e35"),5,true))
 
 
 func hit(amount: float, _point: Vector2, _dir: Vector2, info := {}):

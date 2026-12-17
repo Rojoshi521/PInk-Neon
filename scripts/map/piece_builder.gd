@@ -10,15 +10,28 @@ const SIZE := CellDB.Network.SIZE
 # Dress the free corner without changing exits or displacing a scheduled shop.
 const STREET_FRONT := {
 	"Arcade":"kit:capsule", "Power plant":"kit:power", "Hospital":"city:hq",
-	"Residential":"city:flats", "Subway":"city:metro", "Factory":"city:factory",
+	"Residential":"city:flats", "Subway":"kit:transit", "Factory":"city:factory",
 	"Warehouse":"kit:cargo", "Nightclub":"city:club", "Park":"city:sakura",
 	"Water":"kit:chill", "Market":"kit:stall", "Rooftop":"kit:solar",
 }
 
 
-static func generate(theme: String, rng: RandomNumberGenerator) -> Dictionary:
+static func generate(theme: String, rng: RandomNumberGenerator, opening := false) -> Dictionary:
 	var pool := CellDB.cells_of(theme).filter(func(c): return c.get("base_level",0) == 0)
+	if opening:
+		# Keep the front approach to the first landing open. Multi-way
+		# bridge junctions are still available through expansion.
+		var starts := pool.filter(func(c):
+			if c.get("handmade",false): return true
+			return not c.has("base_level") and c.signature[0]=="0" and c.signature.count("1") in [1,2])
+		if starts: pool = starts
 	return {} if pool.is_empty() else from_cell(pool[rng.randi() % pool.size()])
+
+
+## Leave the middle 3x3 and all four approaches free of optional equipment.
+static func in_lane(tile: Vector2i) -> bool:
+	var d := (tile-Vector2i(SIZE/2,SIZE/2)).abs()
+	return d.x==0 or d.y==0 or (d.x<=1 and d.y<=1)
 
 
 static func from_cell(cell: Dictionary) -> Dictionary:
@@ -260,6 +273,22 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 			prop[2] = 1.2
 			cell.props[0] = prop
 	var perks: Dictionary = piece.get("perks",{})
+	if cell.has("station_slot") and not cell.get("handmade",false):
+		# The two secondary furniture bays double as the shopping district.
+		# Otherwise furnish just one corner, leaving the opposite flank open.
+		cell = cell.duplicate()
+		cell.props = cell.props.duplicate()
+		var bench: Array = []
+		if cell.props[0][0]=="kit:bench":
+			bench = cell.props.pop_front()
+			cell.station_slot -= 1
+		if not perks.has("shops"):
+			var bay: int = cell.station_slot+1
+			if bench:
+				cell.props[bay] = [bench[0],1,5.25,1,0]
+				cell.props.remove_at(bay+1)
+			else:
+				cell.props.remove_at(bay+posmod(hash(id),2))
 	if perks and cell.has("station_slot"):
 		cell = cell.duplicate(true)
 		if perks.has("shops"):

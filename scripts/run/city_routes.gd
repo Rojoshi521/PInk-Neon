@@ -2,6 +2,7 @@ extends Node2D
 ## Routes are pairs of floor points, each with its own supporting deck.
 ## Only the transit animation ignores geometry. Validate both landings.
 const CB = preload("res://scripts/map/cell_builder.gd")
+const Builder = preload("res://scripts/map/piece_builder.gd")
 const PanelScript = preload("res://scripts/run/shortcut_panel.gd")
 const Grind = preload("res://scripts/map/grind_rail.gd")
 const Colors := {"Grind":"ff56b2","Zip line":"77e5ff","Elevator":"b896ff",
@@ -124,18 +125,24 @@ func build(cell: Node2D):
 				top = obj
 
 	var sites := []
+	var station_due: bool = processed%3==0 or location=="Subway"
+	var spawn := cell.get_node("PlayerStart") as Node2D
 	var base: float = deck.height if deck else 0.
-	for i in [3,2,4,1,5,0,6]:
-		for j in [3,4,2,5,1,6,0]:
+	# The center and the four entrances are through lanes. Put boarding
+	# points on the flanks, away from the player's initial position.
+	for i in [1,5,2,4,0,6]:
+		for j in [1,5,2,4,0,6]:
+			if Builder.in_lane(Vector2i(i,j)): continue
 			var pos := cell.global_position+CB.tile_pos(i,j)
+			if grid==Vector2i.ZERO and dist(pos,spawn.global_position)<330.: continue
 			if director.terrain.at(pos,base) or obstacles.any(func(w): return w.height_at(pos)>=0):
 				continue
 			var place := stop(pos,deck)
 			if clear(place):
 				sites.append(place)
-			if sites.size()>=10:
+			if not station_due and sites.size()>=10:
 				break
-		if sites.size()>=10:
+		if not station_due and sites.size()>=10:
 			break
 	if sites.is_empty():
 		return
@@ -146,13 +153,14 @@ func build(cell: Node2D):
 			roof = {}
 	if not roof and deck:
 		roof = sites.pop_front()
-	if (processed%3==0 and sites.size()>=2) or location=="Subway":
+	var has_station: bool = station_due and (sites.size()>=2 or location=="Subway")
+	if has_station:
 		var station := _station_site(cell,sites,roof)
 		station.id = stations.size()+1
 		station.visited = false
 		stations.append(station)
 		var entrance := SubwayEntrance.new()
-		entrance.mount(self,station)
+		entrance.mount(self,station,cell.global_position.x)
 		entrances[station.id] = entrance
 		if location=="Subway":
 			subway_blocks[grid] = station
@@ -163,32 +171,33 @@ func build(cell: Node2D):
 	processed += 1
 	if not roof:
 		# Street blocks can still supply an approach to a neighboring roof.
-		if roofs and sites:
+		if roofs and sites and not has_station:
 			var near := nearest(sites.front(),roofs)
 			if dist(near.pos,sites.front().pos)<2450:
 				link("Jump pad",sites.front(),near,false)
 		return
 	if top and sites:
 		mark_drop(top,deck)
-		var bottom := nearest(roof,sites)
-		link("Elevator",bottom,roof)
-		sites.erase(bottom)
-		if sites:
-			link("Jump pad",sites.back(),roof,false)
+		# A vent already launches to this roof. Other roofs get one way
+		# up in addition to their stairs, alternating pads and lifts.
+		var stamps: Array = block.get_meta("piece").get("terrain_plan",[])
+		if not stamps.any(func(t): return t.kind=="vent"):
+			var bottom := nearest(roof,sites)
+			if roofs.size()%2==1:
+				link("Elevator",bottom,roof)
+			else:
+				link("Jump pad",bottom,roof,false)
 	if roofs:
 		var neighbor := nearest(roof,roofs)
-		if dist(roof.pos,neighbor.pos)<3900:
-			link("Grind",neighbor,roof)
-		# A higher cable skips a block where possible.
-		var far := neighbor
-		for other in roofs:
-			var length := dist(other.pos,roof.pos)
-			if length<5100 and length>dist(far.pos,roof.pos):
-				far = other
-		if dist(far.pos,roof.pos)<5100:
-			link("Zip line",far,roof)
-		if not top and absf(neighbor.lift-roof.lift)>48. and dist(roof.pos,neighbor.pos)<1850:
+		var gap := dist(roof.pos,neighbor.pos)
+		# One crossing per pair. Reserve cables for longer runs and
+		# rooftop bonuses instead of stacking them above every grind.
+		var rooftop_pair: bool = location=="Rooftop" and neighbor in rooftop_blocks.values()
+		if not rooftop_pair and not top and absf(neighbor.lift-roof.lift)>48. and gap<1850:
 			link("Elevator",neighbor,roof)
+		elif gap<5100:
+			var cable: bool = gap>=3900 or roofs.size()%2==0 or rooftop_pair
+			link("Zip line" if cable else "Grind",neighbor,roof)
 	if location=="Rooftop":
 		rooftop_blocks[grid] = roof
 		for other in Bonuses.adjacent(director.layout.pieces,grid):
@@ -201,7 +210,13 @@ func build(cell: Node2D):
 
 func _station_site(cell: Node2D, sites: Array, roof: Dictionary) -> Dictionary:
 	if sites.is_empty(): return roof.duplicate()
-	# Leave the streetlights visible and keep the marquee beside shortcut labels.
+	# Favor front curbs, leaving a tile of space beside a raised exit so
+	# the station canopy doesn't cover the last section of the bridge.
+	var piece: Dictionary = cell.get_parent().get_meta("piece")
+	var levels := Builder.levels(piece)
+	var best := -INF
+	var chosen := -1
+	var entrance := {}
 	var lamps := cell.get_children().filter(func(n): return n.is_in_group("light_fixture"))
 	var panels := cell.get_children().filter(func(n): return n.is_in_group("shortcut_panel"))
 	for i in range(sites.size()-1,-1,-1):
@@ -214,10 +229,22 @@ func _station_site(cell: Node2D, sites: Array, roof: Dictionary) -> Dictionary:
 					site = curb
 					break
 		var bounds := Rect2(site.pos-Vector2(200,260),Vector2(400,420))
-		if not lamps.any(func(lamp): return bounds.has_point(lamp.global_position)):
+		if lamps.any(func(lamp): return bounds.has_point(lamp.global_position)): continue
+		var tile := CB.tile_of(site.pos-cell.global_position)
+		# Honor the previewed curb when the live collision check passed.
+		if piece.has("metro_tile") and tile.is_equal_approx(Vector2(piece.metro_tile)):
 			sites.remove_at(i)
 			return site
-	return sites.pop_back()
+		var score := tile.x+tile.y
+		if (levels[0]!="0" and absf(tile.x-3.)<1.5) or (levels[1]!="0" and absf(tile.y-3.)<1.5):
+			score -= 3.
+		if score>best:
+			best = score
+			chosen = i
+			entrance = site
+	if chosen<0: return sites.pop_back()
+	sites.remove_at(chosen)
+	return entrance
 
 
 # Choose a free edge away from stairs. Both marks stay inside the cell.
@@ -414,9 +441,9 @@ func _draw():
 			var focus: Dictionary = journey if journey else (choices[selected] if choices else {})
 			var active: bool = focus.get("kind")=="Grind" and ((focus.a==route.a and focus.b==route.b) or (focus.a==route.b and focus.b==route.a))
 			if active and focus.a==route.b:
-				Grind.draw_run(self,b,a,time,true,not journey.is_empty())
+				Grind.beam(self,b,a,time,true)
 			else:
-				Grind.draw_run(self,a,b,time,active,active and not journey.is_empty())
+				Grind.beam(self,a,b,time,active)
 			continue
 
 		marker(a,color,a.direction_to(b))
@@ -444,8 +471,6 @@ func marker(p: Vector2, color: Color, dir: Vector2):
 func _labels():
 	var p = director._player()
 	if not p: return
-	if not director.arena:
-		transit.signs(screen,p.global_position-Vector2.DOWN*(p.height+p._vault_lift))
 	if journey:
 		var at: Vector2 = p.global_position-Vector2.DOWN*(p.height+p._vault_lift)
 		var tone := Color(Colors[journey.kind])
@@ -477,7 +502,3 @@ func _labels():
 	var font := ThemeDB.fallback_font
 	screen.draw_string_outline(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,480,20,6,Color("110d22"))
 	screen.draw_string(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,480,20,accent)
-	if route.kind!="Grind" and choices.any(func(item): return item.kind=="Grind"):
-		var hint := origin+Vector2.DOWN*36.
-		screen.draw_rect(Rect2(hint+Vector2(109,-26),Vector2(262,34)),Color("1b0c22",.95))
-		screen.draw_string(font,hint,"[C]  CYCLE TO GRIND",HORIZONTAL_ALIGNMENT_CENTER,480,21,Grind.HOT)

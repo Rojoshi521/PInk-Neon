@@ -68,8 +68,8 @@ func setup(block: Node2D, terrain, key: int, number: int):
 	phase = rng.randf_range(0.,16.)
 	variation = posmod(key,3)
 	dressing = not cell.get("handmade",false)
-	has_shop = dressing and (number==0 or variation!=2 or piece.get("kind")=="Sanctuary")
-	has_sign = dressing and (number==0 or variation!=1)
+	has_shop = dressing and (number==0 or variation==0 or piece.get("kind")=="Sanctuary")
+	has_sign = dressing and (number==0 or (not has_shop and variation==1))
 	for root in block.get_children():
 		if root.has_meta("cell_id"):
 			scan(root)
@@ -118,7 +118,7 @@ func setup(block: Node2D, terrain, key: int, number: int):
 		fixture(signboard,_sign)
 	else:
 		signboard.free()
-	if dressing and (number==0 or piece.theme=="street" or number%3==1):
+	if dressing and not has_shop and not has_sign:
 		fixture(signal_lamp,_signal)
 	else:
 		signal_lamp.free()

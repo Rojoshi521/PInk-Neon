@@ -69,17 +69,27 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 	for i in Builder.SIZE:
 		for j in Builder.SIZE:
 			var local := Vector2i(i,j)
+			if Builder.in_lane(local):
+				continue
+			if grid==Vector2i.ZERO and Vector2(local).distance_to(cell.spot)<1.5:
+				continue
 			if clear_tile(local,cell):
 				free[origin+local] = true
 	if free.is_empty():
 		return
-	# The center lane of a Corridor is clear across all three blocks.
-	# Reserve it on each block, then link it when the anchor arrives.
+	# Reserve an actual entrance on Subway cards, ahead of surface effects.
+	# Prefer the curb with no raised bridge crossing over the canopy.
+	if piece.get("location")=="Subway":
+		var curbs := [Vector2i(2,6),Vector2i(6,2)]
+		if cell.levels[0]!="0" and cell.levels[1]=="0": curbs.reverse()
+		for curb: Vector2i in curbs:
+			if free.erase(origin+curb):
+				piece.metro_tile = curb
+				break
+	# The express rail is the one route designed to occupy a center lane.
 	if piece.get("kind") == "Corridor":
 		var axis := Vector2i.RIGHT if piece.horizontal else Vector2i.DOWN
 		var start := origin+Vector2i(3,3)-axis*3
-		for i in Builder.SIZE:
-			free.erase(start+axis*i)
 		if piece.sector==0:
 			var last: Vector2i = piece.extensions.back().site*Builder.SIZE
 			var first := start.min(start+last-origin)
@@ -110,11 +120,15 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 		if piece.get("rarity")=="Rare" and not patch(stamps,free,"flux",lift) and free:
 			put(stamps,free.keys()[0],"flux",lift)
 			free.erase(free.keys()[0])
-	for slot in 2:
+	# Alternate a second patch onto open streets. A featured surface or
+	# corridor already supplies the interaction for its block.
+	var slots := 2 if count%2==1 and landing==Vector2.INF else 1
+	if stamps or piece.kind=="Corridor": slots = 0
+	for slot in slots:
 		var kind: String = ROTATION[next % ROTATION.size()]
 		if patch(stamps,free,kind,lift):
 			next += 1
-	if landing != Vector2.INF:
+	if landing != Vector2.INF and count%3==0:
 		var candidates := free.keys()
 		Builder._shuffle(candidates,rng)
 		for tile in candidates:
@@ -123,7 +137,7 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 				put(stamps,tile,"vent",lift).target = landing
 				free.erase(tile)
 				break
-	if count % 4 == 0 and not free.is_empty():
+	if count % 4 == 2 and not free.is_empty():
 		var keys := free.keys()
 		var tile: Vector2i = keys[rng.randi() % keys.size()]
 		put(stamps,tile,"hole",lift)

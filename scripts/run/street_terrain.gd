@@ -11,7 +11,6 @@ const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
 	"shock":"POWER GRID","gravity":"GRAVITY WELL","belt":"CONVEYOR",
 	"slime":"SLIME  /  Heavy knockback","heat":"HEATED METAL","glass":"GLASS  /  Ricochet",
 	"vent":"[F]  LAUNCH","rail":"[F]  GRIND","hole":"[F]  UNDERGROUND"}
-const SPECIAL := {"clinic":"HEALING STATION  /  25% HP", "garden":"GARDEN  /  Regenerating", "flux":"FLUX FIELD"}
 var generator := preload("res://scripts/map/terrain_layout.gd").new()
 var tiles := {}
 var holes := []
@@ -217,29 +216,19 @@ func polarity(tile: Dictionary) -> float:
 
 
 func update_prompt(player, tile: Dictionary):
-	prompt = LABELS.get(tile.kind,SPECIAL.get(tile.kind,""))
-	if tile.kind=="clinic" and tile.get("used",-1)==director.history.size():
-		prompt = "HEALING STATION  /  Recharges next round"
-	if tile.kind=="flux":
-		prompt += "  /  Pull" if polarity(tile)>0 else "  /  Push"
+	# Terrain art identifies the surface. Only show controls and immediate danger.
+	prompt = ""
 	caption_at = player.global_position-Vector2(0,player.height+230)
-	if tile.burn>clock:
-		prompt = "BURNING OIL"
-	elif tile.charge>clock:
-		prompt = "LIVE CURRENT"
-	elif tile.kind=="heat":
-		prompt += "  %d%%" % roundi(tile.heat*100)
-	elif tile.kind=="steam" and not player.steam_hidden:
-		prompt = "STEAM  /  Exposed"
-	elif tile.kind=="hole" and holes.size()<2:
-		prompt = "UNDERGROUND  /  No second exit"
+	if damage(tile)>0 or (tile.kind=="shock" and fmod(clock,PERIOD)>=WARNING):
+		prompt = "DANGER  /  MOVE"
+	elif tile.kind=="vent" or (tile.kind=="hole" and holes.size()>=2):
+		prompt = LABELS[tile.kind]
 	elif tile.kind=="rail" and tile.has("ends"):
+		prompt = LABELS.rail
 		rail_target = rail_exit(player.global_position,tile) if ride==Vector2.INF else ride
 		if ride!=Vector2.INF:
 			prompt = "[F]  DISMOUNT"
 			caption_at.y -= Grind.RIDE_HEIGHT
-	elif tile.kind=="shock" and fmod(clock,PERIOD)>=WARNING:
-		prompt = "DANGER  /  MOVE"
 
 
 func _unhandled_input(event: InputEvent):
@@ -329,9 +318,9 @@ func _draw():
 			var riding := ride==a or ride==b
 			var target := ride if riding else rail_target
 			if target==a:
-				Grind.draw_run(self,b+rise,a+rise,clock,true,riding)
+				Grind.beam(self,b+rise,a+rise,clock,true)
 			else:
-				Grind.draw_run(self,a+rise,b+rise,clock,target==b,riding)
+				Grind.beam(self,a+rise,b+rise,clock,target==b)
 			continue
 		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
 		if view.has_point(camera*pos):

@@ -1,12 +1,10 @@
 extends Node2D
 ## Route coordinates include deck height. Only the moving car needs physics
-## interpolation. Fixed machinery, signs and guide lights can share a canvas.
+## interpolation. Fixed machinery and guide lights can share a canvas.
 const BASE = preload("res://art/terrain/jump_base.svg")
 const PLATE = preload("res://art/terrain/jump_plate.svg")
-const JUMP_SIGN = preload("res://art/terrain/jump_sign.svg")
 const DOCK = preload("res://art/terrain/elevator_dock.svg")
 const CAR = preload("res://art/terrain/elevator_car.svg")
-const LIFT_SIGN = preload("res://art/terrain/elevator_sign.svg")
 const ARC := 216.
 const MINT := Color("53ffbf")
 const PURPLE := Color("c394ff")
@@ -95,7 +93,7 @@ func _process(delta: float):
 func _overlaps(feet: Vector2) -> bool:
 	var rider := Rect2(feet-Vector2(48,184),Vector2(96,190))
 	for entry in routes.entrances.values():
-		if rider.intersects(Rect2(entry.position-entry.ORIGIN,entry.SIZE)): return true
+		if rider.intersects(entry.bounds): return true
 	var area := Rect2(feet-Vector2(155,244),Vector2(310,404))
 	for group in [stops,pads]:
 		for pos in group:
@@ -206,17 +204,3 @@ func _moving_lights():
 	for side in [-1,1]:
 		var at := Vector2(side*129,84)
 		car.draw_line(at,at+Vector2.DOWN*(36.+12.*sin(clock*31.)),PURPLE,15,true)
-
-
-func signs(c: Node2D, feet: Vector2):
-	var view := get_canvas_transform().affine_inverse()*get_viewport_rect().grow(220.)
-	var body := Rect2(feet-Vector2(47,184),Vector2(94,188))
-	for lift in [true,false]:
-		var group: Dictionary = stops if lift else pads
-		var size := Vector2(216 if lift else 162,56)
-		for pos in group:
-			if not view.has_point(pos): continue
-			var center: Vector2 = pos+Vector2(0,(93. if lift else 85.)+sin(clock*3.5)*3.)
-			var box := Rect2(center-size*.5,size)
-			if not body.intersects(box):
-				c.draw_texture_rect(LIFT_SIGN if lift else JUMP_SIGN,box,false)

@@ -24,6 +24,19 @@ func block(at: Vector2i, name: String, id := "street/0000") -> Dictionary:
 
 
 func rules():
+	var subway := block(Vector2i.RIGHT,"Subway")
+	Planner.new().preview(subway,4545)
+	var frontage: Array = Builder.resolve_cell(subway,subway.cells[0].id).props
+	check(frontage.any(func(pr): return pr[0]=="kit:transit") and not frontage.any(func(pr): return pr[0]=="city:metro"),"Duplicate subway entrance")
+	check(subway.has("metro_tile"),"No station reserved in Subway preview")
+	if subway.has("metro_tile"):
+		var curb: Vector2i = subway.site*Builder.SIZE+subway.metro_tile
+		check(not subway.terrain_plan.any(func(t): return t.key==curb),"Terrain covers subway entrance")
+		var picture: SubViewport = load("res://scripts/run/piece_picker.gd")._picture(subway)
+		var parts := picture.get_child(0).get_child(0).get_children()
+		var entrances := parts.filter(func(n): return n.get_script()==preload("res://scripts/map/subway_entrance.gd"))
+		check(entrances.size()==1 and entrances[0].position==Builder.CellBuilder.tile_pos(subway.metro_tile.x,subway.metro_tile.y),"Subway preview missing entrance")
+		picture.free()
 	for key in Rules.PAIRS:
 		if key=="shops":
 			continue

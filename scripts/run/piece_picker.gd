@@ -318,6 +318,12 @@ static func _picture(piece: Dictionary, occupied := {}) -> SubViewport:
 		var pos := CellBuilder.tile_pos(delta.x,delta.y)
 		var node := PieceBuilder.build(part,part.get("seed",0))
 		node.get_node("Rim").connect_grid(part.get("site",Vector2i.ZERO),grid)
+		if part.has("metro_tile"):
+			var entry := preload("res://scripts/map/subway_entrance.gd").new()
+			var tile: Vector2i = part.metro_tile
+			entry.place(CellBuilder.tile_pos(tile.x,tile.y)-Vector2.DOWN*part.base_level*CellBuilder.Elevation.STEP,0.)
+			entry.z_index = 1
+			node.add_child(entry)
 		if part.get("terrain_plan",[]):
 			var floor_art := Node2D.new()
 			floor_art.z_index = -8

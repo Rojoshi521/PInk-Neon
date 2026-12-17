@@ -170,7 +170,8 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 	for k in count:
 		var chosen := {}
 		var best := INF
-		var target: int = [rng.randi_range(3,4), 2, rng.randi_range(0,1)][k % 3]
+		# Save dense junctions for sites that actually need multiple links.
+		var target: int = [rng.randi_range(2,3), 1, rng.randi_range(0,1)][k % 3]
 		for offset in spots.size():
 			var first := k if k != 2 or street.is_empty() else raised.size()
 			var spot: Vector2i = spots[(first + offset) % spots.size()]
@@ -191,7 +192,7 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 							for j in JOINS:
 								if pieces.has(spot-j[0]) and int(cell.levels[CellDB.Network.SIDES.find(j[1])]) > base:
 									score -= 2
-					elif k == 2:
+					elif k == 2 and target>0:
 						score = offset*2 - 1
 				if score >= best:
 					continue

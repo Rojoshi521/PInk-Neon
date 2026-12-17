@@ -2,23 +2,11 @@ extends RefCounted
 ## One continuous beam for both street and rooftop grinds. Points are projected
 ## floor positions, so supports stay upright even on sloping routes.
 const MOUNT = preload("res://art/terrain/grind_mount.svg")
-const SIGN = preload("res://art/terrain/grind_sign.svg")
 const PINK := Color("ff2794")
 const HOT := Color("ff88cd")
 const INK := Color("170e29")
 const HEIGHT := 38.
 const RIDE_HEIGHT := HEIGHT + 21.
-
-
-static func draw_run(c: Node2D, a: Vector2, b: Vector2, time: float, active: bool, riding: bool):
-	beam(c,a,b,time,active)
-	if riding: return
-	var distance := a.distance_to(b)
-	if distance<700.:
-		sign_at(c,(a+b)*.5,time,active)
-	else:
-		sign_at(c,a.move_toward(b,260.),time,active)
-		sign_at(c,b.move_toward(a,260.),time,active)
 
 
 static func beam(c: Node2D, a: Vector2, b: Vector2, time: float, active := false, preview := false):
@@ -72,14 +60,3 @@ static func arrows(c: Node2D, start: Vector2, dir: Vector2, length: float, time:
 			var shape := PackedVector2Array([tip-dir*14.-normal,tip,tip-dir*14.+normal])
 			c.draw_polyline(shape,Color(INK,alpha),14,true)
 			c.draw_polyline(shape,Color(Color("ffed8b") if active else Color.WHITE,alpha),7,true)
-
-
-static func sign_at(c: Node2D, foot: Vector2, time: float, selected: bool):
-	var y := 114.+sin(time*4.)*4.
-	var point := foot-Vector2(0,y)
-	c.draw_line(foot-Vector2(0,HEIGHT),point,INK,8,true)
-	c.draw_line(foot-Vector2(0,HEIGHT),point,HOT,3,true)
-	c.draw_texture_rect(SIGN,Rect2(point-Vector2(83,30),Vector2(166,60)),false)
-	if selected:
-		c.draw_line(point+Vector2(-59,20),point+Vector2(-17,20),Color("ffec70"),4,true)
-		c.draw_line(point+Vector2(17,20),point+Vector2(59,20),Color("ffec70"),4,true)
