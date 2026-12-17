@@ -5,11 +5,23 @@ const INK := Color("0b081a")
 const GOLD := Color("ffda60")
 var terrain: CanvasItem
 var view
+var details := preload("res://scripts/run/map_details.gd").new()
+const Lamps = preload("res://scripts/lamp_colors.gd")
+var lamps := []
+
+
+func begin(canvas: CanvasItem, viewport):
+	terrain = canvas
+	view = viewport
+	details.regions.clear()
+	details.icons.clear()
+	lamps.clear()
 
 func _polygon(points: PackedVector2Array, color: Color, edge: Color) -> void:
 	terrain.draw_colored_polygon(points, color)
-	points.append(points[0])
-	terrain.draw_polyline(points, edge, 1.25, true)
+	var outline := points.duplicate()
+	outline.append(points[0])
+	terrain.draw_polyline(outline, edge, 1.25, true)
 
 func _deck(base: PackedVector2Array, top: PackedVector2Array, level: float, ramp := false) -> void:
 	var tint := Color("#332c54").lerp(Color("#4dcedc"),clampf(level/6.0,0,1))
@@ -26,16 +38,23 @@ func _deck(base: PackedVector2Array, top: PackedVector2Array, level: float, ramp
 			wall.append(top[i])
 		if wall.size() > 2:
 			_polygon(wall,tint.darkened(.58 if delta.y < 0 else .4),INK)
+			details.area(wall,"Raised floor","",CYAN,roundi(level))
 	_polygon(top,Color("#a97657") if ramp else tint, CYAN if level > 0 else Color("#9986d6"))
 	if ramp:
 		for t in [.2,.4,.6,.8]:
 			terrain.draw_line(top[0].lerp(top[1],t),top[3].lerp(top[2],t),GOLD,1.4,true)
 
 func draw(map, canvas: CanvasItem, viewport, layer := -1) -> void:
-	terrain = canvas
-	view = viewport
+	begin(canvas,viewport)
+	var patches := {}
+	if not map.arena_id:
+		for tile in map.director.terrain.tiles.values():
+			var grid := Vector2i((Vector2(tile.key)/CB.CellDB.Network.SIZE).floor())
+			if not patches.has(grid):
+				patches[grid] = []
+			patches[grid].append(tile)
 	for block in map.blocks:
-		draw_block(map,block,layer)
+		draw_block(map,block,layer,patches.get(block.get_meta("grid",Vector2i.ZERO),[]))
 
 
 func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
@@ -43,6 +62,11 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 	var lift := level * CB.Elevation.STEP
 	var tiles: int = CB.CellDB.BossCells.SIZE.x if map.arena_id else CB.CellDB.Network.SIZE
 	var top := draw_floor(block.global_position,map._outline(),level,tiles,layer)
+	for cell in block.get_children():
+		if cell.has_meta("cell_id"):
+			for lamp in cell.get_children():
+				if lamp is Lamps and (layer<0 or roundi(lamp.mount_lift/CB.Elevation.STEP)==layer):
+					lamps.append(lamp)
 	if layer<0 or level==layer:
 		for body in block.find_children("Footprint*", "CollisionPolygon2D", true, false):
 			if body.disabled:
@@ -51,7 +75,17 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 			for corner in body.polygon:
 				poly.append(view.project(body.to_global(corner),lift))
 			if poly.size() >= 3:
-				terrain.draw_colored_polygon(poly,Color("#161329"))
+				var prop := body.get_parent()
+				var title := "Cover"
+				var note := "Blocks movement"
+				if prop.has_meta("street_kit"):
+					title = CB.Kit.PARTS[prop.get_meta("street_kit").trim_prefix("kit:")][0]
+				elif prop.has_meta("station"):
+					title = details.Stations.info(prop.get_meta("station"))[0]
+				if prop.is_in_group("vaultable"):
+					note = "Vault over this obstacle"
+				_polygon(poly,Color("161329"),Color("746988"))
+				details.area(poly,title,note,Color("b1a2ca"),level)
 		if not map.arena_id and map.visited.has(block.get_meta("grid")):
 			terrain.draw_colored_polygon(top,Color("3fedce13"))
 		draw_patches(patches)
@@ -70,6 +104,7 @@ func draw_floor(origin: Vector2, outline: PackedVector2Array, level: int, tiles:
 		top.append(view.project(origin+corner,level*CB.Elevation.STEP))
 	if layer<0 or level==layer:
 		_deck(base,top,level)
+		details.area(top,"","",CYAN,level)
 		for i in range(1,tiles):
 			var t := float(i)/tiles
 			for j in 2:
@@ -86,6 +121,7 @@ func draw_surface(transform: Transform2D, bottom: PackedVector2Array, roof: Pack
 		base.append(view.project(transform*bottom[i]))
 		top.append(view.project(transform*roof[i]))
 	_deck(base,top,level,ramp)
+	details.area(top,"Ramp" if ramp else "Platform","Walk between levels" if ramp else "Raised walking surface",GOLD if ramp else CYAN,roundi(level))
 
 
 func draw_patches(patches: Array):
@@ -95,5 +131,129 @@ func draw_patches(patches: Array):
 		var center := CB.tile_pos(tile.key.x,tile.key.y)
 		for corner in CB.outline(Vector2i.ONE):
 			points.append(view.project(center+corner*.92,tile.lift))
-		var tint := Color(Paint.COLORS[tile.kind])
+		var tint := Color(Paint.COLORS.get(tile.kind,"c9c1de"))
 		_polygon(points,Color(tint,.54),tint)
+		var info: Array = details.LEGEND.get(tile.kind,[String(tile.kind).capitalize(),""])
+		details.area(points,info[0],info[1],tint,roundi(tile.lift/CB.Elevation.STEP))
+		var radius := (points[1].x-points[3].x)*.5
+		if radius>=9:
+			_terrain_icon(tile,points[0].lerp(points[2],.5),minf(12.,radius*.4))
+
+
+func _terrain_icon(tile: Dictionary, p: Vector2, r: float):
+	var w := clampf(r*.29,1.25,2.7)
+	var right := Vector2.RIGHT*r
+	var up := Vector2.UP*r*.8
+	match tile.kind:
+		"water","steam","heat":
+			for side in [-1,1]:
+				var a: Vector2 = p+up*side*.42
+				var b := right*.85
+				if tile.kind!="water":
+					a = p+right*side*.4
+					b = up
+				terrain.draw_polyline([a-b,a-b*.3+b.orthogonal()*.23,a+b*.3-b.orthogonal()*.23,a+b],INK,w,true)
+		"shock":
+			terrain.draw_polyline([p+up+right*.3,p-right*.35,p+right*.35,p-up-right*.3],INK,w,true)
+		"clinic","garden":
+			terrain.draw_line(p-up,p+up,INK,w*1.6,true)
+			terrain.draw_line(p-right*.8,p+right*.8,INK,w*1.6,true)
+		"belt","rail":
+			var axis := CB.tile_pos(tile.axis.x,tile.axis.y).normalized()*r
+			terrain.draw_line(p-axis,p+axis,INK,w,true)
+			if tile.kind=="belt":
+				terrain.draw_polyline([p+axis.orthogonal()*.55,p+axis,p-axis.orthogonal()*.55],INK,w,true)
+		"vent":
+			terrain.draw_polyline([p-right*.7-up*.3,p+up,p+right*.7-up*.3],INK,w,true)
+			terrain.draw_line(p-up,p+up,INK,w,true)
+		"gravity","flux","hole":
+			terrain.draw_arc(p,r*.66,0,TAU,16,INK,w,true)
+			if tile.kind=="gravity":
+				terrain.draw_circle(p,r*.22,INK)
+		"glass","ice":
+			terrain.draw_line(p-right*.5-up,p+right*.5+up,INK,w,true)
+			terrain.draw_line(p+right*.5-up,p-right*.5+up,INK,w,true)
+		"oil","slime":
+			terrain.draw_circle(p-right*.36,r*.39,INK)
+			terrain.draw_circle(p+right*.44+up*.32,r*.23,INK)
+
+
+# Draw moving or changing symbols independently of the cached ground layer.
+func features(c: CanvasItem, map, layer := -1):
+	details.icons.clear()
+	var scale_px: float = view.project(Vector2(CB.TILE_W,0)).x-view.project(Vector2.ZERO).x
+	var r := clampf(scale_px*.33,2.2,5.)
+	if not map.arena_id:
+		var routes = map.director.routes
+		for link in routes.links:
+			if not details.TRAVEL.has(link.kind):
+				continue
+			var a: Vector2 = view.project(link.a.pos,link.a.lift)
+			var b: Vector2 = view.project(link.b.pos,link.b.lift)
+			var tint := Color(routes.Colors[link.kind])
+			if layer<0 and link.kind in ["Zip line","Grind"] and a.distance_to(b)>r*3:
+				c.draw_dashed_line(a,b,Color(tint,.75),1.6,5.)
+			for stop in [link.a,link.b] if link.both else [link.a]:
+				if layer>=0 and roundi(stop.lift/CB.Elevation.STEP)!=layer:
+					continue
+				var pos: Vector2 = view.project(stop.pos,stop.lift)
+				c.draw_rect(Rect2(pos-Vector2.ONE*(r+1),Vector2.ONE*(r+1)*2),INK)
+				c.draw_rect(Rect2(pos-Vector2.ONE*r,Vector2.ONE*r*2),tint,false,1.6)
+				details.icon(pos,r+2,link.kind,details.TRAVEL[link.kind],tint,stop.lift)
+	for lamp in lamps:
+		if not is_instance_valid(lamp):
+			continue
+		var p: Vector2 = view.project(lamp.global_position)
+		var hue: String = lamp.colour if lamp.is_lit() else "offline"
+		var color: Color = Lamps.LIGHT.get(hue,Color("9586a5"))
+		c.draw_circle(p,r+1.5,INK)
+		c.draw_circle(p,r,color,hue!="offline",1.3 if hue=="offline" else -1.,true)
+		details.icon(p,r+2,"Streetlight",hue.capitalize(),color,lamp.mount_lift)
+
+
+func preview_cover(cell: Dictionary, origin: Vector2, level: int):
+	for prop in cell.props:
+		var key: String = prop[0]
+		var span: Vector2
+		var title: String
+		if key.begins_with("kit:"):
+			span = CB.Kit.footprint(key,prop[4])
+			title = CB.Kit.PARTS[key.trim_prefix("kit:")][0]
+		elif key.begins_with("city:") and not details.Stations.kind(key):
+			span = prop[4]
+			title = key.trim_prefix("city:").capitalize()
+		else:
+			continue
+		var poly := PackedVector2Array()
+		for dir in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			var tile: Vector2 = Vector2(prop[1],prop[2])+dir*span*.5
+			poly.append(view.project(origin+CB.tile_pos(tile.x,tile.y),level*CB.Elevation.STEP))
+		_polygon(poly,Color("161329"),Color("746988"))
+		details.area(poly,title,"Cover",Color("b1a2ca"),level)
+
+
+func preview_markers(cell: Dictionary, origin: Vector2, level: int, piece: Dictionary, unit: float):
+	const Symbols = preload("res://scripts/run/city_symbols.gd")
+	var lift := level*CB.Elevation.STEP
+	for prop in cell.props:
+		var station := details.Stations.kind(prop[0])
+		var world := origin+CB.tile_pos(prop[1],prop[2])
+		if station:
+			var data := details.Stations.info(station)
+			var pos: Vector2 = view.project(world,lift)
+			Symbols.icon(terrain,pos,"shop",unit>130)
+			details.icon(pos,10,data[0],data[4],CYAN,lift)
+		elif prop[0] in CB.LIGHT_PROPS:
+			var height := CB.light_level(cell,prop)*CB.Elevation.STEP
+			var pos: Vector2 = view.project(world,height)
+			var hue: String = prop.back().get("hue","") if prop.back() is Dictionary else ""
+			var tint: Color = Lamps.LIGHT.get(hue,Color("f6e7ff"))
+			var r := clampf(unit*.04,2.,5.)
+			terrain.draw_circle(pos,r+1.5,INK)
+			terrain.draw_circle(pos,r,tint,false,1.6,true)
+			details.icon(pos,r+2,"Streetlight",hue.capitalize() if hue else "Color varies",tint,height)
+	if piece.has("metro_tile"):
+		var tile: Vector2i = piece.metro_tile
+		var pos: Vector2 = view.project(origin+CB.tile_pos(tile.x,tile.y),lift)
+		Symbols.icon(terrain,pos,"station",unit>130)
+		details.icon(pos,10,"Subway station","Travel between connected stations",GOLD,lift)

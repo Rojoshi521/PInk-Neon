@@ -7,16 +7,7 @@ const Metro = preload("res://scripts/metro_ui.gd")
 const MINT := Color("60efdb")
 const DIM := Color("b6aecf")
 const PINK := Color("ff78bd")
-const LEGEND := {
-	"water":["Water","Conducts electricity"],"oil":["Oil","Shoot to ignite connected oil"],
-	"ice":["Ice","Extends dashes"],"steam":["Steam","Hides you until you attack"],
-	"shock":["Power grid","Flashes before electrifying"],"gravity":["Gravity","Pulls actors and shots"],
-	"belt":["Conveyor","Moves actors and loot"],"slime":["Slime","Slows movement, boosts knockback"],
-	"heat":["Hot metal","Heats up underfoot"],"glass":["Glass","Deflects projectiles"],
-	"vent":["Air vent","F   Launch to a deck"],"rail":["Neon rail","F   Grind along the track"],
-	"hole":["Manhole","F   Travel between manholes"],"flux":["Flux field","Alternates pull and push"],
-	"clinic":["Healing station","Walk on to heal once per round"],"garden":["Garden","Stand here to recover HP"],
-}
+const LEGEND = preload("res://scripts/run/map_details.gd").LEGEND
 var picker
 var index := 0
 const BACK := Rect2(35,710,245,62)

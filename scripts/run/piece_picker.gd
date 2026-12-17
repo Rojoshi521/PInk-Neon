@@ -40,7 +40,9 @@ var _map_panel := Control.new()
 var _centers := {}
 var _unit := 0.0
 var _hover = null
-var _hover_terrain := ""
+var _tooltip := Node2D.new()
+var _pointer := Vector2.INF
+var _props := {}
 const BASE := Vector2(1800,870)
 const MINT := Color("60efdb")
 const PINK := Color("ff67b3")
@@ -192,7 +194,15 @@ func _ready() -> void:
 	_board.add_child(detail)
 	_map_panel.draw.connect(_draw_map)
 	_map_panel.gui_input.connect(_map_input)
-	_map_panel.mouse_exited.connect(func(): _hover = null; _hover_terrain = ""; _map_panel.queue_redraw())
+	_map_panel.add_child(_tooltip)
+	_tooltip.draw.connect(func():
+		if _pointer.is_finite():
+			_pen.details.tooltip(_tooltip,_pointer,Rect2(Vector2.ZERO,_map_panel.size).grow(-8)))
+	_map_panel.mouse_exited.connect(func():
+		_hover = null
+		_pointer = Vector2.INF
+		_tooltip.queue_redraw()
+		_map_panel.queue_redraw())
 	_root.resized.connect(_fit)
 	_fit()
 	_layout_map()
@@ -376,21 +386,15 @@ func _map_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
 	var previous = _hover
-	var previous_terrain := _hover_terrain
+	_pointer = event.position
+	_tooltip.queue_redraw()
 	_hover = null
-	_hover_terrain = ""
 	# Hit the foremost floor when two elevations overlap.
 	for i in range(_order.size()-1,-1,-1):
 		var spot: Vector2i = _order[i]
 		var d: Vector2 = (event.position - _centers[spot]).abs()
 		if d.x + d.y * 2 <= _unit:
 			_hover = spot
-			for tile in _patches[spot]:
-				var point := project(CellBuilder.tile_pos(tile.key.x,tile.key.y),tile.lift)
-				var delta: Vector2 = (event.position-point).abs()
-				if delta.x+delta.y*2 <= _unit/PieceBuilder.SIZE:
-					_hover_terrain = Inspector.LEGEND[tile.kind][0]
-					break
 			break
 	var selectable := _hover!=null and sites.has(_hover)
 	_map_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if selectable else Control.CURSOR_ARROW
@@ -398,7 +402,7 @@ func _map_input(event: InputEvent) -> void:
 		MenuAudio.hover()
 	if selectable and _hover!=selected and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		select_site(_hover)
-	if previous!=_hover or previous_terrain!=_hover_terrain:
+	if previous!=_hover:
 		_map_panel.queue_redraw()
 
 
@@ -420,8 +424,6 @@ func _draw_map() -> void:
 			var piece: Dictionary = sites[_hover][0]
 			caption = "%s    /    %s" % [piece.get("location",piece.theme),piece.get("rarity",piece.kind)]
 		caption += "    /    L%d" % _levels[_hover]
-		if _hover_terrain:
-			caption += "    /    "+_hover_terrain
 		m.draw_string(font,Vector2(218,39),caption.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,650,19,Metro.WHITE)
 	_draw_city()
 	m.draw_line(Vector2(27,591),Vector2(1058,591),Color("49354f"),2)
@@ -463,21 +465,25 @@ func _symbol(p: Vector2, kind: String, color: Color, r: float):
 
 func _draw_city():
 	var m := _map_panel
-	_pen.terrain = m
-	_pen.view = self
+	_pen.begin(m,self)
 	for at in _order:
 		if _blocks.has(at):
 			_pen.draw_block(mini,_blocks[at],-1,_patches[at])
 			continue
 		var origin := _origin(at)
 		_pen.draw_floor(origin,PieceBuilder.outline(),_levels[at],PieceBuilder.SIZE)
+		if sites.has(at):
+			_pen.preview_cover(_props[at],origin,_levels[at])
 		_pen.draw_patches(_patches[at])
 		for surface in _surfaces[at]:
 			_pen.draw_surface(surface.transform,surface.base,surface.top,surface.level,surface.ramp)
 		if sites.has(at):
 			var col := _offer_color(sites[at][0])
 			m.draw_colored_polygon(_ring(_centers[at],_unit-2).slice(0,4),Color(col,.27 if at==_hover or at==selected else .14))
+	if mini:
+		_pen.features(m,mini)
 	for at in sites:
+		_pen.preview_markers(_props[at],_origin(at),_levels[at],sites[at][0],_unit)
 		if at!=selected:
 			_draw_offer(at)
 	if sites.has(selected):
@@ -485,7 +491,9 @@ func _draw_city():
 	if mini:
 		for mark in mini.marks:
 			if mark.kind in ["shop","landmark","station","subway","hole","hazard","supply","district","secret"]:
-				Symbols.icon(m,project(mark.pos,mark.lift),mark.kind,_unit>130)
+				var point := project(mark.pos,mark.lift)
+				Symbols.icon(m,point,mark.kind,_unit>130)
+				_pen.details.marker(point,mark,Color(Symbols.COLORS[mark.kind]),11. if _unit>130 else 8.)
 		Symbols.player(m,project(mini.actor.global_position,mini.actor.height),mini.actor.facing_vector())
 	elif _centers.has(player_site):
 		Symbols.player(m,_centers[player_site],Vector2(.8,-.6))
@@ -583,6 +591,7 @@ func _plan_offer(at: Vector2i, origin: Vector2, bounds: Rect2) -> Rect2:
 		if Vector2i((Vector2(tile.key)/PieceBuilder.SIZE).floor())==at:
 			_patches[at].append(tile)
 	var cell := PieceBuilder.resolve_cell(piece,piece.cells[0].id)
+	_props[at] = cell
 	for prop in cell.props:
 		if not prop[0].begins_with(CellBuilder.Elevation.PREFIX):
 			continue

@@ -63,12 +63,28 @@ func _run():
 			cells[str(cell.base_level)+cell.levels] = cell
 	d._attach(PB.from_cell(cells["00400"]),Vector2i(1,0))
 	d._attach(PB.from_cell(cells["44444"]),Vector2i(2,0))
+	var water := Vector2i(17,3)
+	for x in range(16,19):
+		d.terrain.put(Vector2i(x,3),"water",216.)
 	run.combat_seconds = 223
 	await capture("heights")
 	check(map.blocks.size() == 3 and map.visible, "Expanded city")
 	var origin: Vector2 = d.last_piece.global_position
 	check(map.project(origin,216).y < map.project(origin).y, "Height projection")
 	check(not map._surfaces(map.blocks[1]).is_empty(), "Ramp")
+	var screen: Vector2 = map.project(d.terrain.center(water),216.)
+	var hit: Dictionary = map.pen.details.at_pixel(screen)
+	check(hit.get("name")=="Water" and hit.get("level")==4,"Minimap identifies raised water")
+	check(map.pen.details.LEGEND.size()==d.PiecePicker.Inspector.Paint.COLORS.size(),"Terrain tooltip coverage")
+	var motion := InputEventMouseMotion.new()
+	motion.position = map.global_position+screen
+	root.push_input(motion,true)
+	await capture("terrain_tip")
+	d.terrain.tiles[water].charge = d.terrain.clock+1.
+	await capture("current_tip")
+	hit = map.pen.details.at_pixel(screen)
+	check("Water" in hit.get("name","") and "Live current" in hit.get("name",""),"Hazard retains surface name")
+	d.terrain.tiles[water].charge = 0.
 	for foe in d.alive:
 		foe.queue_free()
 	d.alive.clear()
@@ -104,6 +120,14 @@ func _run():
 		picker._map_input(mouse)
 		check(picker.selected==site and paused,"Each projected offer stays clickable")
 	await capture("expansion")
+	var chosen: Vector2i = picker.selected
+	motion = InputEventMouseMotion.new()
+	motion.position = picker.project(d.terrain.center(water),216.)
+	picker._map_input(motion)
+	await capture("expansion_tip")
+	hit = picker._pen.details.at_pixel(motion.position)
+	check(hit.get("name")=="Water" and hit.get("level")==4,"Picker identifies raised water")
+	check(picker.selected==chosen and paused,"Terrain hover never builds or changes site")
 	paused = false
 	picker.queue_free()
 	print("Map and clock: %d failures" % failed)

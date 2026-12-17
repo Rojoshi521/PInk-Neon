@@ -26,6 +26,7 @@ var center := Vector2.ZERO
 var floor_id := -1
 var selected: Node2D
 var hover := {}
+var terrain_cursor := Vector2.INF
 var held := false
 var origin := Vector2.ZERO
 var previous := Vector2.ZERO
@@ -126,11 +127,13 @@ func _input(event: InputEvent):
 			KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP:
 				center += {KEY_LEFT:Vector2.LEFT,KEY_RIGHT:Vector2.RIGHT,KEY_UP:Vector2.UP,KEY_DOWN:Vector2.DOWN}[event.physical_keycode]*85./(fit*zoom)
 		hover = {}
+		terrain_cursor = Vector2.INF
 		refresh()
 	elif event is InputEventMouse:
 		get_viewport().set_input_as_handled()
 		var mouse: Vector2 = (event.position-root.position)/root.scale
 		var local := mouse-PANEL.position
+		terrain_cursor = local if PANEL.has_point(mouse) and not held else Vector2.INF
 		if event is InputEventMouseMotion:
 			if held and mouse.distance_to(origin)>5:
 				center -= (mouse-previous)/(fit*zoom)
@@ -405,6 +408,7 @@ func _map(c: Control):
 		for y in 15:
 			c.draw_circle(Vector2(16+48*x,15+48*y),1.3,Color("342948"))
 	pen.draw(mini,c,self,floor_id)
+	pen.features(c,mini,floor_id)
 	if not mini.arena_id:
 		_connections(c)
 	mini.draw_route(c,self,4.)
@@ -439,6 +443,8 @@ func _map(c: Control):
 		c.draw_rect(Rect2(loc,Vector2(width,36)),INK)
 		c.draw_rect(Rect2(loc,Vector2(width,36)),MINT,false,1.)
 		text(c,loc+Vector2(12,24),tip,17)
+	elif terrain_cursor.is_finite():
+		pen.details.tooltip(c,terrain_cursor,Rect2(Vector2.ZERO,PANEL.size).grow(-5))
 
 
 func _connections(c: Control):

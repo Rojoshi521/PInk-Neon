@@ -21,23 +21,27 @@ static func collect(d) -> Array:
 		for t in field.tiles.values():
 			if t.kind in ["clinic","garden"]:
 				out.append(mark("supply",field.center(t.key),t.lift,"Healing station" if t.kind=="clinic" else "Regenerative garden"))
+				out[-1].surface = t.kind
 			var warn: bool = t.kind=="shock" and fmod(field.clock,field.PERIOD)>=field.WARNING
 			if field.damage(t)>0 or warn or t.heat>.4:
 				out.append(mark("hazard",field.center(t.key),t.lift,"Live current" if t.charge>field.clock else ("Burning oil" if t.burn>field.clock else ("Power warning" if warn else "Hot metal"))))
+				out[-1].surface = t.kind
 		for station in d.routes.stations:
 			out.append(mark("subway" if station.visited else "station",station.pos,station.lift,
 				"M%02d  /  %s" % [station.id,"Connected" if station.visited else "Unvisited"]))
 		if field.holes.size()>1:
 			for key in field.holes:
 				out.append(mark("hole",field.center(key),field.tiles[key].lift,"Manhole"))
+				out[-1].surface = "hole"
 		for grid in d.layout.pieces:
 			var piece: Dictionary = d.layout.pieces[grid]
 			if piece.get("kind")=="Landmark":
 				out.append(mark("landmark",field.center(grid*7)+d.CellBuilder.tile_pos(1.2,1.2),piece.base_level*STEP,"Star Arcade"))
 		for m in d.stations.machines:
 			if is_instance_valid(m) and not m.get_meta("spent",false):
-				var title: String = Stations.info(m.get_meta("station"))[0]
-				out.append(mark("shop",m.global_position,m.get_meta("floor_lift",0.),title))
+				var station := Stations.info(m.get_meta("station"))
+				out.append(mark("shop",m.global_position,m.get_meta("floor_lift",0.),station[0]))
+				out[-1].description = station[4]
 		for room in d.secrets.rooms:
 			if room.spent or room.markers.is_empty():
 				continue

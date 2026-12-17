@@ -37,6 +37,8 @@ var trail := Node2D.new()
 var factor := 1.
 var focus := Vector2.ZERO
 var symbols := Node2D.new()
+var tooltip := Node2D.new()
+var pointer_position := Vector2.INF
 var pen := MapInk.new()
 var timer := 0.
 var last_pos := Vector2.INF
@@ -55,6 +57,9 @@ func _ready():
 		clip.add_child(item)
 	terrain.draw.connect(func(): pen.draw(self,terrain,self))
 	symbols.draw.connect(_markers)
+	add_child(tooltip)
+	tooltip.draw.connect(_draw_tooltip)
+	get_window().mouse_exited.connect(func(): pointer_position = Vector2.INF)
 	trail.z_as_relative = false
 	trail.z_index = 1
 	trail.draw.connect(_trail)
@@ -121,6 +126,22 @@ func _process(delta: float):
 	if visible:
 		queue_redraw()
 		symbols.queue_redraw()
+		tooltip.queue_redraw()
+
+
+func _input(event: InputEvent):
+	# Observe the same viewport coordinates as aiming without claiming input.
+	if event is InputEventMouseMotion:
+		pointer_position = event.position
+
+
+func _draw_tooltip():
+	if not pointer_position.is_finite():
+		return
+	var mouse := get_global_transform_with_canvas().affine_inverse()*pointer_position
+	if CLIP.has_point(mouse):
+		var screen := Rect2(-position,get_viewport_rect().size).grow(-10)
+		pen.details.tooltip(tooltip,mouse,screen)
 
 
 func refresh():
@@ -231,6 +252,7 @@ func _markers():
 		return
 	var here := project(actor.global_position,actor.height)
 	var inset := CLIP.grow(-15.)
+	pen.features(symbols,self)
 	if not arena_id:
 		for block in blocks:
 			if visited.has(block.get_meta("grid")):
@@ -262,6 +284,8 @@ func _markers():
 		if m.get("primary",false):
 			Art.objective(symbols,at,10.)
 		Art.icon(symbols,at,m.kind,false,level)
+		if not hostile and m.kind!="loot":
+			pen.details.marker(at,m,Color(Art.COLORS[m.kind]),8.)
 	for pin_data in pins:
 		var at := project(pin_data.pos,pin_data.lift)
 		if not inset.has_point(at):
