@@ -1,6 +1,9 @@
 extends Area2D
 ## Non-blocking world clue. Only a sealed cracked panel receives player shots.
-const City = preload("res://scripts/map/city_art.gd")
+const ENTRANCES = preload("res://art/terrain/secret_entrances.svg")
+const IDS := ["den","arcade","clinic","server","armory","market","roof","cache"]
+const FRAME := Vector2(512,640)
+var player: Node2D
 var room: Dictionary
 var role := "door"
 var lift := 0.
@@ -9,6 +12,22 @@ var seen := false
 var taken := false
 var tint: Color
 var prop: Sprite2D
+
+
+static func _frame(id: String, lit: bool) -> Rect2:
+	var index := IDS.find(id)
+	return Rect2(Vector2(index%4,(index>>2) + (2 if lit else 0))*FRAME,FRAME)
+
+
+static func entrance(id: String, unlocked: bool, width: float) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = ENTRANCES
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sprite.region_enabled = true
+	sprite.region_filter_clip_enabled = true
+	sprite.region_rect = _frame(id,unlocked)
+	sprite.scale = Vector2.ONE*width/FRAME.x
+	return sprite
 
 func _ready():
 	collision_layer = 0
@@ -22,8 +41,11 @@ func _ready():
 		shape.shape = RectangleShape2D.new()
 		shape.shape.size = Vector2(145,62)
 		add_child(shape)
-	if role=="door" and room.id=="arcade":
-		prop = City.sprite("arcade",162)
+	if role=="door" and not room.has("district"):
+		player = get_tree().get_first_node_in_group("player")
+		prop = entrance(room.id,room.open,200)
+		# The center of the projecting base is at y=252 in the 2x sheet.
+		prop.offset.y = FRAME.y*.5-252*2
 		prop.position.y = -lift
 		add_child(prop)
 
@@ -48,9 +70,21 @@ func _process(delta):
 		set_process(false)
 		return
 	clock += delta
-	if prop:
-		prop.modulate.a = .38 if fmod(clock,2.)<.18 or fmod(clock,2.)>.94 and fmod(clock,2.)<1.02 else 1.
+	if prop and prop.texture==ENTRANCES:
+		var lit: bool = room.open and (room.id!="clinic" or sin(clock*4)>-.5)
+		prop.region_rect = _frame(room.id,lit)
+		var alpha := 1.
+		if room.id=="arcade" and (fmod(clock,2.)<.18 or absf(fmod(clock,2.)-.98)<.04):
+			alpha = .38
+		prop.modulate.a = alpha*proximity_alpha()
 	queue_redraw()
+
+
+func proximity_alpha() -> float:
+	if not is_instance_valid(player):
+		return 1.
+	var distance := ((player.global_position-global_position)*Vector2(1,1.5)).length()
+	return lerpf(.45,1.,smoothstep(42.,116.,distance))
 
 
 func _draw():
@@ -65,40 +99,14 @@ func _draw():
 		for i in (3 if role=="code" else 1):
 			draw_rect(Rect2(tile.position+Vector2(6+i*12,18),Vector2(7,8)),Color.WHITE)
 		return
-	if room.id=="market":
-		for side in [-1,1]:
-			var edge := Vector2(55*side,0)
-			draw_line(edge,edge+Vector2(44*side,-34),ink,26)
-			draw_line(edge,edge+Vector2(44*side,-34),Color(tint,.25+glow*.45),4)
-		if not room.open:
-			draw_string(ThemeDB.fallback_font,Vector2(-50,0),"OFFLINE",HORIZONTAL_ALIGNMENT_CENTER,100,16,Color(tint,.7))
-			return
+	var radius := 104.+glow*6.
+	var outline := PackedVector2Array([Vector2(-1,0),Vector2(0,-.5),Vector2(1,0),Vector2(0,.5),Vector2(-1,0)])
+	for i in outline.size():
+		outline[i] *= radius
+	draw_colored_polygon(outline,Color(ink,.7))
+	if room.open:
+		draw_polyline(outline,Color(tint,.23+glow*.45),3,true)
 	if room.id=="clinic":
 		for i in 3:
-			var tail := Vector2(40+i*32,35+i*16)
+			var tail := Vector2(45+i*28,34+i*14)
 			draw_polyline([tail+Vector2(3,11),tail,tail+Vector2(15,-1)],Color(tint,.55+.45*sin(clock*4+i)),5,true)
-	if room.id=="den" and not room.open:
-		var slab := PackedVector2Array([Vector2(-76,-108),Vector2(76,-32),Vector2(76,34),Vector2(-76,-42)])
-		draw_colored_polygon(slab,Color("383149"))
-		draw_polyline([slab[0],slab[1],slab[2],slab[3],slab[0]],ink,5)
-		draw_polyline([Vector2(-21,-96),Vector2(4,-61),Vector2(-9,-55),Vector2(23,-21),Vector2(6,0)],Color(tint,.4+glow*.6),5)
-		return
-	draw_set_transform(Vector2.UP*lift,0,Vector2(1,.5))
-	var hatch := PackedVector2Array([Vector2(0,-80),Vector2(95,0),Vector2(0,80),Vector2(-95,0)])
-	draw_colored_polygon(hatch,ink)
-	draw_polyline([hatch[0],hatch[1],hatch[2],hatch[3],hatch[0]],Color(tint,.4+glow*.5),5)
-	for i in range(-2,3):
-		var w := 55-absi(i)*15
-		draw_line(Vector2(-w,i*16),Vector2(w,i*16),tint.darkened(.65),6)
-	if room.id=="arcade":
-		return
-	var at := Vector2(0,-lift-50-glow*9)
-	draw_set_transform(at)
-	draw_circle(Vector2.ZERO,32,Color(ink,.9))
-	draw_arc(Vector2.ZERO,32,0,TAU,36,Color(tint,.4+.6*glow),3,true)
-	if room.id=="clinic":
-		draw_line(Vector2(-18,0),Vector2(18,0),Color(tint,glow),10)
-		draw_line(Vector2(0,-18),Vector2(0,18),Color(tint,glow),10)
-	else:
-		var glyph := "?" if room.open else str(room.data[2])
-		draw_string(ThemeDB.fallback_font,Vector2(-32,10),glyph,HORIZONTAL_ALIGNMENT_CENTER,64,26,tint)

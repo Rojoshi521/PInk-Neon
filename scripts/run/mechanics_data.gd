@@ -241,12 +241,16 @@ static func _percent(chance: float) -> String:
 
 static func event_entries(chance: float) -> Array:
 	var notes := {
-		"blackout":["Streetlights go dark and enemies lose 40% of their sight range.","Use the darkness to slip past patrols. Lights on the new piece can stay on if you used a Light Tuner."],
-		"lockdown":["Two extra guards join the wave. All special terrain stations shut down until the last enemy falls.","Clear the wave to reopen the stations and earn 25 extra Scrap."],
-		"rush":["Enemies move 25% faster. Extra henchmen join the wave (40% of its size, rounded up, with 2 to 6 extras).","Keep an escape route open and save a dash for when the crowd closes in."],
-		"storm":["Lightning targets your position every 4 seconds. A ring marks the impact zone %.1f seconds before the strike." % CityEvents.WARNING,"Step outside the ring. The strike deals 18 damage to you and 115 to enemies, so lure a group inside."],
-		"supply":["A crate lands near you. Look for a green cross on the minimap and walk into the ring before the round ends.","Collect 30 Scrap and recover 25% of your maximum health. You can pick it up even at full health."],
-		"blood":["You take 30% more damage. Each enemy you kill restores 5% of your maximum health.","Finish off wounded enemies to recover health between heavy hits."]
+		"storm":["Lightning strikes your position every 4 seconds. The ring gives %.1f seconds of warning." % CityEvents.WARNING,"Bait enemies into the ring. Each bolt deals 115 damage to them and 18 to you."],
+		"rain":["Neon rain adds 25% of the base augment recharge rate.","Stand in a glowing puddle to raise the bonus to 75%."],
+		"flood":["Waves push fighters and loose Scrap along the street.","Watch the arrows and climb onto elevated terrain to stay dry."],
+		"supply":["A drone drops a crate that knocks nearby enemies away. Press B at the flare and choose one of three packages.","You can still collect the shipment after combat until you open the round chest."],
+		"convoy":["An armored truck races toward your starting point with two escorts.","Destroy it before it escapes to drop 75 extra Scrap. It can leave after four seconds and escapes after fourteen."],
+		"market":["A dealer offers discounted upgrades, rare chips and contraband. Press B near the stall.","One purchase per visit. Spend Scrap before opening the round chest."],
+		"gang":["Vipers and Circuits hunt the nearest opponent, including each other.","Use the crossfire. This is your chance to call the Meatworks freight elevator."],
+		"gridlock":["Red Light Rush brings Gridlock, a three-headed security hound, into a city wave.","Leave the red circles. Move sideways when the amber lane appears. Attack after the green charge."],
+		"train":["A train crosses the projected rails after three seconds. It deals 22 damage to you and 155 to enemies.","Lure pursuers onto the tracks and collect the Scrap left behind."],
+		"ufo":["A tractor beam abducts a non-elite enemy caught under the saucer.","Enter the green beam to gain rapid fire, speed or faster dash recharge for 15 seconds. Once per event."]
 	}
 	var entries := []
 	var odds := _percent(chance/CityEvents.EVENTS.size())
@@ -366,7 +370,7 @@ static func district_entries() -> Array:
 	for id in data:
 		var info: Array = data[id]
 		var found: bool = id in Run.discovered_districts
-		var rows := [["Discovery","Each city round has a 5% chance to reveal a route. Listen for the hum and investigate flickering objects with E."],
+		var rows := [["Discovery","Each city round has a 5% chance to reveal a route. Listen for the hum and use E at the colored arrows."],
 			["Travel","Unlock the entrance, clear the wave and enter before opening your chest. Use B beside a chest. Up to two visits per run."]]
 		if found:
 			var event: Array = preload("res://scripts/run/district_event.gd").DATA[id]

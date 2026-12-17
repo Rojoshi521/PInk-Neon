@@ -69,7 +69,7 @@ func _run():
 	for id in ["sakura","growth","net","club","meat","zero","sky"]:
 		h.visits = 0
 		if id=="meat":
-			d.events.active = "blood"
+			d.events.active = "gang"
 		if id=="zero":
 			h.prism_down = true
 			assert(h.offer(d.last_piece,"","zero").is_empty())
@@ -84,10 +84,20 @@ func _run():
 				await d._rebake_nav()
 				g = h.offer(d.last_piece,"","sky")
 		assert(not g.is_empty(),id)
+		var door = g.markers[0]
+		assert(door.prop.texture==h.Gate.SHEET)
+		assert(door.prop.region_rect==h.Gate.gate_frame(id,g.open))
+		assert(door.prop.position.y==-door.lift)
 		for m in g.markers.slice(1):
 			_near(m)
+			if id=="sakura":
+				assert("Sakura tree" in secrets.hint())
+				assert(m.prop.region_rect==h.Gate.gate_frame("tree",false))
 			_interact()
-		var door = g.markers[0]
+			if id=="sakura":
+				m._process(0.)
+				assert(m.visible and m.prop.region_rect==h.Gate.gate_frame("tree",true))
+				assert(g.open==(g.keys==3))
 		if id=="sky":
 			assert(door.lift>0)
 			p.height = 0.
@@ -98,6 +108,8 @@ func _run():
 		for i in (3 if id=="net" else int(id=="meat")): _interact()
 		d.events.active = ""
 		assert(g.open)
+		door._process(0.)
+		assert(door.prop.region_rect==h.Gate.gate_frame(id,true))
 		_interact()
 		while d.phase==d.Phase.STARTING: await process_frame
 		assert(h.active==id and d.arena and g.spent)

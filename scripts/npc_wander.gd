@@ -485,6 +485,8 @@ func _shoot() -> void:
 	# No friendly fire: their bullets pass through other henchmen.
 	var skip: Array[RID] = [get_rid()]
 	for h in get_tree().get_nodes_in_group("npc"):
+		if has_meta("gang") and h.has_meta("gang") and h.get_meta("gang")!=get_meta("gang"):
+			continue
 		if confuse_timer > 0.0 and h != self:
 			continue               # confused / hijacked: his shots can hit other enemies
 		skip.append(h.get_rid())
@@ -891,7 +893,7 @@ func _say(text: String, colour: String) -> void:
 
 
 func _speed_mult() -> float:
-	var s := 1.25 if has_meta("rush_hour") else 1.0
+	var s := 1.0
 	if buffs.has("encore"):
 		s += .35
 	if buffs.has("speed"):

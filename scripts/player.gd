@@ -221,7 +221,7 @@ var wall_direction := Vector2.ZERO
 var wall_distance := 0.
 var _wall_origin := Vector2.ZERO
 var _wall_slope := 0.
-var grind_skate := preload("res://scripts/map/grind_skate.gd").new()
+@onready var grind_skate := preload("res://scripts/map/grind_skate.gd").new()
 var _street_lift := 0.
 var steam_hidden := false
 var steam_revealed := false
@@ -1346,7 +1346,7 @@ func _fatal() -> void:
 
 ## How much of a hit gets through, from chips and armor (1 = all of it).
 func _incoming_mult(kind: String) -> float:
-	var m := Run.mult("dmg_taken") * (1.3 if has_meta("blood_moon") else 1.)
+	var m := Run.mult("dmg_taken")
 	if passives.lone and Run.skill("duel_guard"):
 		m *= .8
 	if trio.heat >= 5 and Run.skill("grounded"):
@@ -2043,8 +2043,6 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 	if info.get("player", false):
 		passives.elimination()
 		trio.killed(npc)
-		if has_meta("blood_moon"):
-			heal(max_health*.05)
 		gold_fx.killed(npc)
 	# colour synergies
 	if Run.syn("red", 2):

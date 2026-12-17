@@ -78,6 +78,10 @@ func _run():
 		assert(not room.is_empty(),id)
 		room.bonus = id=="clinic"
 		var door = room.markers[0]
+		assert(door.prop.texture==secrets.Marker.ENTRANCES)
+		assert(door.prop.position.y==-door.lift)
+		var initial_region: Rect2 = door.prop.region_rect
+		assert(initial_region.size==secrets.Marker.FRAME)
 		_near(door)
 		assert(door.seen)
 		if preview and id=="den":
@@ -111,6 +115,9 @@ func _run():
 				secrets.blackout = true
 			_near(door)
 			assert(room.open)
+		if id not in ["clinic","roof","arcade"]:
+			door._process(0.)
+			assert(door.prop.region_rect.position.y==initial_region.position.y+2*initial_region.size.y)
 		_interact()
 		assert(paused and secrets.interior,id)
 		var ui = secrets.interior

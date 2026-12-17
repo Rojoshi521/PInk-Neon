@@ -346,7 +346,15 @@ function slots(){
  dot(230,origin-171,16,'#ff1538',ink,4);dot(226,origin-176,5,'#fff')
  side(10,8,170,()=>{for(let i=0;i<8;i++)line('M'+(7+8*i)+' 96v-'+[12,35,25,55,72,45,20,31][i],violet,5)})
 }
-for(const [name,draw] of Object.entries({
+// Entrances use the same projection, steelwork and neon strokes as stations.
+module.exports = function drawProp(width,depth,ground,accent,draw){
+ W=width; D=depth; origin=ground+(W-D)/4; A=accent
+ svg=''
+ draw({path,line,tube,rect,dot,group,face,side,roof,rivet,box,vent,chip,
+  ink,steel,dark,top,edge,pink,blue,gold,mint,violet})
+ return svg
+}
+if(require.main===module)for(const [name,draw] of Object.entries({
  microchips:()=>vending(false),exchange:()=>vending(true),generator,tuner,vault,
  beacon,bounty,fence,rehab,workbench:bench,slots,corporate
 })){

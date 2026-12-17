@@ -37,7 +37,7 @@ static func collect(d) -> Array:
 		for m in d.stations.machines:
 			if is_instance_valid(m) and not m.get_meta("spent",false):
 				var title: String = Stations.info(m.get_meta("station"))[0]
-				out.append(mark("shop",m.global_position,m.get_meta("floor_lift",0.),title+(" (locked)" if d.events.active=="lockdown" else "")))
+				out.append(mark("shop",m.global_position,m.get_meta("floor_lift",0.),title))
 		for room in d.secrets.rooms:
 			if room.spent or room.markers.is_empty():
 				continue
@@ -54,7 +54,8 @@ static func collect(d) -> Array:
 		if d.events.active=="storm" and (d.events.countdown<=d.events.WARNING or d.events.flash>0):
 			out.append(mark("hazard",d.events.point,d.events.lift,"Lightning strike"))
 		if d.events.supply_available:
-			out.append(mark("supply",d.events.point,d.events.lift,"Supply drop"))
+			var market: bool = d.events.active=="market"
+			out.append(mark("shop" if market else "supply",d.events.point,d.events.lift,"Black Market" if market else "Supply drop"))
 		if d.stations.encounter!="" and is_instance_valid(d.stations.zone):
 			var zone = d.stations.zone
 			out.append(mark("objective",zone.global_position,zone.get_meta("floor_lift",0.),"Hold the zone"))
@@ -86,13 +87,13 @@ static func collect(d) -> Array:
 		if foe.dead or foe.get("steam_hidden")==true or foe.get("_hidden")==true or foe.get("_hijacked")==true:
 			continue
 		var kind := "enemy"
-		if foe.get("boss_id")!=null:
+		if foe.get("boss_id")!=null or (d.events.active=="gridlock" and foe==d.events.vehicle):
 			kind = "boss"
 		elif foe.is_in_group("corrupted_rival"):
 			kind = "rival"
 		elif foe.get("is_elite")==true or foe.get_meta("extra_elite",false):
 			kind = "elite"
-		var target := mark(kind,foe.global_position,foe.height,kind.capitalize())
+		var target := mark(kind,foe.global_position,foe.height,foe.display_name if foe==d.events.vehicle else kind.capitalize())
 		out.append(target)
 		var distance: float = player_pos.distance_squared_to(foe.global_position)
 		if kind=="boss" or (distance<near and foe in d.alive):

@@ -79,7 +79,7 @@ func _available() -> bool:
 
 
 func nearest() -> Node2D:
-	if not _available() or not encounter.is_empty() or (director and director.events.active=="lockdown"):
+	if not _available() or not encounter.is_empty():
 		return null
 	var distance := 148.0
 	var found: Node2D
@@ -126,6 +126,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if use and _by_chest():
 		return
+	if director and director.events.can_collect():
+		get_viewport().set_input_as_handled()
+		director.events.collect()
+		return
 	if director and director.secrets.near:
 		get_viewport().set_input_as_handled()
 		director.secrets.interact()
@@ -137,7 +141,7 @@ func _input(event: InputEvent) -> void:
 
 
 func open(station: Node2D) -> void:
-	if (director and director.events.active=="lockdown") or menu or station.get_meta("spent", false) or get_tree().paused:
+	if menu or station.get_meta("spent", false) or get_tree().paused:
 		return
 	get_tree().paused = true
 	hud.hide()
@@ -213,7 +217,9 @@ func _draw_hud() -> void:
 		var data: Array = events.EVENTS[events.active]
 		_line(data[0]+"   /   "+events.status(),Vector2(x,143),data[2],17)
 	var station := nearest()
-	if director and director.secrets.near:
+	if director and director.events.can_collect():
+		_line("[B]   "+director.events.EVENTS[director.events.active][0],Vector2(x,viewport.y-202),MINT)
+	elif director and director.secrets.near:
 		var key := "B" if _by_chest() else "E"
 		_line("[%s]   %s" % [key,director.secrets.hint()],Vector2(x,viewport.y-202),director.secrets.near.tint)
 	elif station:

@@ -34,69 +34,84 @@ func _run():
 		var id = fx.roll(3,30)
 		counts[id] = counts.get(id,0)+1
 	for id in fx.EVENTS:
-		assert(abs(counts[id]-1500)<180)
+		assert(abs(counts[id]-900)<130)
 	print("Event distribution ",counts)
-	var incoming: float = p._incoming_mult("bullet")
-	var bonus := -1
-	for id in ["blackout","lockdown","rush","storm","supply","blood",""]:
-		var expected := 0
-		for i in 500:
-			fx.rng.seed = i
-			if fx.roll(2,100.)==id:
-				expected=i
-				break
-		fx.rng.seed = expected
-		if id=="":
-			d.event_chance = 0.
+	d.rival_chance = 0.
+	for id in ["gridlock","convoy","gang","rain","train","flood","storm","ufo","market","supply"]:
 		for foe in d.alive.duplicate():
 			d.on_enemy_down(foe)
 			foe.queue_free()
-		assert(fx.active=="" and not p.has_meta("blood_moon") and not fx.supply_available)
-		assert(d.stations.affected.is_empty())
-		if bonus>=0:
-			assert(run.scrap==bonus)
-			bonus=-1
-		d.phase = d.Phase.PICKING
-		d._on_chips_picked([],0)
-		for frame in 500:
-			await process_frame
-			if is_instance_valid(d.picker) and d.picker.get_script()==d.PiecePicker:
-				# Epic cells force a supply drop even at zero event chance.
-				# Keep the event roll under test independent of the card roll.
-				for site in d.picker.sites:
-					var index: int = d.picker.sites[site].find_custom(func(piece): return piece.get("rarity")!="Epic")
-					if index>=0:
-						d.picker.select_site(site)
-						d.picker.choose(index)
-						break
-			elif d.phase==d.Phase.FIGHT:
+		for drop in get_nodes_in_group("loose_pickup"):
+			drop.queue_free()
+		assert(fx.active=="" and not fx.supply_available)
+		if is_instance_valid(d.chest):
+			d.chest.queue_free()
+			d.chest = null
+		await physics_frame
+		run.round_num = 3
+		for i in 1000:
+			fx.rng.seed = i
+			if fx.roll(3,100.)==id:
+				fx.rng.seed = i
 				break
+		d._start_round()
+		await physics_frame
 		assert(d.phase==d.Phase.FIGHT and id==fx.active and d.history.back().event==id)
-		var size: int = run.wave_roster().size()
+		d._banner_t = 0.
+		print("Checking ",id)
 		match id:
-			"blackout":
-				assert(not d.stations.affected.is_empty())
-				for lamp in d.stations.affected:
-					assert(lamp.is_broken())
-				var fresh = d._enemy_scene(run.wave_roster()[0]).instantiate()
-				assert(is_equal_approx(d.alive[0].sight_range,fresh.sight_range*.6))
-				fresh.free()
-			"lockdown":
-				assert(d.alive.size()==size+2 and d.stations.nearest()==null)
-				var old: int = run.scrap
-				d.stations.open(d.last_piece)
-				assert(not paused)
-				assert(run.scrap==old)
-				bonus=old+25
-			"rush":
-				assert(d.alive.size()>size and d.alive[0].has_meta("rush_hour"))
+			"gridlock":
+				var dog = fx.vehicle
+				assert(dog.display_name=="Gridlock" and dog.is_elite)
+				dog.global_position = p.global_position+Vector2(-340,75)
+				dog.left = .03
+				for i in 45: await physics_frame
+				assert(dog.phase==1 and dog.marks.size()>=1)
+				await _shot("red")
+				for i in 62: await physics_frame
+				assert(dog.phase==2)
+				await _shot("amber")
+				for i in 61: await physics_frame
+				assert(dog.phase in [3,4])
+				dog.hit(dog.health+1.,dog.global_position,Vector2.ZERO,{"player":true})
+				assert(dog.dead)
+				dog.queue_free()
+				continue
+			"convoy":
+				var truck = fx.vehicle
+				assert(truck.truck and d.alive.has(truck))
+				truck.global_position = p.global_position+Vector2(410,126)
+				truck.reset_physics_interpolation()
+				for i in 8: await physics_frame
+				await _shot("truck")
+				truck.age = 15.
+				for i in 3: await physics_frame
+				assert(not is_instance_valid(truck) and d.phase==d.Phase.FIGHT)
+			"gang":
+				var crew = d.alive.filter(func(e):return e.has_meta("gang"))
+				assert(crew.size()>=4)
+				crew[1].global_position = crew[0].global_position+Vector2(90,0)
+				fx.next_target = 0
+				fx.tick(.1)
+				assert(crew[0].player.get_meta("gang",-1)==1-crew[0].get_meta("gang"))
+			"rain":
+				p.abilities.cd_left[0] = 8.
+				fx.tick(1.)
+				assert(p.abilities.cd_left[0]<8.)
+			"train","flood":
+				var victim = d.alive[0]
+				victim.global_position = fx.point
+				victim.height = fx.lift
+				var before: float = victim.health
+				fx.countdown = -.77
+				fx.tick(.05)
+				if id=="train": assert(victim.health<before)
+				else: assert(victim.stagger_timer>0.)
 			"storm":
-				d._banner_t = 0.
 				fx.tick(3.)
 				var remaining: float = fx.countdown
 				paused = true
-				for i in 5:
-					await process_frame
+				for i in 5: await process_frame
 				assert(fx.countdown==remaining)
 				paused = false
 				var victim = d.alive[0]
@@ -105,31 +120,73 @@ func _run():
 				var hp: float = victim.health
 				fx.tick(1.1)
 				assert(victim.health<hp and fx.flash>0)
-			"supply":
-				d._banner_t = 0.
-				assert(fx.supply_available and not p.test_move(p.global_transform,fx.point-p.global_position))
-				assert(abs(fx.lift-p.height)<40)
-			"blood":
-				assert(is_equal_approx(p._incoming_mult("bullet"),incoming*1.3))
-				p.health = 30.
-				p.on_kill(d.alive[0],{"player":true})
-				assert(is_equal_approx(p.health,30.+p.max_health*.05))
-		if preview and id!="":
-			if id=="supply":
-				fx.time = 1.
-				fx.queue_redraw()
-			elif id!="storm":
-				d._banner_t = 2.
-			await process_frame
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://tests/results/event_"+id+".png")
-		if id=="supply":
-			var old: int = run.scrap
-			p.global_position = fx.point
-			p.health = 20.
-			fx.tick(1.2)
-			fx.tick(.5)
-			assert(run.scrap==old+30 and p.health>20 and not fx.supply_available)
-		print("Checked round ",run.round_num," / ",id)
+			"ufo":
+				p.global_position = fx.point
+				fx.tick(3.2)
+				assert(fx.claimed)
+				await _shot("beam")
+				var target = d.alive.filter(func(f):return f.get("is_elite")!=true).front()
+				target.global_position = fx.point
+				target.height = fx.lift
+				fx.tick(2.)
+				assert(target.dead)
+			"market","supply":
+				assert(fx.supply_available and abs(fx.lift-p.height)<40)
+				assert(fx.stock.size()==3)
+				if id=="supply":
+					for foe in d.alive.duplicate():
+						d.on_enemy_down(foe)
+						foe.queue_free()
+					assert(d.phase==d.Phase.CHEST and fx.supply_available)
+				fx.tick(1.3)
+				await _shot(id+"_drop")
+				p.global_position = fx.point
+				run.scrap = 200
+				assert(fx.can_collect())
+				fx.collect()
+				assert(paused and is_instance_valid(fx.menu))
+				var offers: Array = fx.stock.duplicate(true)
+				fx.menu.close()
+				await process_frame
+				assert(not paused and fx.can_collect() and fx.stock==offers)
+				fx.collect()
+				for i in 27: await process_frame
+				await _shot(id+"_cards")
+				var offer := 0
+				if fx.stock[0][0]=="gold": offer = 1
+				var cost: int = fx.stock[offer][4]
+				fx.menu.select(offer)
+				assert(not paused and not fx.supply_available)
+				if id=="market": assert(run.scrap==200-cost)
+				await process_frame
+				while d.unlocks.visible: d.unlocks._advance()
+		await _shot(id)
+	# Exercise normal chest, map placement and the next event roll.
+	assert(d.phase==d.Phase.CHEST)
+	d.event_chance = 0.
+	d.chest_opened()
+	d.picker.choose(0)
+	for i in 550:
+		await process_frame
+		if d.unlocks.visible:
+			d.unlocks._advance()
+		elif is_instance_valid(d.picker) and d.picker.get_script()==d.PiecePicker:
+			for site in d.picker.sites:
+				var index: int = d.picker.sites[site].find_custom(func(piece): return piece.get("rarity")!="Epic" and piece.get("kind")!="Sanctuary")
+				if index>=0:
+					d.picker.select_site(site)
+					d.picker.choose(index)
+					break
+		elif d.phase==d.Phase.FIGHT:
+			break
+	print("Next wave ",run.round_num," phase ",d.phase," event ",fx.active," picker ",d.picker," paused ",paused)
+	assert(d.phase==d.Phase.FIGHT and fx.active=="" and run.round_num==4)
 	print("City event checks passed")
 	quit()
+
+
+func _shot(id: String):
+	if preview:
+		await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://tests/results/event_"+id+".png")

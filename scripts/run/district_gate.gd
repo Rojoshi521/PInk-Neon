@@ -1,52 +1,67 @@
 extends "res://scripts/run/secret_marker.gd"
 
+const SHEET = preload("res://art/terrain/district_gates.svg")
+const GATES := ["sakura","meat","net","club","growth","sky","zero","tree"]
+const SIZE := Vector2(512,704)
+
+
+static func gate_frame(id: String, lit: bool) -> Rect2:
+	var index := GATES.find(id)
+	return Rect2(Vector2(index%4,(index>>2)+(2 if lit else 0))*SIZE,SIZE)
+
+
+static func sprite(id: String, lit: bool, width: float) -> Sprite2D:
+	var art := Sprite2D.new()
+	art.texture = SHEET
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.region_enabled = true
+	art.region_filter_clip_enabled = true
+	art.region_rect = gate_frame(id,lit)
+	art.scale = Vector2.ONE*width/SIZE.x
+	return art
+
+
 func _ready():
 	super._ready()
-	var art: String = room.data[3]
-	if role=="lamp":
-		prop = Sprite2D.new()
-		prop.texture = preload("res://art/props/lamp_colors/streetlamp_pink.png")
-		prop.centered = false
-		prop.offset = -prop.texture.get_size()*Vector2(.5,1)
-		prop.scale = Vector2.ONE*210./prop.texture.get_height()
-	elif role=="door":
-		prop = City.sprite(art,208)
-		if room.id=="zero": prop.modulate = Color(.11,.1,.18)
-	if prop:
-		prop.position.y = -lift
-		add_child(prop)
+	if role=="vip":
+		return
+	player = get_tree().get_first_node_in_group("player")
+	prop = sprite("tree",taken,174) if role=="lamp" else sprite(room.id,room.open,244)
+	prop.offset.y = SIZE.y*.5-284*2
+	prop.position.y = -lift
+	add_child(prop)
 
 
 func _process(delta):
-	if role=="lamp" and taken:
-		prop.modulate = Color(1.7,1,1.5)
-		if room.spent:
-			hide()
+	if room.spent or (taken and role=="vip"):
+		hide()
+		set_process(false)
 		return
-	super._process(delta)
+	clock += delta
+	if prop:
+		prop.region_rect = gate_frame("tree",taken) if role=="lamp" else gate_frame(room.id,room.open)
+		prop.modulate.a = proximity_alpha()
+	queue_redraw()
 
 
 func _draw():
 	draw_set_transform(Vector2.UP*lift)
-	var k := .6+.4*sin(clock*4.)
-	for i in 3:
-		var r := 50.+fmod(clock*34.+i*22,66.)
-		draw_polyline(PackedVector2Array([Vector2(-r,0),Vector2(0,-r*.48),Vector2(r,0),Vector2(0,r*.48),Vector2(-r,0)]),Color(tint,1.-r/128.),4)
+	var k := .5+.5*sin(clock*4.)
+	var radius := 125. if role=="door" else (76. if role=="lamp" else 43.)
+	var r := radius+8.*k
+	var ring := PackedVector2Array([Vector2(-r,0),Vector2(0,-r*.5),Vector2(r,0),Vector2(0,r*.5),Vector2(-r,0)])
+	draw_colored_polygon(ring,Color("110c22",.65))
+	draw_polyline(ring,Color(tint,.38+.35*k),3,true)
 	if role=="vip":
 		draw_rect(Rect2(-52,-64,104,54),Color("281444"))
 		draw_rect(Rect2(-52,-64,104,54),tint,false,4)
 		draw_string(ThemeDB.fallback_font,Vector2(-25,-27),"VIP",0,-1,27,tint)
-	elif room.id=="growth":
-		for i in 11:
-			var x := (i-5)*14.
-			draw_polyline(PackedVector2Array([Vector2(x,-126),Vector2(x+10,-110),Vector2(x,-84+k*23+i%3*22)]),tint,5)
-	elif room.id=="zero":
-		draw_rect(Rect2(-72,-109,144,72),Color.BLACK)
-		draw_rect(Rect2(-72,-109,144,72),tint,false,4)
-		draw_string(ThemeDB.fallback_font,Vector2(-56,-63),"M   /   00",0,-1,26,tint)
 	if role=="lamp" and taken:
-		draw_circle(Vector2(0,-142),66,Color(tint,.27))
-	if not taken:
-		var y := -214.+10*k
-		draw_polyline(PackedVector2Array([Vector2(-20,y),Vector2(0,y+13),Vector2(20,y)]),tint,6)
+		for i in 9:
+			var t := fmod(clock*.42+i*.37,1.)
+			var petal := Vector2(sin(i*21.+t*4.)*78,-137.+150.*t)
+			draw_line(petal,petal+Vector2(5,-3),Color(tint,sin(t*PI)),4,true)
+	else:
+		var y := (-195. if role=="lamp" else (-89. if role=="vip" else -258.))+8*k
+		draw_polyline([Vector2(-17,y),Vector2(0,y+9),Vector2(17,y)],tint,5,true)
 

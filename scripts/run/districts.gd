@@ -5,8 +5,8 @@ const Field = preload("res://scripts/run/district_field.gd")
 const Gold = preload("res://scripts/run/gold_picker.gd")
 const Offer = preload("res://scripts/run/offer_picker.gd")
 const DATA := {
-	"sakura":["The Sakura Grid",Color("ff70c8"),"roof","sakura","Activate three pink streetlights","Defeat the elites under shifting lights","Three pink chips and +1 rank to every passive"],
-	"meat":["The Meatworks",Color("ff4759"),"yard","factory","Find the freight elevator during Blood Moon","Clear three increasingly fast melee waves","Choose an offensive legendary chip"],
+	"sakura":["The Sakura Grid",Color("ff70c8"),"roof","sakura","Activate three pink Sakura trees","Defeat the elites under shifting lights","Three pink chips and +1 rank to every passive"],
+	"meat":["The Meatworks",Color("ff4759"),"yard","factory","Find the freight elevator during Gang War","Clear three increasingly fast melee waves","Choose an offensive legendary chip"],
 	"net":["The Deep Net",Color("47caff"),"landmarks","server","Hack the hidden terminal","Defeat one echo wielding your weapons, augments and equipment","Make three copies of an owned non-legendary chip"],
 	"club":["Club Zero",Color("c073ff"),"district","club","Collect a purple VIP card","Dodge the lasers for 32 beats","Choose a free upgraded augment"],
 	"growth":["The Overgrowth",Color("64ff95"),"alley","plant","Open the hatch under the overgrown building","Avoid toxic pools and defeat regenerating enemies","+25% maximum health this run"],
@@ -50,7 +50,7 @@ func offer(piece, event: String, requested := "") -> Dictionary:
 		pool.append("club")
 	if base>0 or roof!=null:
 		pool.append("sky")
-	if event=="blood":
+	if event=="gang":
 		pool.append("meat")
 	if prism_down and Run.count("corrupted")>=3:
 		pool.append("zero")
@@ -85,10 +85,10 @@ func offer(piece, event: String, requested := "") -> Dictionary:
 
 func hint(m) -> String:
 	var g = m.room
-	if m.role=="lamp": return "Activate pink streetlight   %d / 3" % g.keys
+	if m.role=="lamp": return "Activate Sakura tree   %d / 3" % g.keys
 	if m.role=="vip": return "Take VIP card"
 	if not g.open:
-		if g.id=="meat": return "Call freight elevator during Blood Moon"
+		if g.id=="meat": return "Call freight elevator during Gang War"
 		if g.id=="net": return "Hack server   /   %d of 3 links" % g.keys
 		return g.data[4]
 	if d.phase!=d.Phase.CHEST: return "Clear this wave to enter "+g.data[0]
@@ -102,14 +102,14 @@ func interact(m):
 		d.secrets.near = null
 		g.keys += 1
 		g.open = g.keys>=(3 if g.id=="sakura" else 1)
-		d.stations.notice(g.data[0]+" unlocked" if g.open else "Pink streetlights   %d / 3" % g.keys)
+		d.stations.notice(g.data[0]+" unlocked" if g.open else "Sakura trees   %d / 3" % g.keys)
 		MenuAudio.play("upgrade")
 		return
 	if not g.open:
 		if g.id=="net":
 			g.keys += 1
 			g.open = g.keys==3
-		if g.id=="meat" and d.events.active=="blood":
+		if g.id=="meat" and d.events.active=="gang":
 			g.open = true
 		MenuAudio.play("upgrade" if g.open else "tune")
 		d.stations.notice(g.data[0]+" unlocked" if g.open else hint(m))

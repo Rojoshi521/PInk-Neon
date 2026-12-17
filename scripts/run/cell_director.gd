@@ -185,6 +185,8 @@ var _last_wave_hp := INF
 func _physics_process(delta: float) -> void:
 	if arena and phase==Phase.FIGHT:
 		_keep_inside_arena()
+	if phase==Phase.CHEST and districts.active=="" and events.supply_available:
+		events.tick(delta)
 	if phase == Phase.FIGHT and districts.active=="" and not picker and not stations.menu:
 		Run.advance_combat_clock(delta, _player())
 		events.tick(delta)
@@ -433,10 +435,10 @@ func _start_round() -> void:
 	_last_wave_hp = INF
 	search_delay = 0.0
 	var event := events.roll(Run.round_num,event_chance)
-	if layout.pieces[newest].get("rarity")=="Epic":
+	if layout.pieces[newest].get("rarity")=="Epic" and Run.round_num>1 and not Run.round_num in Difficulty.BOSSES:
 		event = "supply"
-	var power_out: bool = event=="blackout" or stations.next_power=="dark"
-	stations.start_round(last_piece,event=="blackout")
+	var power_out: bool = stations.next_power=="dark"
+	stations.start_round(last_piece,false)
 	secrets.start_piece(last_piece,power_out)
 	districts.offer(last_piece,event)
 	var piece: Dictionary = layout.pieces[newest]
@@ -455,6 +457,13 @@ func _start_round() -> void:
 		player.on_round_start()
 	var roster := Run.wave_roster()
 	events.begin(self,event,roster)
+	if event=="gridlock":
+		roster.clear()
+		roster.append("gridlock")
+	elif event=="convoy":
+		roster.push_front("h1")
+		roster.push_front("h1")
+		roster.push_front("convoy")
 	if piece.get("kind") == "Risk and reward":
 		for i in 2:
 			roster.push_front(Difficulty.ENDLESS_ELITES[rng.randi() % Difficulty.ENDLESS_ELITES.size()])
@@ -475,7 +484,7 @@ func _start_round() -> void:
 			return
 		await _rebake_nav()
 		_spawn_wave(roster)
-	var rival := rivals.roll(Run.round_num,rival_chance)
+	var rival := "" if event=="gridlock" else rivals.roll(Run.round_num,rival_chance)
 	rivals.spawn(self,rival)
 	history.back()["rival"] = rival if is_instance_valid(rivals.active) else ""
 	phase = Phase.FIGHT
@@ -526,7 +535,13 @@ func _spawn_wave(roster: Array) -> void:
 		if spot == null:
 			continue
 		used.append(spot)
-		var e = _enemy_scene(kind).instantiate()
+		var e
+		if kind in ["gridlock","convoy"]:
+			e = preload("res://scenes/characters/event_vehicle.tscn").instantiate()
+			e.configure(kind=="convoy",_ground_target(player))
+			events.vehicle = e
+		else:
+			e = _enemy_scene(kind).instantiate()
 		e.respawn_time = 0.0
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
@@ -611,6 +626,14 @@ func award_mastery(amount: int):
 func _exit_tree():
 	Run.mastery.save()
 
+func on_convoy_escape(truck: Node):
+	if alive.has(truck):
+		alive.erase(truck)
+		stations.notice("Convoy escaped")
+		if phase==Phase.FIGHT and alive.is_empty():
+			_round_cleared()
+
+
 func on_enemy_down(npc: Node) -> void:
 	stations.on_enemy_down(npc)
 	if not alive.has(npc):
@@ -618,7 +641,7 @@ func on_enemy_down(npc: Node) -> void:
 	if npc.get("dead")==true:
 		if not arena and npc.get("height")!=null:
 			life.debris(npc.global_position,npc.height)
-		if npc is ArenaBoss or npc.get("boss_id")=="architect": award_mastery(Run.mastery.BOSS)
+		if npc is ArenaBoss or npc.get("boss_id")=="architect" or (events.active=="gridlock" and npc==events.vehicle): award_mastery(Run.mastery.BOSS)
 		elif npc.is_in_group("corrupted_rival"): award_mastery(Run.mastery.RIVAL)
 		else: award_mastery(Run.mastery.KILL)
 	rivals.defeated(npc)
@@ -643,7 +666,7 @@ func on_enemy_down(npc: Node) -> void:
 func _round_cleared() -> void:
 	award_mastery(Run.mastery.WAVE)
 	Run.mastery.save()
-	events.finish()
+	events.finish(true)
 	stations.end_round()
 	var player := _player()
 	if Run.round_num == VICTORY_ROUND and arena:
@@ -699,6 +722,7 @@ func _round_cleared() -> void:
 
 ## The chest was opened: show the chips.
 func chest_opened() -> void:
+	events.finish()
 	phase = Phase.PICKING
 	_banner_t = 0.0
 	if resting:
@@ -923,6 +947,8 @@ func _draw_banner(c: Control) -> void:
 				var at := Vector2(view.x*.5-font.get_string_size(message,0,-1,20).x*.5,151)
 				c.draw_string_outline(font,at,message,0,-1,20,6,Color.BLACK)
 				c.draw_string(font,at,message,0,-1,20,Color.WHITE)
+		elif events.active=="gridlock" and is_instance_valid(events.vehicle) and not events.vehicle.dead:
+			top += "   ·   GRIDLOCK"
 		else:
 			top += "   ·   ENEMIES LEFT %d" % alive.size()
 			rivals.draw(c,font,view.x*.5)

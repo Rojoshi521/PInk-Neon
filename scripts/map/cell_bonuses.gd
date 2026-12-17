@@ -20,7 +20,7 @@ const TIERS := {
 	"Common":["bdc7e0","Standard combat"],
 	"Uncommon":["65f7bd","Extra grind rail or underground access"],
 	"Rare":["72dcff","Flux field • gravity reverses every 2s"],
-	"Epic":["d09aff","Supply drop event • +30 Scrap and 25% HP"],
+	"Epic":["d09aff","Supply drop • Choose one of three packages"],
 	"Legendary":["ffd470","Star Arcade • +30 max HP for this run"],
 	"Corrupted":["ff685f","Two extra elites • +80 Scrap on clear"],
 }

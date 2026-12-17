@@ -156,7 +156,7 @@ func _process(delta):
 	pulse_left = maxf(0.,pulse_left-delta)
 	near = null
 	var distance := 162.
-	if director.events.active!="blood":
+	if director.events.active!="gang":
 		for gate in director.districts.gates:
 			if gate.id=="meat" and not gate.open: gate.spent = true
 	var closest := 800.

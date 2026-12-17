@@ -45,7 +45,7 @@ func _run():
 	for id in director.ENEMY_SCENES.keys() + director.CellDB.BossCells.SPECS.keys():
 		assert(g.Data.TACTICS.has(id))
 	var events = g.Data.event_entries(60.)
-	assert(events.size()==6 and events[0].stats[0][1]=="10%" and events[0].stats[2][1]=="40%")
+	assert(events.size()==10 and events[0].stats[0][1]=="6%" and events[0].stats[2][1]=="40%")
 	var total := 0
 	for i in g.tabs.size():
 		g.tabs[i].pressed.emit()
@@ -76,7 +76,7 @@ func _run():
 				for line in g.Data.Riders.attack_lines(rider.id):
 					assert(ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x <= 1008,rider.name)
 			if i==6:
-				assert(g.entries.size()==6 and body.text.contains("boss rounds"))
+				assert(g.entries.size()==10 and body.text.contains("boss rounds"))
 				assert(not body.get_v_scroll_bar().visible, g.entries[j].name)
 			if i==9:
 				assert(g.entries.size()==8 and not g.entries[j].found and g.entries[j].name.contains("???"))
