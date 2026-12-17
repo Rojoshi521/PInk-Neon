@@ -18,11 +18,6 @@ const SIGNS := {
 	"boutique": [Vector4(75, 228, 164, 24), .11],
 	"electronics": [Vector4(107, 275, 171, 27), .12],
 	"market": [Vector4(84, 257, 158, 28), .13, Vector4(278, 312, 214, 22), -.17],
-	"station_microchips": [Vector4(166, 338, 75, 18), -.09],
-	"station_generator": [Vector4(170, 323, 99, 18), -.12],
-	"station_tuner": [Vector4(166, 319, 87, 18), -.13],
-	"station_bounty": [Vector4(156, 345, 84, 18), -.09],
-	"station_fence": [Vector4(163, 304, 97, 18), -.13, Vector4(333, 374, 170, 50), -.13],
 }
 # Same footprint and silhouette, alternate storefronts on repeat visits.
 const VARIANTS := {
@@ -86,9 +81,6 @@ static func texture(file: String) -> Texture2D:
 ## The anchor is the point where the object's base rests on the ground.
 static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 0.84),
 		height := 0.0, fixture := false) -> void:
-	if key == "station_exchange":
-		key = "station_microchips"
-		s.self_modulate = Color(2.1,1.5,.22)
 	var entry: Array = Atlas.REGIONS[key]
 	var rect: Rect2 = entry[1]
 	var paper: bool = entry[0].ends_with(".jpg")
@@ -98,6 +90,9 @@ static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 
 	s.region_rect = rect
 	s.region_filter_clip_enabled = true
 	s.scale = Vector2(width / rect.size.x, height / rect.size.y if height > 0 else width / rect.size.x)
+	# Align the projected center of the deck, including older saved cells.
+	if key.begins_with("station_"):
+		anchor.y = 1.0 - 132.0 / rect.size.y
 	s.offset = (Vector2(0.5, 0.5) - anchor) * rect.size
 	if s.flip_h:
 		s.offset.x *= -1
@@ -107,9 +102,8 @@ static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 
 			_paper.shader = PROP
 		s.material = _paper
 		var cutout: int = {"roadlamp":1,"lamp":1,"strip":2,"striped":3}.get(key,0)
-		if fixture or cutout != 0 or SIGNS.has(key) or key.begins_with("station_"):
+		if fixture or cutout != 0 or SIGNS.has(key):
 			s.material = _paper.duplicate()
-			s.material.set_shader_parameter("station",key.begins_with("station_"))
 			s.material.set_shader_parameter("cutout", cutout)
 			s.material.set_shader_parameter("fixture", fixture)
 			s.material.set_shader_parameter("paper", paper)
@@ -123,10 +117,7 @@ static func skin(s: Sprite2D, key: String, width: float, anchor := Vector2(0.5, 
 				s.material.set_shader_parameter("side_band", bands[2])
 				s.material.set_shader_parameter("side_slope", bands[3])
 	if not paper and not fixture:
-		s.material = enamel()
-		if key.begins_with("station_"):
-			s.material = s.material.duplicate()
-			s.material.set_shader_parameter("station",true)
+		s.material = null if key.begins_with("station_") else enamel()
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if paper else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
@@ -311,32 +302,11 @@ static func fixture(node: Node2D, kind: String, cell_id: String) -> void:
 	node.atlas_light = true
 
 
-# A riveted service plinth follows the same projected corners as the machine.
-static func station_base(body: Node2D, foot: PackedVector2Array, key: String) -> void:
+# The sprite includes its plinth. Only the reflected light sits below it.
+static func station_base(body: Node2D, key: String) -> void:
 	var accent := Color("53eee9")
 	if key in ["station_beacon","station_vault","station_bounty"]:
 		accent = Color("ff599f")
-	elif key in ["station_slots","station_fence","station_microchips"]:
+	elif key in ["station_slots","station_fence","station_microchips","station_exchange"]:
 		accent = Color("ffb347")
 	pool(body, Vector2(0,12), Vector2(360,136), Color(accent,.24))
-	var plate := Node2D.new()
-	plate.name = "ServiceBase"
-	plate.show_behind_parent = true
-	body.add_child(plate)
-	body.move_child(plate,0)
-	plate.draw.connect(func():
-		var rim := PackedVector2Array()
-		for p in foot:
-			rim.append(p * 1.09 + Vector2(0,4))
-		plate.draw_colored_polygon(rim,Color("485979"))
-		for i in [1,2,3]:
-			var a := rim[i]
-			var b := rim[(i+1)%4]
-			var down := Vector2(0,12)
-			plate.draw_colored_polygon([a,b,b+down,a+down],Color("25334e" if i == 2 else "14192e"))
-			plate.draw_polyline([a,b,b+down,a+down,a],Color("090f21"),3,true)
-			plate.draw_line(a,b,Color("859cc0"),2,true)
-			for t in [.12,.72]:
-				plate.draw_line(a.lerp(b,t)+down*.5,a.lerp(b,t+.16)+down*.5,accent,4,true)
-			plate.draw_circle(a+down*.5,2,Color("b2bdcd"))
-	)

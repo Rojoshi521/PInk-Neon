@@ -71,7 +71,6 @@ const BASES := {
 	"bollard": [6,90, 49,82, 94,90, 51,98],
 	"scissor": [16,85, 62,67, 85,80, 35,97],
 	"lamp_pair": [12,89, 54,82, 89,90, 47,98],
-	"station": [6,81, 75,73, 94,91, 22,98],
 	"striped": [5,81, 77,20, 94,32, 24,97],
 	"trim": [6,82, 92,29, 97,39, 10,96],
 	"roadlamp": [3,94, 15,89, 29,94, 16,99],
@@ -539,9 +538,14 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	if BASES.has(key):
 		foot = _sprite_base(s, key)
 	elif key.begins_with("station_"):
-		# The machines have a wide, shallow plinth with a nearly level front.
-		foot = _sprite_base(s, "station")
-		City.station_base(body, foot, key)
+		# The two deck edges span 240 of the 256 drawing units.
+		var front := 120 if key == "station_beacon" else (132 if key == "station_slots" else 156)
+		var half := Vector2(front, 240 - front) * float(pr[3]) / 512.0
+		for i in 4:
+			var a := half.x if i < 2 else -half.x
+			var b := half.y if i in [1, 2] else -half.y
+			foot[i] = Vector2((a + b) * (-1 if s.flip_h else 1), (b - a) * .5)
+		City.station_base(body, key)
 	else:
 		# A wide storefront's tile diamond can extend well past its front wall.
 		var front := maxf(s.get_rect().end.y * s.scale.y, absf(foot[1].y) + .01)

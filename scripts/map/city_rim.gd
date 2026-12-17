@@ -43,7 +43,7 @@ func _process(delta: float):
 	if not visible_world.intersects(global_transform*facade_bounds): return
 	var player = get_tree().get_first_node_in_group("player")
 	var director = get_tree().get_first_node_in_group("run_director")
-	var combat: bool = not director or director.phase==director.Phase.FIGHT
+	var combat: bool = not director or director.get("phase") == null or director.phase == director.Phase.FIGHT
 	var focus: float = player.global_position.x if player else global_position.x
 	animate(visible_world,focus,combat)
 

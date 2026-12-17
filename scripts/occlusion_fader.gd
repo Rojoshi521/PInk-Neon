@@ -67,7 +67,9 @@ func _process(delta: float) -> void:
 	var body := Rect2(player.global_position + Vector2(-44, -202 - raised), Vector2(88, 198))
 	var feet_y := player.global_position.y
 	var director = get_tree().get_first_node_in_group("run_director")
-	var wall = director.routes.active_wall() if director else null
+	# Workshop playtests use a station hub without city routes.
+	var routes = director.get("routes") if director else null
+	var wall = routes.active_wall() if routes else null
 	var step := fade_speed * delta
 	for key in _groups:
 		var hide := false

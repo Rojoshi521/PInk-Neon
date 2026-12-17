@@ -229,8 +229,8 @@ func _stack_trades() -> void:
 func _live(layout: Dictionary) -> void:
 	# One legal starting piece in every pool, so the actual director can
 	# choose any theme while this test always starts next to the machines.
-	DB._cells.clear()
-	DB._by_id.clear()
+	# Keep the city's fixed expansion templates accessible by ID.
+	DB.all_cells().clear()
 	for key in DB.themes():
 		var data := layout.duplicate(true)
 		data.id = key + "/station_test"

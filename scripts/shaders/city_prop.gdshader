@@ -3,7 +3,6 @@ shader_type canvas_item;
 // The original sheets have white gutters and dark outlines. Sample before
 // blending so downscaled signs retain their ink outline against dark streets.
 uniform bool enamel = true;
-uniform bool station = false;
 uniform bool paper = true;
 uniform bool fixture = false;
 uniform vec4 tube : source_color = vec4(1.0,0.12,0.55,1.0);
@@ -60,13 +59,6 @@ vec3 finish(vec3 rgb) {
 	float peak = max(rgb.r,max(rgb.g,rgb.b));
 	float sat = peak - min(rgb.r,min(rgb.g,rgb.b));
 	float luma = dot(rgb,vec3(.23,.65,.12));
-	if (station) {
-		// Cold steel cabinets with dark panel seams. Preserve the hot
-		// displays, colored controls and backlit signage on each machine.
-		vec3 steel = mix(vec3(.028,.045,.10),vec3(.51,.63,.82),clamp(luma*1.65,0.,1.));
-		float neon = smoothstep(.42,.88,peak) * smoothstep(.09,.35,sat);
-		return mix(steel,rgb,max(neon,smoothstep(.64,.95,luma)));
-	}
 	vec3 steel = mix(vec3(.023,.037,.088),vec3(.55,.67,.86),luma);
 	vec3 coat = mix(steel,rgb,.36 + .64*smoothstep(.06,.47,sat));
 	return mix(coat,rgb,smoothstep(.60,.95,peak));
