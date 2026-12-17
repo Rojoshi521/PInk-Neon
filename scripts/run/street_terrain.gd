@@ -29,6 +29,7 @@ var redraw_time := 0.
 
 
 func _ready():
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	director = get_parent()
 	add_to_group("street_terrain")
 	process_physics_priority = -10
@@ -327,7 +328,8 @@ func _draw():
 			continue
 		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
 		if view.has_point(camera*pos):
-			Paint.floor_tile(self,tile,pos,clock,fmod(clock,PERIOD)>=WARNING)
+			var spent: bool = tile.kind=="clinic" and tile.has("used") and tile.used==director.history.size()
+			Paint.floor_tile(self,tile,pos,clock,fmod(clock,PERIOD)>=WARNING,spent)
 
 
 func _draw_overlay():
