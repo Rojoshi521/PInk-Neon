@@ -57,6 +57,18 @@ const ALIASES := {
 }
 const COVER := {"Dumpster":"dumpster","Barrel":"drum","Barrier":"jersey","ElectricalBox":"cabinet","Boxes":"boxes"}
 
+const BARRELS := ["drum", "chemical", "fuel", "fire", "frost", "toxic"]
+const BARREL_LIGHT := {
+	"chemical": Color(1,.035,.33,.22), "fuel": Color(.02,.95,1,.34),
+	"frost": Color(.05,.53,1,.38), "toxic": Color(.54,.9,.02,.22),
+}
+
+
+static func _barrel_light(body: Node2D, key: String, width: float) -> void:
+	if BARREL_LIGHT.has(key):
+		pool(body, Vector2(0,width*.16), Vector2(1.8,.9)*width, BARREL_LIGHT[key])
+
+
 static func model_key(file: String) -> String:
 	return ALIASES.get(file,file.trim_prefix("roof_details_"))
 
@@ -203,7 +215,10 @@ static func cover(node: Node2D, kind: String, cell_id: String) -> void:
 	match kind:
 		"Barrel":
 			var drum: String = ["drum","chemical","fuel","toxic"][absi(hash(cell_id)) % 4]
-			skin(s, "fire" if cell_id == "alley/barrel_fire" else drum, 76, Vector2(.5,.88), 115)
+			if cell_id == "alley/barrel_fire":
+				drum = "fire"
+			skin(s, drum, 76)
+			_barrel_light(node, drum, 76)
 		"Barrier":
 			skin(s, "jersey", 195, Vector2(.5,.65), 165)
 		"ElectricalBox":
@@ -246,6 +261,9 @@ static func scatter(parent: Node2D, key: String, pos: Vector2, width: float, fli
 
 
 static func dress(body: Node2D, decals: Node2D, key: String, width: float) -> void:
+	if BARRELS.has(key):
+		_barrel_light(body, key, width)
+		return
 	var at := body.position
 	match key:
 		"noodles":

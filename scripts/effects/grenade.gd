@@ -50,11 +50,16 @@ func floor_position() -> Vector2:
 	return from.lerp(to, clampf(_t / maxf(flight_time, 0.001), 0.0, 1.0))
 
 
+func _damage_barrels() -> void:
+	preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,to,radius,to_height,damage)
+
+
 func _explode() -> void:
 	EnemyAudio.at(self,to,detonation_sound)
 	remove_from_group("enemy_grenade")
 	_boom_t = 0.0
 	var centre := to
+	_damage_barrels()
 	var city = get_tree().get_first_node_in_group("city_life")
 	if city and damage>0:
 		city.blast(centre,radius,to_height)

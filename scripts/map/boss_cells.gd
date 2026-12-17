@@ -1,5 +1,6 @@
 extends RefCounted
 ## Self-contained arenas. Never pass these through the seven-tile run layout.
+const Locations = preload("res://scripts/map/location_cells.gd")
 const SIZE := Vector2i(9,9)
 const SPECS := {
 	"sold_out":["Sold Out","The Food Court","district",Vector2(4,2)],
@@ -48,6 +49,20 @@ static func make(id: String) -> Dictionary:
 				"rgb01":
 					cell.special[p] = "roof" if d.x+d.y < 5 else ("vents" if d.x == 4 or d.y == 4 else "tar")
 	match id:
+		"sold_out":
+			# Counter service along the rear walls, outside the four soda drains.
+			cell.props = [
+				["kit:stall",.3,.35,1,0], ["kit:booth",2.6,.12,1,0],
+				["kit:booth",.12,2.6,1,1],
+				Locations.prop("vending",1.55,.15,161), Locations.prop("dispenser",.15,1.55,168),
+				Locations.prop("vending",5.7,.1,176), Locations.prop("dispenser",.1,5.7,180)]
+		"rummage":
+			# Junk piles at the rim leave all eight interactive lids accessible.
+			cell.props = [
+				Locations.prop("crusher",.12,.12,240), Locations.prop("scrap",2.45,.1,217),
+				Locations.prop("dumpster",.1,2.55,206), Locations.prop("scrap",.1,5.45,206),
+				Locations.prop("cage",5.45,.1,200),
+				Locations.prop("toxic",7.85,2.6,91), Locations.prop("drum",2.6,7.85,91)]
 		"toxolotl":
 			cell.spot = Vector2(7,8)
 			for x in [2,6]:
@@ -65,7 +80,8 @@ static func make(id: String) -> Dictionary:
 				["rise:plaza2",6.75,.75,1,1], ["rise:ramp2",6.75,2.75,1,0],
 				["Flood",.35,7.2,0,false,2], ["Flood",7.2,.35,0,true,2],
 				["kit:cargo",.6,1.95,1,1], ["kit:cargo",1.95,.6,1,0],
-				["kit:power",.55,.55,1,0], ["Pylon",.65,3.9,0,false], ["Pylon",3.9,.65,0,true],
+				Locations.prop("crusher",.55,.55,290), ["Pylon",.65,3.9,0,false], ["Pylon",3.9,.65,0,true],
+				Locations.prop("fuel",.55,2.95,96), Locations.prop("fuel",2.95,.55,96),
 				# Keep the lanes behind both cases open to the arena rim.
 				["kit:case",4.8,6.15,1,0], ["kit:case",6.15,4.8,1,1],
 				["FloorLight",6.15,8,0,true], ["FloorLight",8,6.15,0,false]]
@@ -76,10 +92,11 @@ static func make(id: String) -> Dictionary:
 				["rise:market1",4,.6,1,1], ["rise:steps1",4,2.1,1,0],
 				["Spot",.4,3.1,0,false,1], ["Spot",3.1,.4,0,true,1],
 				["Arc",.4,5,0,false,1], ["Arc",5,.4,0,true,1],
-				["kit:stall",.35,.1,1,0], ["kit:power",.1,1.3,1,0], ["kit:power",1.8,.1,1,1],
+				["kit:booth",.38,.38,1,0], ["kit:bass",.15,1.65,1,0], ["kit:bass",1.65,.15,1,1],
 				["kit:booth",.7,7.3,1,0], ["kit:booth",7.3,.7,1,1],
 				["Halo",1.75,7,0,false], ["Halo",7,1.75,0,true],
-				["kit:bench",3.5,7.85,1,0], ["kit:bench",7.85,3.5,1,1],
+				["kit:bass",3.5,7.85,1,0], ["kit:bass",7.85,3.5,1,1],
+				Locations.prop("frost",4.55,7.85,90), Locations.prop("frost",7.85,4.55,90),
 				["FloorLight",5.75,7.9,0,false], ["FloorLight",7.9,5.75,0,true]]
 		"rgb01":
 			# Raised maintenance crossing along the back with two ways up.
@@ -89,8 +106,9 @@ static func make(id: String) -> Dictionary:
 				["rise:stairs2",6,2.75,1,0],
 				["Pylon",.55,.5,0,false,2], ["Pylon",6.45,.5,0,true,2],
 				["Pylon",7.75,4.55,0,true], ["Pylon",4.55,7.75,0,false], ["Pylon",.6,6.8,0,false],
-				["kit:cooler",.55,5.35,1,1], ["kit:cooler",2.15,7.7,1,0],
-				["kit:vent",7.7,2.1,1,0], ["kit:vent",7.7,6.05,1,0]]
+				["kit:capacitor",.55,5.35,1,1], ["kit:solar",2.15,7.7,1,0],
+				Locations.prop("dish",7.75,2.1,210), ["kit:capacitor",7.7,6.05,1,0],
+				Locations.prop("fire",.55,4.3,94), Locations.prop("fire",3.25,7.75,94)]
 	return cell
 
 

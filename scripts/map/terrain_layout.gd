@@ -106,8 +106,12 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 			free.erase(spot)
 	if piece.kind=="Sanctuary":
 		return
-	if piece.get("location")=="Water" and not patch(stamps,free,"water",lift) and free:
-		put(stamps,free.keys()[0],"water",lift)
+	var location: String = piece.get("location","")
+	var feature := "water" if location=="Water" else ""
+	if Builder.Locations.SPECS.has(location):
+		feature = Builder.Locations.SPECS[location].surface
+	if feature and not patch(stamps,free,feature,lift) and free:
+		put(stamps,free.keys()[0],feature,lift)
 		free.erase(free.keys()[0])
 	if piece.get("sector",0)==0:
 		if piece.get("rarity")=="Uncommon":
@@ -149,6 +153,11 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 func clear_tile(local: Vector2i, cell: Dictionary) -> bool:
 	for prop in cell.props:
 		var gap := (Vector2(local)-Vector2(prop[1],prop[2])).abs()
+		# The anchor represents an entire bank of light bars along the curb.
+		if prop[0] in ["Light Fins","Equalizer","Corner Pocket"] and local.x==0:
+			return false
+		if prop[0] in ["Horizon","Corner Pocket"] and local.y==0:
+			return false
 		if prop[0].begins_with("rise:"):
 			var half := CB.Elevation.footprint(prop[0],prop[4])*.5
 			if gap.x<=half.x and gap.y<=half.y:

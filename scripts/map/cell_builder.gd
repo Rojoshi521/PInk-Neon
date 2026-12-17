@@ -17,6 +17,7 @@ const CellDB = preload("res://scripts/map/cell_db.gd")
 const ArtShapes = preload("res://scripts/map/art_shapes.gd")
 const WalkableScript = preload("res://scripts/walkable.gd")
 const City = preload("res://scripts/map/city_art.gd")
+const Barrel = preload("res://scripts/map/barrel.gd")
 const Ground = preload("res://scripts/map/city_ground.gd")
 const Kit = preload("res://scripts/map/street_kit.gd")
 const Elevation = preload("res://scripts/map/elevation.gd")
@@ -501,6 +502,8 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 		var variants: Array = City.VARIANTS[pr[0]]
 		key = variants[rng.randi() % variants.size()]
 	var body := StaticBody2D.new()
+	if key in City.BARRELS and not scenery_only(pr):
+		body.set_script(Barrel)
 	body.name = key.to_pascal_case() + str(n)
 	if source in ["bench","barrier","divider","case","crate"]:
 		body.add_to_group("vaultable")

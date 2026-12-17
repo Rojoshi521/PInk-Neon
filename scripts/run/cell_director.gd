@@ -950,26 +950,31 @@ func _station_offer() -> String:
 
 func _commit_combos(piece: Dictionary):
 	var actor := _player()
+	var extra_health := 30 if piece.get("rarity")=="Legendary" else 0
 	for key in piece.get("unlocks",[]):
 		combo_counts[key] = combo_counts.get(key,0)+1
 		if key in Bonuses.ONCE or key in Bonuses.TRIOS:
 			city_perks[key] = true
 		match key:
 			"fair": Run.scrap += 15
-			"wellness": Run.clinic_health += 12
-			"prototype":
+			"reclaim": Run.scrap += 22
+			"uplink": Run.scrap += 25
+			"wellness": extra_health += 12
+			"nursery": extra_health += 15
+			"lifesupport": extra_health += 30
+			"prototype","retool":
 				if Run.equipment_level<3:
 					stations.Menu.raise_level(actor)
 				else:
 					stations.reward("Prototype")
 			"relief": stations.reward("Medical supplies")
+			"stockpile","orbit": stations.reward(Bonuses.title(key))
 			"vegas": _vegas_chest = true
-			"nightmarket":
-				Run.scrap += 30
-				stations.reward("Night Market")
-	if piece.get("rarity")=="Legendary":
-		Run.clinic_health += 30
-	if piece.get("rarity")=="Legendary" or "wellness" in piece.get("unlocks",[]):
+			"nightmarket","orbital":
+				Run.scrap += 30 if key=="nightmarket" else 40
+				stations.reward(Bonuses.title(key))
+	if extra_health:
+		Run.clinic_health += extra_health
 		actor._apply_run_stats(false)
 	for key in piece.get("chains",{}):
 		var sites: Array = piece.chains[key]
@@ -984,6 +989,16 @@ func _apply_wave_combos(actor, keys: Array):
 	stations.combo_goals = keys.filter(func(key): return key in ["stakes","wholesale"])
 	if city_perks.has("greenbelt"):
 		actor.heal(actor.max_health*.15)
+	if city_perks.has("circuit"):
+		Run.scrap += 8
+	if city_perks.has("ghostnet"):
+		actor.restore_shield(30.)
+	if city_perks.has("coldchain"):
+		actor.add_overshield(35.,12.)
+	if "antidote" in keys:
+		actor.heal(actor.max_health*.30)
+	if "reserve" in keys:
+		actor.add_overshield(60.,20.)
 	if "watch" in keys:
 		actor.add_overshield(50.,20.)
 	# A permanent opener must never shorten a longer pickup or pairing.

@@ -26,6 +26,18 @@ const PAIRS := {
 	"greenway":["Park","Residential","Two extra green lights"],
 	"relief":["Hospital","Warehouse","Rare chip • once per run"],
 	"prototype":["Factory","Arcade","+1 equipment level or a rare chip at L3 • once"],
+	"retool":["Scrapyard","Factory","+1 equipment level or a rare chip at L3 • once"],
+	"reclaim":["Scrapyard","Refinery","+22 Scrap on placement"],
+	"ignition":["Refinery","Power plant","Speed + rapid fire • 16s"],
+	"reserve":["Refinery","Warehouse","+60 overshield • 20s"],
+	"stockpile":["Cold Storage","Warehouse","Rare chip • once per run"],
+	"coldfront":["Cold Storage","Water","Rapid fire + light resistance • 16s"],
+	"hotfix":["Data Center","Arcade","Rapid fire + fast dash recharge • 16s"],
+	"uplink":["Data Center","Observatory","+25 Scrap on placement"],
+	"antidote":["Botanical Lab","Hospital","Heal 30% HP at wave start"],
+	"nursery":["Botanical Lab","Park","+15 max HP for the run"],
+	"orbit":["Observatory","Rooftop","Rare chip • once per run"],
+	"guidance":["Observatory","Street","Speed + fast dash recharge • 20s"],
 	"shops":["Commercial","Commercial","Shopping district • chips and fence"],
 }
 # Name, three distinct connected locations, reward, shared rim colour.
@@ -36,12 +48,21 @@ const TRIOS := {
 	"foundry":["Neon Foundry",["Factory","Warehouse","Power plant"],"Rapid fire • first 8s of each city wave","ff864f"],
 	"stormgrid":["Storm Grid",["Water","Power plant","Street"],"Light resistance • first 10s of each city wave","bb91ff"],
 	"nightmarket":["Night Market",["Market","Warehouse","Subway"],"Rare chip + 30 Scrap on placement","ffd04f"],
+	"circuit":["Salvage Circuit",["Scrapyard","Factory","Refinery"],"+8 Scrap at every city wave start","ffae5c"],
+	"afterburn":["Afterburn",["Refinery","Power plant","Warehouse"],"Speed boost • first 10s of each city wave","ff6040"],
+	"coldchain":["Cold Chain",["Cold Storage","Water","Warehouse"],"+35 overshield • first 12s of each city wave","99edff"],
+	"ghostnet":["Ghost Network",["Data Center","Arcade","Observatory"],"Restore 30 shield at every city wave start","a38aff"],
+	"lifesupport":["Life Support",["Botanical Lab","Hospital","Park"],"+30 max HP for the run","9cff82"],
+	"orbital":["Orbital Relay",["Observatory","Rooftop","Street"],"Rare chip + 40 Scrap on placement","779bff"],
 }
-const ONCE := ["jackpot","salvage","wellness","relief","prototype"]
+const ONCE := ["jackpot","salvage","wellness","relief","prototype","retool","stockpile","nursery","orbit"]
 const OPENERS := {
 	"express":{"speed":18.,"cooldown":18.}, "overdrive":{"gun":18.},
 	"hydro":{"light":18.,"cooldown":18.}, "skybar":{"speed":18.,"light":18.},
 	"skyline":{"cooldown":8.}, "foundry":{"gun":8.}, "stormgrid":{"light":10.},
+	"ignition":{"speed":16.,"gun":16.}, "coldfront":{"gun":16.,"light":16.},
+	"hotfix":{"gun":16.,"cooldown":16.}, "afterburn":{"speed":10.},
+	"guidance":{"speed":20.,"cooldown":20.},
 }
 const TIERS := {
 	"Common":["bdc7e0","Standard combat"],
@@ -52,7 +73,8 @@ const TIERS := {
 	"Corrupted":["ff685f","Two extra elites • +80 Scrap on clear"],
 }
 const LOCATIONS := ["Arcade","Casino","Power plant","Street","Hospital","Residential",
-	"Rooftop","Subway","Factory","Warehouse","Nightclub","Park","Water","Market"]
+	"Rooftop","Subway","Factory","Warehouse","Nightclub","Park","Water","Market",
+	"Scrapyard","Refinery","Cold Storage","Data Center","Botanical Lab","Observatory"]
 
 
 static func adjacent(grid: Dictionary, at: Vector2i) -> Array:

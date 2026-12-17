@@ -76,6 +76,7 @@ func _fly(delta: float) -> void:
 
 func _detonate() -> void:
 	EnemyAudio.play(self,"moth_blast")
+	preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,mark,RADIUS,landing_height,dive_damage)
 	var ground := mark-Vector2.DOWN*landing_height
 	Explosion.blast(get_parent(),ground,RADIUS,0,Color("ff448d"),{},true)
 	var victim := get_tree().get_first_node_in_group("player")

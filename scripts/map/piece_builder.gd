@@ -4,6 +4,7 @@ const CellDB = preload("res://scripts/map/cell_db.gd")
 const CellBuilder = preload("res://scripts/map/cell_builder.gd")
 const Rim = preload("res://scripts/map/city_rim.gd")
 const Stations = preload("res://scripts/run/station_db.gd")
+const Locations = preload("res://scripts/map/location_cells.gd")
 
 const Templates = preload("res://scripts/workshop/terrain_templates.gd")
 const SIZE := CellDB.Network.SIZE
@@ -219,6 +220,13 @@ static func segment_runs(piece: Dictionary, side: String, index: int) -> Array:
 
 
 ## Resolve the same station and terrain for the card and the live map.
+static func location_template(location: String) -> Dictionary:
+	var id: String = Locations.SPECS[location].theme+"/0000"
+	var piece := from_cell(CellDB.get_cell(id))
+	piece.location = location
+	return resolve_cell(piece,id)
+
+
 static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 	var cell := CellDB.get_cell(id)
 	var location: String = piece.get("location","")
@@ -289,6 +297,24 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 				cell.props.remove_at(bay+1)
 			else:
 				cell.props.remove_at(bay+posmod(hash(id),2))
+			# Use an existing corner cover slot so the preview and live city
+			# agree, and the four approaches and station bay stay clear.
+			var roll := absi(hash([piece.get("seed",0),id,"barrel"]))
+			if piece.get("kind")=="Standard" and Locations.SPECS.has(location):
+				Locations.dress(cell,piece)
+			elif piece.get("kind") == "Standard" and roll % 3 == 0:
+				var site: Array = cell.props[bay]
+				var kinds := CellBuilder.City.BARRELS
+				var index := (roll / 3) % kinds.size()
+				var pair := (roll / 18) % 4 == 0
+				for i in (2 if pair else 1):
+					var off := (.24 if i else -.24) if pair else 0.
+					var key: String = kinds[(index+i)%kinds.size()]
+					var drum := ["city:"+key,site[1]+off,site[2]-off,86.,Vector2.ONE*.28,Vector2(.5,.86)]
+					if i == 0:
+						cell.props[bay] = drum
+					else:
+						cell.props.append(drum)
 	if perks and cell.has("station_slot"):
 		cell = cell.duplicate(true)
 		if perks.has("shops"):
@@ -317,6 +343,8 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 	rim.z_index = -8
 	rim.corners = outline()
 	rim.style = Rim.Border.style(piece)
+	if Locations.SPECS.has(rim.style):
+		rim.venue = rim.style.to_upper()
 	rim.position.y = -piece.get("base_level",0) * CellBuilder.Elevation.STEP
 	root.add_child(rim)
 	var k := 0

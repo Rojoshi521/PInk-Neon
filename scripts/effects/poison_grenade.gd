@@ -5,6 +5,7 @@ var poison_dps := 3.0
 
 
 func _explode() -> void:
+	_damage_barrels()
 	EnemyAudio.at(self,to,"hermit_cloud")
 	remove_from_group("enemy_grenade")
 	_boom_t = 0

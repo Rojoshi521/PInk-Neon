@@ -58,6 +58,8 @@ func _draw() -> void:
 				"toxolotl":
 					if not deck(t):
 						draw_polyline(diamond(p,.86),Color(CYAN,.21),3)
+	if arena in ["sold_out","rummage"]:
+		_floor_badge(hue)
 	if arena=="toxolotl":
 		draw_set_transform(Vector2.ZERO,0,Vector2(1,.5))
 		for r in [312,294,269,242]:
@@ -97,6 +99,31 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 const STEEL_GREY := Color("898497")
+
+
+func _floor_badge(hue: Color) -> void:
+	# Worn paint under the encounter markers, projected in the floor plane.
+	draw_set_transform(Vector2.ZERO,0,Vector2(1,.5))
+	var ink := Color(hue,.47)
+	draw_circle(Vector2.ZERO,262,Color(DARK,.54))
+	draw_circle(Vector2.ZERO,239,ink,false,6,true)
+	for i in 24:
+		draw_arc(Vector2.ZERO,265,i*PI/12,i*PI/12+.205,6,ink,17,true)
+	if arena=="sold_out":
+		draw_polyline([Vector2(21,-83),Vector2(52,-155),Vector2(113,-155)],ink,16,true)
+		draw_colored_polygon([Vector2(-94,-60),Vector2(94,-60),Vector2(65,143),Vector2(-65,143)],Color(RED,.54))
+		draw_line(Vector2(-110,-74),Vector2(110,-74),ink,22,true)
+		for i in 3:
+			var p := Vector2(i*45-45,44)
+			draw_line(p+Vector2(16,-50),p-Vector2(16,-50),ink,21,true)
+	else:
+		for i in 3:
+			var angle := i*TAU/3
+			draw_arc(Vector2.ZERO,130,angle,angle+1.45,18,ink,39,true)
+			var tip := Vector2.RIGHT.rotated(angle+1.45)
+			draw_colored_polygon([tip*63,tip*194,tip*130-tip.orthogonal()*74],ink)
+	draw_set_transform(Vector2.ZERO)
+
 
 func _bin(p: Vector2) -> void:
 	draw_set_transform(p)

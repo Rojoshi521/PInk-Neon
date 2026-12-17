@@ -544,6 +544,9 @@ func _open_dialog() -> void:
 	for id in DB.BossCells.SPECS:
 		var arena := DB.BossCells.make(id)
 		options.append([arena, arena, "Boss"])
+	for location in Pieces.Locations.SPECS:
+		var template := Pieces.location_template(location)
+		options.append([template, template, "Location"])
 	for path in Design.files():
 		var saved := Design.read(path)
 		if saved and not saved.draft.is_empty():

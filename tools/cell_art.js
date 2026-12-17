@@ -299,7 +299,191 @@ function crate(x,y,z,w,d,h,c,lid=true) {
     vents(x+w*.35,y+d*.42,w*.3,d*.18,z+h+1,4);
   }else shape(ring(x+6,y+6,w-12,d-12,z+h),ink,2);
 }
-function drum(x,y,z,r,h,c,role) {
+// Drums share the kit's steel, enamel and tube lighting. Build the front
+// facets once so the hoops and striped collars follow the tank in both views.
+function barrel(kind) {
+  const center=iso(W/2,D/2);
+  const p=(x,z)=>[center[0]+x,center[1]-z];
+  const poly=(pts,c,t=0,e=ink)=>shape(pts.map(([x,z])=>p(x,z)),c,t,e);
+  const wire=(pts,c,t)=>shape(pts.map(([x,z])=>p(x,z)),'none',t,c,false);
+  const lit=(x,y,u,v,c,t=3)=>tube(p(x,y),p(u,v),c,t);
+  const front=(r,z)=>[[-1,.08],[-.86,.27],[-.4,.5],[.4,.5],[.86,.27],[1,.08]]
+    .map(([x,y])=>p(r*x,z-r*y));
+  const lid=(r,z)=>front(r,z).concat(front(r,z).reverse().map(([x,y])=>[x,2*p(0,z)[1]-y]));
+  const shell=[shade,steel,shade,deep,coal], silver=[steel,cap,steel,shade,deep];
+  const band=(r,z,h,colors=silver,trim=2.4)=>{
+    const a=front(r,z),b=front(r,z+h);
+    for(let i=0;i<5;i++){
+      const color=colors[i];
+      shape([a[i],a[i+1],b[i+1],b[i]],color,.5,color);
+    }
+    shape(a.concat(b.slice().reverse()),'none',trim);
+    if(colors===silver)shape(b.slice(1,4).map(v=>raise(v,-1.6)),'none',1,rim,false);
+  };
+  const stripes=(r,z,h)=>{
+    const a=front(r,z);
+    for(let i=0;i<5;i++){
+      const f=[a[i],a[i+1]];
+      panel(f,0,1,0,h,ink,1);
+      const n=[1,2,3,2,1][i];
+      for(let j=0;j<n;j++){
+        const q=(u,v)=>raise(mix(...f,(j+u)/n),h*v);
+        shape([q(0,0),q(.53,0),q(1,1),q(.47,1)],i===0||i===4?'#b86831':gold);
+      }
+    }
+  };
+  const plate=(x,z,w,h,c,cut=3,t=2,e=ink)=>{
+    const a=x-w/2,b=x+w/2,l=z-h/2,u=z+h/2;
+    poly([[a,l+cut],[a+cut,l],[b-cut,l],[b,l+cut],[b,u-cut],[b-cut,u],[a+cut,u],[a,u-cut]],c,t,e);
+  };
+  const capPlug=(x,z,r,c)=>{
+    oval(p(x,z),r+1,r*.5+1,deep,ink,2);
+    oval(p(x,z+4),r,r*.5,c,ink,2);
+    line(p(x-r*.45,z+4-r*.22),p(x+r*.45,z+4+r*.22),ink,2.5);
+  };
+  const badge=(x,z)=>{
+    const mark=(pts,c,t=0)=>poly(pts.map(([u,v])=>[u+x,v+z]),c,t);
+    mark([[-19,-12],[-19,-9],[-2,19],[2,19],[19,-9],[19,-12],[17,-14],[-17,-14]],gold,2.6);
+    if(kind==='chemical'){
+      mark([[-4,10],[4,10],[4,7],[3,7],[3,3],[10,-8],[9,-10],[-9,-10],[-10,-8],[-3,3],[-3,7],[-4,7]],ink);
+      mark([[-1,7],[1,7],[1,2],[3,-1],[-3,-1],[-1,2]],gold);
+    }else if(kind==='fire'){
+      mark([[0,11],[5,4],[5,0],[8,2],[9,-5],[5,-10],[-5,-10],[-9,-6],[-9,-1],[-5,5],[-4,0],[0,6]],ink);
+      mark([[-4,-10],[0,-2],[4,-10]],gold);
+    }else{
+      mark([[0,11],[8,-3],[7,-8],[3,-11],[-3,-11],[-7,-8],[-8,-3]],ink);
+      line(p(x-4,z-4),p(x-2,z-7),gold,1.8);
+    }
+  };
+  const hose=pts=>{
+    wire(pts,ink,12);wire(pts,steel,7);
+    wire(pts.map(([x,y])=>[x-1,y+1.5]),rim,1.5);
+  };
+  const frost=kind==='frost', fuel=kind==='fuel', fire=kind==='fire';
+  const r=frost?42:fuel?46:49, h=frost?94:fuel?92:99;
+  const paint={
+    drum:['#3e3454','#604767','#503a5d','#382c4b','#2a243e'],
+    chemical:['#5a254f','#9d3666','#7c2a59','#551f46','#391b38'],
+    fire:['#742535','#bf3746','#9d2437','#641c32','#39172d'],
+    toxic:['#47354e','#73536c','#573c5c','#39294b','#27223b']
+  };
+  // Side hardware stands behind the cylinder, clear of the contact point.
+  if(frost){
+    for(let s of [-1,1]){
+      const x=s*48;
+      plate(x,49,19,61,steel,5,2.8);
+      plate(x,49,15,40,deep,3);
+      for(let z of [30,64,71])lit(x-6,z,x+6,z,mint,3.3);
+    }
+  }
+  band(r,0,h,paint[kind]||shell,3);
+  band(r+3,0,12);
+  band(r+3,h-12,12);
+  shape(lid(r+3,h),cap,2.8);
+  shape(lid(r-4,h),steel,2.2);
+  shape(front(r-4,h).slice(1,5),'none',1.3,rim,false);
+  if(kind==='drum'){
+    for(let z of [27,67])band(r+2,z,7);
+    for(let z of [4,31,71,94])wire([[-40,z-14],[-23,z-22.5]],rim,1.4);
+    capPlug(-19,h-4,11,shade);
+    capPlug(17,h+2,6,deep);
+    for(let z of [11,59]){
+      plate(-27,z,10,21,steel,2);
+      for(let v of [-6,6])oval(p(-27,z+v),1.8,1.8,ink,cap,.8);
+    }
+    lit(21,31,36,38.5,blue,2);
+  }else if(kind==='chemical'){
+    stripes(r+1,13,13);
+    band(r+2,26,5);
+    for(let s of [-1,1]){
+      plate(s*38,40,11,41,coal,3);
+      lit(s*38,26,s*38,54,pink,4);
+      plate(s*30,74,11,16,cap,3);
+      oval(p(s*30,74),2,2,ink);
+    }
+    badge(0,33);
+    plate(0,67,33,11,coal,3);
+    lit(-12,67,12,67,mint,3);
+    plate(0,-13,24,21,steel);
+    for(let i=0;i<3;i++)line(p(-7,-18+i*5),p(7,-18+i*5),ink,2.5);
+    capPlug(16,h+5,8,shade);
+    for(let x of [-32,32])oval(p(x,h),4,2,deep);
+  }else if(fire){
+    for(let z of [7,77])stripes(r+2,z,11);
+    for(let z of [18,72])band(r+2,z,5);
+    capPlug(-18,h+3,13,flame);
+    capPlug(18,h-5,6,coal);
+    badge(0,23);
+    plate(29,9,14,20,steel,2);
+    for(let z of [5,9,13])line(p(25,z),p(33,z+4),ink,2);
+  }else if(kind==='toxic'){
+    band(r+2,30,6);
+    band(r+2,69,5);
+    capPlug(-18,h-2,11,shade);
+    oval(p(18,94),10,5,deep,ink,2);
+    hose([[18,94],[18,112],[23,118],[34,118],[51,110],[56,102],[56,64]]);
+    plate(48,43,24,50,steel,5,3);
+    lit(42,56,54,62,mint);
+    for(let z of [27,32,37])line(p(43,z),p(54,z+5.5),ink,2.5);
+    plate(30,33,17,62,coal,6,2.8);
+    const lime='#c5f64d';
+    plate(30,26,10,40,'#779d29',4,0);
+    lit(30,12,30,39,lime,4);
+    for(let [x,z] of [[28,53],[32,43],[28,23]])oval(p(x,z),2,2,lime,ink,0);
+    badge(-5,28);
+    plate(-7,-3,22,13,steel,3);
+    hose([[-7,-3],[-7,-14],[-13,-17]]);
+    oval(p(-13,-17),6,5,coal,cap,2);
+    lit(-9,0,6,4,flame,3);
+    wire([[-34,72],[-34,64]],lime,3);
+    wire([[-28,69],[-28,56]],lime,2);
+  }else{
+    // Lit glass panel with beveled corners and armored uprights.
+    const c=frost?blue:mint;
+    const glass=frost?'#1251a0':'#087b85';
+    plate(0,24,60,69,coal,10,3);
+    plate(0,24,49,58,glass,8,2,c);
+    for(let s of [-1,1]){
+      plate(s*33,30,10,72,steel,3,2.5);
+      lit(s*33,11,s*33,46,c,2.2);
+    }
+    if(frost){
+      for(let s of [-1,1]){
+        oval(p(s*34,h),6,3,deep,ink,2);
+        hose([[s*34,h],[s*34,h+12],[s*42,h+16],[s*48,h+10],[s*48,81]]);
+      }
+      const spoke=(a,r)=>p(Math.sin(a)*r,24+Math.cos(a)*r);
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3;
+        tube(spoke(a,0),spoke(a,20),'#c9faff',3);
+        for(let s of [-1,1])line(spoke(a,11),spoke(a+s*.34,16),white,2.5);
+      }
+      oval(p(0,h),30,15,deep,ink,3);
+      plate(0,h,60,22,shade,6,2.5);
+      for(let x of [-19,0,19])lit(x-4,h-6,x+4,h-6,mint,3);
+      fan(p(0,h+10),30);
+    }else{
+      poly([[-23,24],[23,24],[23,5],[16,-3],[-16,-3],[-23,5]],'#0ac5bf');
+      oval(p(0,24),23,6,mint,white,1.7);
+      for(let [x,z,r] of [[-9,32,3],[0,12,4],[9,42,2],[-6,6,1.6]])oval(p(x,z),r,r,'#b2fff0',ink,0);
+      lit(-17,9,-17,43,'#9ffff4',2.5);
+      for(let s of [-1,1]){
+        plate(s*43,44,11,20,cap);
+        plate(s*43,4,11,16,steel);
+      }
+      // Carry handle and fuel indicator follow the two axes of the lid.
+      const grip=[[-22,h+6],[-22,h+17],[-15,h+24],[13,h+10],[17,h+3],[17,h-9]];
+      wire(grip,ink,13);wire(grip,steel,8);wire(grip.slice(1,5),rim,1.6);
+      line(p(-17,h-13),p(0,h-4.5),ink,8);
+      lit(-17,h-13,0,h-4.5,mint,3.5);
+    }
+    plate(0,-13,32,18,shade,4);
+    for(let z of [-16,-11])lit(-8,z,8,z,c,2.3);
+  }
+}
+for(const key of ['drum','chemical','fuel','fire','frost','toxic'])model(key,56,56,()=>barrel(key));
+
+function turbine(x,y,z,r,h,c) {
   let base=iso(x,y,z);
   const p=(t,dy)=>[base[0]+t*r,base[1]-dy];
   oval(base,r,r*.5,ink);
@@ -313,14 +497,7 @@ function drum(x,y,z,r,h,c,role) {
     shape(pts,'none',3,dy===h*.24?c:cap,false);
   }
   oval(p(0,h),r,r*.5,steel);
-  if(role==='fan')fan(p(0,h),r*.8);
-  else {
-    oval(p(0,h),r*.8,r*.4,shade);
-    oval(p(.34,h),r*.21,r*.11,c);
-    const o=h*.5-r*.5;
-    shape([p(0,o+14),p(.32,o),p(0,o-14),p(-.32,o)],coal,1.8,c);
-    line(p(0,o+6),p(0,o-1),c,3);oval(p(0,o-6),1.8,1.8,c,c,0);
-  }
+  fan(p(0,h),r*.8);
 }
 for(const [i,key] of ['chest','cargo','crate','chip','boxes','stack','pallets','open','cardboard','small','tools'].entries()){
   const c=[gold,blue,pink,mint,pink,flame,gold,gold,pink,mint,blue][i];
@@ -340,7 +517,6 @@ for(const [i,key] of ['chest','cargo','crate','chip','boxes','stack','pallets','
     }
   });
 }
-for(const [key,c] of Object.entries({drum:blue,chemical:gold,fuel:mint,fire:flame,frost:'#a3edff',toxic:jade}))model(key,56,56,()=>drum(28,28,0,52,105,c));
 for(const [i,key] of ['dumpster','bin','cart','recycle','scrap','crusher','trolley','cage'].entries()){
   const w=i===2||i===3?68:114, h=i===6?17:i===7?106:i===4?43:65,c=[mint,gold,pink,jade,flame,gold,mint,violet][i];
   model(key,w,64,()=>{
@@ -487,7 +663,7 @@ for(let [i,id] of ['vent','turbine','blower','duct','motor','condenser','pipes',
     if([0,2,4,5,17].includes(i)){
       fan(iso(w*.5,d*.5,h),Math.min(w,d)*.53);
       if(i===5||i===17)for(let j of [8,d-9])pipe(w*.85,j,h,14,gold,4);
-    }else if(i===1)drum(w/2,d/2,h,43,55,blue,'fan');
+    }else if(i===1)turbine(w/2,d/2,h,43,55,blue);
     else if(i===3)for(let j=1;j<5;j++)box(-1,d*j/5,h,62,3,3,cap);
     else if(i===6)for(let j=0;j<3;j++)pipe(15+j*24,27,h,119-j*15,[gold,mint,pink][j],14);
     else if(i===7)box(-3,-3,h,w+6,d+6,7,cap);

@@ -76,6 +76,9 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 				poly.append(view.project(body.to_global(corner),lift))
 			if poly.size() >= 3:
 				var prop := body.get_parent()
+				if prop is CB.Barrel:
+					_barrel(poly,prop.kind,level)
+					continue
 				var title := "Cover"
 				var note := "Blocks movement"
 				if prop.has_meta("street_kit"):
@@ -224,6 +227,13 @@ func features(c: CanvasItem, map, layer := -1, clip := Rect2()):
 		details.icon(p,r+2,title,hue.capitalize(),color,lamp.mount_lift)
 
 
+func _barrel(poly: PackedVector2Array, key: String, level: int):
+	var spec: Dictionary = CB.Barrel.Burst.TYPES[key]
+	var tint := Color(spec.color)
+	_polygon(poly,tint.darkened(.52),tint)
+	details.area(poly,key.capitalize()+" barrel","Shoot to break. "+spec.note,tint,level)
+
+
 func preview_cover(cell: Dictionary, origin: Vector2, level: int):
 	for prop in cell.props:
 		var key: String = prop[0]
@@ -241,8 +251,11 @@ func preview_cover(cell: Dictionary, origin: Vector2, level: int):
 		for dir in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 			var tile: Vector2 = Vector2(prop[1],prop[2])+dir*span*.5
 			poly.append(view.project(origin+CB.tile_pos(tile.x,tile.y),level*CB.Elevation.STEP))
-		_polygon(poly,Color("161329"),Color("746988"))
-		details.area(poly,title,"Cover",Color("b1a2ca"),level)
+		if key.trim_prefix("city:") in CB.City.BARRELS and not CB.scenery_only(prop):
+			_barrel(poly,key.trim_prefix("city:"),level)
+		else:
+			_polygon(poly,Color("161329"),Color("746988"))
+			details.area(poly,title,"Cover",Color("b1a2ca"),level)
 
 
 func preview_markers(cell: Dictionary, origin: Vector2, level: int, piece: Dictionary, unit: float):

@@ -6,6 +6,16 @@ const ICE := Color("5defff")
 const PINK := Color("ff459f")
 const WHITE := Color("ccd9ed")
 const HUES := [Color("ff394d"), AMBER, Color("50ffa2"), Color("399afe"), Color("c669ff")]
+var clock := 0.
+var frame := 0
+
+
+func _process(delta: float) -> void:
+	clock += delta
+	var tick := int(clock*12.)
+	if tick!=frame:
+		frame = tick
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -39,6 +49,12 @@ func _yard() -> void:
 			for j in 4:
 				var a := p+Vector2(-sign_x*32,sign_y*j*67)
 				draw_line(a,a+Vector2(0,32*sign_y),WHITE,5,true)
+			# Inward-running brake lights mark the press lane.
+			for j in 5:
+				var at := Vector2(sign_x*(460+83*j),sign_y*103)
+				var tip := at-Vector2(30*sign_x,0)
+				var c := AMBER if (j+frame/3)%5==0 else Color("8e5734")
+				draw_polyline([at-Vector2(0,45),tip,at+Vector2(0,45)],c,11,true)
 	for i in range(-1,2):
 		var p := Vector2(i*66,0)
 		draw_line(p+Vector2(36,-84),p+Vector2(-36,84),Color("ac7249"),39,true)
@@ -66,7 +82,7 @@ func _club() -> void:
 	for s in [-1,1]:
 		for i in range(-6,7):
 			var p := Vector2(s*510,i*38)
-			for j in 2+int(5*absf(sin(i*1.25))):
+			for j in 2+int(5*absf(sin(i*1.25+clock*3.))):
 				var at := p+Vector2(s*j*25,0)
 				draw_rect(Rect2(at-Vector2(10,13),Vector2(20,26)),ICE.lerp(PINK,j/6.))
 
@@ -84,6 +100,13 @@ func _pad() -> void:
 			draw_line(dir*362,dir*382,HUES[i],6,true)
 	for s in [-1,1]:
 		draw_line(Vector2(96*s,-158),Vector2(96*s,158),WHITE,51,true)
+		for side in [-1,1]:
+			for j in 7:
+				var at := Vector2(165*side,s*(434+74*j))
+				var c: Color = HUES[j%5]
+				var active := (frame/2+j)%7==0
+				draw_circle(at,20,Color(c,.28 if active else .09))
+				draw_circle(at,10,WHITE if active else c.darkened(.38))
 		for j in 3:
 			var x: float = s*(418+j*55)
 			_stripe(Vector2(x,-66),Vector2(x,66),WHITE,12)

@@ -50,6 +50,7 @@ func _chase(delta: float) -> void:
 
 func _detonate() -> void:
 	EnemyAudio.play(self,"dog_blast")
+	preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,global_position,RADIUS,height,blast_damage)
 	var center := global_position-Vector2.DOWN*height
 	Explosion.blast(get_parent(),center,RADIUS,0,Color("ffad36"),{},true)
 	if _in_reach(RADIUS):

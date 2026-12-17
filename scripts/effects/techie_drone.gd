@@ -40,6 +40,7 @@ func floor_position() -> Vector2:
 
 
 func _explode() -> void:
+	_damage_barrels()
 	EnemyAudio.at(self,to,"techie_blast")
 	remove_from_group("enemy_grenade")
 	_boom_t = 0

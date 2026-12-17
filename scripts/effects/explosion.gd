@@ -53,6 +53,9 @@ func _ready() -> void:
 
 func _hurt() -> void:
 	if damage>0:
+		if get_tree().has_group("breakable_barrel"):
+			var lift: float = preload("res://scripts/walkable.gd").level_height(get_tree(),global_position)[0]
+			preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,global_position,radius,lift,damage,info.get("player",false))
 		var city = get_tree().get_first_node_in_group("city_life")
 		if city:
 			city.blast(global_position,radius)

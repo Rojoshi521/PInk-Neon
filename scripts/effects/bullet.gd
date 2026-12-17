@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> void:
 		if not enemy and is_npc and target.has_method("reflect_shot") and target.reflect_shot(self, h_hit):
 			queue_free()
 			return
-		if hit.collider is StaticBody2D and _bounce_wall(hit.normal, hit_distance, h_hit):
+		if hit.collider is StaticBody2D and not hit.collider.is_in_group("breakable_barrel") and _bounce_wall(hit.normal, hit_distance, h_hit):
 			return
 		_impact(target, at, h_hit)
 		var sparks := Sparks.new()

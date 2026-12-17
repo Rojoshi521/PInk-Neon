@@ -44,6 +44,9 @@ func _run():
 	for key in pal.categories:
 		var icon := pal.thumbnail(key)
 		check(is_instance_valid(icon),key+" palette sprite")
+		var barrel_key: String = "drum" if key == "Barrel" else key.trim_prefix("city:")
+		if Art.BARRELS.has(barrel_key):
+			check_barrel(icon,barrel_key,false)
 		icon.free()
 		if key in ["HalfWall", "FloorLight"]:
 			for flip in [false, true]:
@@ -66,6 +69,8 @@ func _run():
 			var sprite := node.find_child("Sprite",true,false) as Sprite2D
 			check(sprite!=null and sprite.texture!=null,key+" missing sprite")
 			check(node.get_meta("info").errors.is_empty(),key+" build")
+			if key == "Barrel" or Art.BARRELS.has(barrel_key):
+				check_barrel(sprite,barrel_key if key != "Barrel" else "",flip,true)
 			if sprite and sprite.has_meta("model"):
 				var data: Dictionary = Art.MODELS.get_meta(sprite.get_meta("model"))
 				check(sprite.scale.x==sprite.scale.y and sprite.flip_h==flip,key+" projection")
@@ -91,8 +96,26 @@ func _run():
 			node.free()
 	if "--preview" in OS.get_cmdline_user_args():
 		await gallery()
-	print(pal.categories.size()," palette entries, ",count," model placements, ",failed," failures")
+	print(pal.categories.size()," palette entries, ",count," projected placements, ",failed," failures")
 	quit(int(failed>0))
+
+
+func check_barrel(sprite: Sprite2D, key: String, flip: bool, placed := false):
+	var model: String = sprite.get_meta("model","")
+	if key.is_empty():
+		check(model in ["drum","chemical","fuel","toxic"], "Generic barrel variant")
+	else:
+		check(model == key, key+" variant")
+	if not Art.BARRELS.has(model):
+		return
+	var entry: Dictionary = Art.MODELS.get_meta(model)
+	check(sprite.texture == entry.texture and not sprite.region_enabled,model+" cell model")
+	check(sprite.flip_h == flip and is_equal_approx(sprite.scale.x,sprite.scale.y),model+" projection")
+	if placed:
+		var center: Vector2 = entry.anchor
+		if flip:
+			center.x = sprite.texture.get_width()-center.x
+		check((sprite.get_rect().position+center).length()<.01,model+" floor anchor")
 
 
 func gallery():
