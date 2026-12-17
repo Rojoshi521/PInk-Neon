@@ -287,14 +287,26 @@ func _live(layout: Dictionary) -> void:
 	director.picker.choose(0)
 	for i in 8:
 		await process_frame
+		while director.unlocks.visible:
+			director.unlocks.action.pressed.emit()
 		if director.picker:
+			break
+	if not director.picker:
+		check(false,"No area picker after the first chest")
+		level.free()
+		return
+	# Special offers can use a different layout. Take the injected station room.
+	for site in director.picker.sites:
+		if director.picker.sites[site][0].cells[0].id.ends_with("/station_test"):
+			director.picker.select_site(site)
 			break
 	director.picker.choose(0)
 	for i in 400:
 		await physics_frame
 		if director.phase == director.Phase.FIGHT:
 			break
-	check(hub.machines.size() == 20 and hub.bounty == "steady" and hub.affected.size() == 1,"Next piece setup")
+	check(hub.machines.size() == 20 and hub.bounty == "steady" and hub.affected.size() == 1,
+		"Next piece setup %d machines, bounty %s, %d tuned lights" % [hub.machines.size(),hub.bounty,hub.affected.size()])
 	if not hub.affected.is_empty():
 		check(hub.affected[0].colour == "pink", "New lights did not change")
 	var n: int = run.chips.size()

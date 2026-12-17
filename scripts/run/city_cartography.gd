@@ -208,7 +208,8 @@ func features(c: CanvasItem, map, layer := -1):
 		var color: Color = Lamps.LIGHT.get(hue,Color("9586a5"))
 		c.draw_circle(p,r+1.5,INK)
 		c.draw_circle(p,r,color,hue!="offline",1.3 if hue=="offline" else -1.,true)
-		details.icon(p,r+2,"Streetlight",hue.capitalize(),color,lamp.mount_lift)
+		var title: String = lamp.kind if lamp is CB.PatternLight else "Streetlight"
+		details.icon(p,r+2,title,hue.capitalize(),color,lamp.mount_lift)
 
 
 func preview_cover(cell: Dictionary, origin: Vector2, level: int):
@@ -251,7 +252,8 @@ func preview_markers(cell: Dictionary, origin: Vector2, level: int, piece: Dicti
 			var r := clampf(unit*.04,2.,5.)
 			terrain.draw_circle(pos,r+1.5,INK)
 			terrain.draw_circle(pos,r,tint,false,1.6,true)
-			details.icon(pos,r+2,"Streetlight",hue.capitalize() if hue else "Color varies",tint,height)
+			var title: String = prop[0] if prop[0] in CB.Patterns.NAMES else "Streetlight"
+			details.icon(pos,r+2,title,hue.capitalize() if hue else "Color varies",tint,height)
 	if piece.has("metro_tile"):
 		var tile: Vector2i = piece.metro_tile
 		var pos: Vector2 = view.project(origin+CB.tile_pos(tile.x,tile.y),lift)

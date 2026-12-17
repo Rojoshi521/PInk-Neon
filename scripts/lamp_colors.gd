@@ -358,6 +358,8 @@ func is_broken() -> bool:
 
 ## Keep generator power separate from damage and temporary ability timers.
 func set_grid(dark: bool, tint: String) -> void:
+	if not LIGHT.has(tint):
+		tint = ""
 	var was_dark := _grid_dark
 	_grid_dark = dark
 	_grid_color = tint
@@ -389,6 +391,13 @@ func force_colour(c: String, seconds: float) -> void:
 	_forced_time = seconds
 	if c != colour:
 		_change_to(c)
+	elif _tween and _tween.is_running():
+		# A previous flicker can still have a different color queued.
+		_tween.kill()
+		_set_down(false)
+		_set_spread(1.)
+		_set_bounce(1.)
+		_set_power(1.)
 
 
 ## Chromatic Override: for a while this light helps the player and does nothing for enemies.

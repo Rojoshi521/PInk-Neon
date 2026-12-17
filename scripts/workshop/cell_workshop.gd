@@ -358,7 +358,7 @@ func _sync() -> void:
 	underpass.visible = Palette.Elevation.can_suspend(what)
 	if underpass.visible:
 		underpass.set_pressed_no_signal(Palette.Elevation.is_span(cell.props[sel]))
-	var fixed := what in Canvas.CB.PROP_SCENES or Canvas.modular(what)
+	var fixed := what in Canvas.CB.PROP_SCENES or what in Canvas.CB.Patterns.NAMES or Canvas.modular(what)
 	for action in edit_buttons:
 		edit_buttons[action].disabled = sel < 0 or (what == "Block" and action not in ["flip","erase"])
 	if fixed:

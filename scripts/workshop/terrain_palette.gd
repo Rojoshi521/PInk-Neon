@@ -37,7 +37,7 @@ func _init() -> void:
 		templates[key] = [key, 0.0, 0.0, 1.0, 0]
 	for key in Ground.TILES:
 		categories["floor:" + key] = "Floors"
-	for key in CB.PROP_SCENES:
+	for key in CB.PROP_SCENES.keys() + CB.Patterns.NAMES:
 		templates[key] = [key, 0.0, 0.0, 0, false]
 		categories[key] = "Working lights" if key in CB.LIGHT_PROPS else "Street props"
 	for key in City.Atlas.REGIONS:
@@ -120,6 +120,11 @@ static func caption(key: String) -> String:
 
 
 static func thumbnail(key: String) -> Node2D:
+	if key in CB.Patterns.NAMES:
+		var lamp := CB.Patterns.sprite(key)
+		lamp.offset = -lamp.region_rect.size*.5
+		lamp.scale = Vector2.ONE*minf(100./lamp.region_rect.size.x,80./lamp.region_rect.size.y)
+		return lamp
 	if key.begins_with(Elevation.PREFIX) or key.begins_with(Kit.PREFIX):
 		var holder := Node2D.new()
 		var piece = Kit.new() if key.begins_with(Kit.PREFIX) else Elevation.new()

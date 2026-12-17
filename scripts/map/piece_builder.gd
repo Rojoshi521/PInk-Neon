@@ -303,7 +303,7 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 			var hue := "pink" if perks.has("pink") else "blue"
 			cell.props.append(["Streetlamp",.35,4.1,0,false,0,{"hue":hue}])
 			cell.props.append(["Streetlamp",5.85,2.05,0,true,0,{"hue":hue}])
-	return cell
+	return CellBuilder.Patterns.furnish(cell,piece)
 
 
 static func build(piece: Dictionary, seed := 0) -> Node2D:

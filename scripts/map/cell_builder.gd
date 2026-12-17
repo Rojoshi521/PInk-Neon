@@ -20,6 +20,8 @@ const City = preload("res://scripts/map/city_art.gd")
 const Ground = preload("res://scripts/map/city_ground.gd")
 const Kit = preload("res://scripts/map/street_kit.gd")
 const Elevation = preload("res://scripts/map/elevation.gd")
+const Patterns = preload("res://scripts/map/light_patterns.gd")
+const PatternLight = preload("res://scripts/map/pattern_light.gd")
 
 const Grid = preload("res://scripts/map/cell_grid.gd")
 const TILE_W := Grid.W
@@ -44,7 +46,7 @@ const PROP_SCENES := {
 	"Barrier": "res://scenes/props/barrier.tscn",
 }
 ## Props that light the area (a piece needs one) and props that give cover.
-const LIGHT_PROPS := ["Halo","Flood","Twin","Pylon","Arc","Spot","Streetlamp", "Betty", "HalfWall", "FloorLight"]
+const LIGHT_PROPS := ["Halo","Flood","Twin","Pylon","Arc","Spot","Streetlamp", "Betty", "HalfWall", "FloorLight"] + Patterns.NAMES
 const COVER_PROPS := ["Dumpster", "Barrel", "Boxes", "HalfWall", "ElectricalBox", "Barrier"]
 
 
@@ -317,6 +319,9 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 				root.get_child(k).set_meta("prop_index", n - 1)
 			for k in range(first_decal, decals.get_child_count()):
 				decals.get_child(k).set_meta("prop_index", n - 1)
+	for lamp in root.get_children():
+		if lamp is PatternLight:
+			lamp.bind_surfaces(root,lift)
 	var spot := Marker2D.new()
 	spot.name = "PlayerStart"
 	spot.position = tile_pos(cell.spot.x, cell.spot.y)
@@ -396,6 +401,13 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 		_block(cell, pr, n, root, info)
 		return
 	var at := tile_pos(pr[1], pr[2])
+	if what in Patterns.NAMES:
+		var lamp := PatternLight.new()
+		lamp.name = "%s%d" % [what.replace(" ",""), n]
+		lamp.setup(pr,light_level(cell,pr)*Elevation.STEP)
+		root.add_child(lamp)
+		info.lights += 1
+		return
 	if PROP_SCENES.has(what):
 		var scene := _load(PROP_SCENES[what]) as PackedScene
 		if scene == null:
