@@ -386,17 +386,10 @@ func _enemy(stage: Control, data: Dictionary, stats: Array, rows: Array):
 	var info: Array = Data.TACTICS[data.id]
 	if data.id=="rival":
 		var rivals = Data.Director.Rivals
-		var sprite := AnimatedSprite2D.new()
-		sprite.sprite_frames = load(Run.CHARACTERS.protagonist.frames)
-		sprite.offset = Vector2(0,-210)
+		var sprite := preload("res://scripts/run/rival_art.gd").new("protagonist").guide()
 		sprite.position = Vector2(154,246)
-		sprite.scale = Vector2.ONE*.48
-		var effect := ShaderMaterial.new()
-		effect.shader = preload("res://scripts/shaders/net_echo.gdshader")
-		effect.set_shader_parameter("corruption",1.)
-		sprite.material = effect
+		sprite.scale = Vector2.ONE*.9
 		stage.add_child(sprite)
-		sprite.play("idle_s")
 		stats.append_array([["First round",str(rivals.FIRST)],["Chance","%d%%" % rivals.CHANCE],["Bounty","Chip or %d scrap" % rivals.SCRAP]])
 		rows.append_array([["Invasion",info[1]],["Overload",info[2]],["Bonus bounty","Open the wave chest. Install the corrupted chip or salvage it for scrap, then take the normal reward."]])
 		for id in rivals.PROFILES:

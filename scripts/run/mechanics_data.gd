@@ -17,7 +17,7 @@ const TACTICS := {
 	"toxolotl":["Toxolotl","Keep moving on the bridges. Acid splashes stay on their own level.","Hold a glowing valve to flush the pool during healing, or damage his exposed gills."],
 	"pinch":["Pinch","Watch the belts and sidestep the claw in front of a lit prize chute.","A jam opens the dome for 30% extra damage. Avoid the rim, belts and center during Jackpot."],
 	"madame_static":["Madame Static","Dodge the solid beam. Copies have dashed smiles and dashed beams.","Hold the white relay to mute a broadcast. Stay on the center cross during Signal Lost."],
-	"rival":["Corrupted Rivals","An elite version of another rider hunts you during a regular wave. Find the white diamond on the minimap. Watch the red ring and the ability warning above their head.","At half health, Overload speeds up attacks by 25%. A rival cannot invade again for the next two rounds."],
+	"rival":["Corrupted Rivals","An elite version of another rider hunts you during a regular wave. Find the pink diamond on the minimap. Watch the red ring and the ability warning above their head.","At half health, Overload speeds up attacks by 25%. After an invasion, the next five rounds are safe from rivals."],
 	"h1":["Henchman · Pistol","Fires single pistol shots while closing the distance.","Purple light triggers a rush and a quick burst of fire."],
 	"h2":["Henchman · SMG","Fires five shots per burst. Move across his aim while he fires.","Close the distance or change cover during the pause between bursts."],
 	"h3":["Henchman · Sniper","Tracks you with a laser, then locks his aim. Sidestep when the beam starts blinking.","Grenades can force you out of cover. Keep an escape route open."],

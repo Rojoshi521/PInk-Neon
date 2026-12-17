@@ -140,6 +140,7 @@ func _ready() -> void:
 	_ui.layer = 5
 	add_child(_ui)
 	var banner := Control.new()
+	banner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	banner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.draw.connect(_draw_banner.bind(banner))
@@ -190,7 +191,6 @@ func _physics_process(delta: float) -> void:
 	if phase == Phase.FIGHT and districts.active=="" and not picker and not stations.menu:
 		Run.advance_combat_clock(delta, _player())
 		events.tick(delta)
-		rivals.intro = maxf(0.,rivals.intro-delta)
 	if exploration_enabled and not arena and not stations.menu:
 		if phase == Phase.FIGHT and districts.active == "":
 			_quiet_time += delta
@@ -967,6 +967,13 @@ func _draw_banner(c: Control) -> void:
 		return
 	var a := 1.0 if phase == Phase.WON else clampf(_banner_t / 0.5, 0.0, 1.0) * clampf((3.5 - _banner_t) / 0.25, 0.0, 1.0)
 	var y := view.y * 0.3
+	if phase==Phase.FIGHT and is_instance_valid(rivals.active):
+		# Keep the wave or city event readable without covering the entrance.
+		var line := _banner_text+"   /   "+_banner_sub
+		var pos := Vector2(0,274 if rivals.intro>0. else 192)
+		c.draw_string_outline(font,pos,line,HORIZONTAL_ALIGNMENT_CENTER,view.x,20,6,Color(0,0,0,a))
+		c.draw_string(font,pos,line,HORIZONTAL_ALIGNMENT_CENTER,view.x,20,Color(1,.85,.95,a))
+		return
 	var display := preload("res://scripts/metro_ui.gd").font()
 	var accent: Color = events.EVENTS[events.active][2] if events.active!="" else Color(1,.3,.75)
 	if districts.active!="":

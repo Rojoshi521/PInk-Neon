@@ -5,6 +5,10 @@ const DAMAGE_SCALE := .20
 var rival := {}
 var enraged := false
 var warning := 0.
+const RivalArt = preload("res://scripts/run/rival_art.gd")
+const Entrance = preload("res://scripts/run/rival_entrance.gd")
+var costume: RivalArt
+var entrance: Entrance
 var hero: String
 var rider
 var field
@@ -81,17 +85,30 @@ func _ready():
 	hit_material.shader = preload("res://scripts/shaders/net_echo.gdshader")
 	hit_material.set_shader_parameter("phase",index*3.71)
 	if not rival.is_empty():
+		costume = RivalArt.new(hero)
+		costume.clock = Entrance.DURATION
+		entrance = Entrance.new(costume)
+		nameplate_height = 225.
+		nameplate.position.y = -height-nameplate_height
+		nameplate.visible = warning<=0.
+		sprite.visible = warning<=0.
+		sprite.self_modulate = Color.WHITE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		hit_material.set_shader_parameter("corruption",1.)
+		hit_material.set_shader_parameter("rival_tint",costume.tint)
 		add_to_group("corrupted_rival")
 	add_to_group("digital_echo")
 	sfx = self
 	trio.build = build
 	add_child(trio)
 	trio.reset()
+	if entrance: trio.hide()
 	sprite.add_child(motion)
 	motion.use_parent_material = true
 	motion.scale = Vector2.ONE*2.
 	motion.configure(hero,sprite.sprite_frames)
+	if costume:
+		costume.attach(sprite)
 	trio.signature_triggered.connect(motion.signature)
 	kills = build.trio_kills
 	if build.skill("nightfall"): shadow = 2.
@@ -166,14 +183,24 @@ func _use_ability(_strength: float) -> void:
 	# Purple lamps accelerate the copied kit instead of triggering guard fire.
 	kit.next = 0.
 
+func _physics_process(delta: float):
+	# The alert and the world animation share one clock. Freeze and time
+	# dilation affect it together, while adrenaline cannot skip the warning.
+	if entrance and not dead:
+		if frozen_time<=0.:
+			warning = maxf(0.,warning-delta*Run.enemy_time)
+		if warning<=0.:
+			sprite.show()
+			nameplate.show()
+			trio.visible = trio.specialized()
+			entrance = null
+		queue_redraw()
+	super._physics_process(delta)
+
 func _chase(delta: float):
 	if not is_instance_valid(player) or player.dead or not is_instance_valid(field): return
 	if warning>0:
-		warning -= delta
-		nameplate.name_text = display_name
-		nameplate.name_color = Color("ff5368")
 		_face(player.global_position-global_position)
-		queue_redraw()
 		return
 	if not rival.is_empty() and not enraged and health<=max_health*.5:
 		enraged = true
@@ -510,11 +537,14 @@ func _go_down():
 
 func _update_animation(delta: float):
 	_update_hit_feedback(delta)
+	if entrance: return
 	hit_material.set_shader_parameter("phase",build.clock+index*3.71)
 	sprite.modulate.a = .17 if shadow>0 else (.55 if invuln>0 else .9)
 	var direction := Vector2.DOWN.rotated(-["s","se","e","ne","n","nw","w","sw"].find(facing)*PI/4.)
 	var reload_t := 1.-reload_left/reload_duration if reload_left>0 and reload_duration>0 else -1.
 	motion.step(self,delta,"dash" if dash_left>0 else "walk",direction,reload_t)
+	if costume:
+		costume.update(self,delta,direction)
 	var moving := velocity.length()>5.
 	var aim := "aim_"+gun
 	var poses := [aim+"_walk" if moving else aim,aim,"walk" if moving else "idle","idle"]
@@ -529,20 +559,24 @@ func _update_animation(delta: float):
 func _draw():
 	super._draw()
 	if dead or not is_instance_valid(player): return
+	if entrance:
+		entrance.draw(self,Vector2(0,-height),sprite.scale.x*2.,Entrance.DURATION-warning)
+		return
 	if not rival.is_empty():
-		var radius := 63. if warning<=0 else 63.+warning*22.
+		var radius := 63.
 		draw_set_transform(Vector2(0,-height),0,Vector2(1,.5))
 		for i in 4:
 			var a := i*PI*.5+build.clock*(2. if enraged else .65)
 			draw_arc(Vector2.ZERO,radius,a,a+1.1,12,Color("ff375c"),8. if enraged else 4.)
 		draw_set_transform(Vector2.ZERO)
+	var meters_y := -height-nameplate_height+10.
 	if shield>0 or build.reserves.total()>0:
-		draw_rect(Rect2(-41,-height-182,82*minf(1.,(shield+build.reserves.total())/maxf(1.,max_shield())),4),Color.CYAN)
+		draw_rect(Rect2(-41,meters_y,82*minf(1.,(shield+build.reserves.total())/maxf(1.,max_shield())),4),Color.CYAN)
 	for spot in build.trail: draw_circle(to_local(spot.pos),24.,Color(1,.5,.1,.36))
 	if hero=="photographer" and fire_timer<.32 and reload_left<=0:
 		draw_dashed_line(Vector2(0,-100-height),to_local(player.global_position)-Vector2(0,100+player.height),Color("ffb634"),3,16)
 	if reload_left>0:
-		draw_rect(Rect2(-41,-height-175,82.*(1.-reload_left/reload_duration),5),Color.GOLD)
+		draw_rect(Rect2(-41,meters_y+7.,82.*(1.-reload_left/reload_duration),5),Color.GOLD)
 	if hero=="hotwire" and fire_timer<.23:
 		draw_arc(Vector2(0,-100-height),weapon_range(),muzzle_dir.angle()-deg_to_rad(current_spread),muzzle_dir.angle()+deg_to_rad(current_spread),32,Color(1,.22,.24,.7),3)
 

@@ -20,7 +20,7 @@ func _run():
 	run = root.get_node("Run")
 	run.new_run("protagonist")
 	run.loadout_done = true
-	run.round_num = 4
+	run.round_num = 8
 	root.get_node("Settings").loading = true
 	root.get_node("Settings").city_volume = 0
 	root.get_node("MenuAudio").silent_simulation = true
@@ -31,6 +31,10 @@ func _run():
 	d.district_chance = 0
 	d.event_chance = 0
 	d.rival_chance = 100.
+	for round_number in range(1,8):
+		assert(d.rivals.roll(round_number,100.)=="")
+	assert(d.rivals.roll(8,100.)!="")
+	assert(d.rivals.roll(10,100.)=="")
 	if preview:
 		for kind in d.ENEMY_SCENES:
 			d._enemy_scene(kind)
@@ -41,9 +45,10 @@ func _run():
 	while d.phase!=d.Phase.FIGHT: await process_frame
 	var r = d.rivals
 	assert(is_instance_valid(r.active) and r.last_hero!="protagonist")
-	assert(r.roll(5,100.)=="" and r.roll(6,100.)=="" and r.roll(10,100.)=="")
-	assert(r.roll(7,0.)=="")
-	for i in 50: assert(r.roll(7,100.) not in ["",run.character,r.last_hero])
+	for round_number in range(9,14):
+		assert(r.roll(round_number,100.)=="")
+	assert(r.roll(14,0.)=="")
+	for i in 50: assert(r.roll(14,100.) not in ["",run.character,r.last_hero])
 	for n in 20: await physics_frame
 	await _snap("rival_invasion")
 	for foe in d.alive.duplicate():
@@ -54,6 +59,11 @@ func _run():
 	assert(not is_instance_valid(r.active))
 	d._banner_t = 0.
 	for id in r.PROFILES:
+		if preview:
+			# The gallery reuses the same spot. Wait for deferred drops before hiding them.
+			await process_frame
+			await process_frame
+			for item in get_nodes_in_group("loose_pickup"): item.hide()
 		run.character = "volt" if id=="protagonist" else "protagonist"
 		r.spawn(d,id)
 		var e = r.active
@@ -63,11 +73,26 @@ func _run():
 		assert(e.build.character==id and not e.build.has("passive_1"))
 		assert(e.sprite.material.get_shader_parameter("corruption")==1.)
 		for key in r.PROFILES[id].skills: assert(e.build.skill(key))
-		e.global_position = p.global_position+Vector2(245,0)
-		e.warning = 0.
-		r.intro = 0.
+		e.global_position = p.global_position+Vector2(-265,73)
+		e.reset_physics_interpolation()
+		assert(r.intro==r.INTRO and e.entrance and not e.sprite.visible and not e.trio.visible)
+		assert(e.costume.id==r.Art.HEROES.find(id))
+		var position_before: Vector2 = e.global_position
+		for frame in 180:
+			if r.intro<=0.: break
+			assert(r.intro==e.warning and not e.nameplate.visible)
+			assert(e.global_position==position_before)
+			if preview and frame in [48,116]:
+				await _snap(id+"_arrival_"+str(frame))
+			await physics_frame
+		assert(r.intro==0. and not e.entrance and e.sprite.visible and e.nameplate.visible)
+		assert(e.costume.front.visible and e.costume.back.visible)
+		assert(e.trio.visible==e.trio.specialized())
+		await _snap(id+"_ready")
 		e.health = e.max_health*.48
-		for i in 72: await physics_frame
+		for i in 72:
+			await physics_frame
+			if preview and i==16: await _snap(id+"_combat")
 		assert(e.enraged)
 		e.muzzle_dir = e.global_position.direction_to(p.global_position)
 		e._shoot()

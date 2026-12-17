@@ -3,6 +3,7 @@ render_mode unshaded;
 
 // Each copy advances on its own game clock so pausing freezes the distortion.
 uniform float corruption = 0.0;
+uniform vec4 rival_tint : source_color = vec4(1.0,0.08,0.12,1.0);
 uniform float phase = 0.0;
 uniform float flash_amount = 0.0;
 varying vec4 tint;
@@ -26,6 +27,9 @@ void fragment() {
 	float burst = step(0.8, noise1(floor(phase * 2.5)));
 	float tear = step(0.92 - burst * 0.12, packet);
 	float shift = (noise1(strip * 7.0 + tick) - 0.5) * (10.0 + burst * 9.0);
+	if (corruption > 0.0) {
+		shift = 0.0;
+	}
 	vec2 uv = UV + dx * tear * floor(shift);
 	vec4 src = textureGrad(TEXTURE, uv, dx, dy);
 
@@ -48,9 +52,14 @@ void fragment() {
 	float sweep = 1.0 - smoothstep(0.0, 0.045, abs(fract(row / 540.0 + phase * 0.55) - 0.5));
 	ink += cyan * (scan * 0.28 + sweep * 0.43) + pink * tear * 0.32;
 	if (corruption > 0.0) {
-		fringe = mix(vec3(1.0,0.015,0.1),vec3(1.0,0.92,0.93),step(left,right));
-		ink = mix(vec3(0.025,0.012,0.048),vec3(0.92,0.035,0.14),smoothstep(0.24,0.82,light));
-		ink += src.rgb*0.22 + vec3(1.0,0.08,0.12)*(scan*0.18 + tear*0.4 + sweep*0.6);
+		// Keep expressions and warm skin tones visible through the costume dye.
+		float warm = smoothstep(0.03,0.17,src.r-src.g) * smoothstep(0.14,0.38,src.g);
+		fringe = mix(rival_tint.rgb,vec3(1.0,0.06,0.2),step(left,right));
+		ink = vec3(.024,.02,.063) + src.rgb*.18 + rival_tint.rgb*clamp((light-.23)*1.68,0.,1.)*.72;
+		ink += vec3(clamp((light-.79)*5.,0.,1.)*.26);
+		ink += rival_tint.rgb*(scan*.055 + sweep*.18 + tear*.09);
+		ink = mix(ink,src.rgb,warm*.96);
+		edge *= .48;
 	}
 	vec3 rgb = mix(fringe, ink, src.a) * tint.rgb;
 	rgb = mix(rgb, vec3(1.0, 0.08, 0.15), flash_amount);

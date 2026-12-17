@@ -133,7 +133,7 @@ func _run():
 	profile.equipped.clear()
 	run.new_run("hotwire")
 	run.loadout_done = true
-	run.round_num = 4
+	run.round_num = 8
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var director = level.get_node("CellDirector")
 	director.map_seed = 4545
