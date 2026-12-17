@@ -185,6 +185,42 @@ function vault(){
   face(x,78,150,()=>tube('M8 9v29M8 97v29',pink,4))
  }
 }
+function corporate(){
+ const brass='#bc762a', ivory='#ede6ca', slate='#202137'
+ box(8,6,13,140,62,155,slate,dark,steel)
+ side(8,6,168,()=>{
+  rect(6,8,50,139,slate,brass,2,6)
+  vent(13,119,36,4)
+  for(let i=0;i<3;i++)tube('M'+(18+i*13)+' 25v'+(i===1?69:50),gold,5)
+ })
+ face(8,68,168,()=>{
+  rect(6,6,128,143,ink,brass,4,13)
+  for(let x of [12,72]){
+   rect(x,12,56,131,steel,ink,3,9)
+   rect(x+6,20,44,115,slate,brass,2,6)
+  }
+  tube('M70 12v131',gold,3)
+  for(let y of [24,117])for(let x of [6,109])rect(x,y,25,14,ivory,ink,3,3)
+  path('M70 25L119 76 70 127 21 76Z',ink,gold,4)
+  path('M70 36L108 76 70 116 32 76Z','#572e17',ivory,2)
+  tube('M52 85V68M70 95V54M88 85V68',gold,8)
+ })
+ for(let x of [4,132]){
+  box(x,66,13,20,10,158,ivory,steel,edge)
+  face(x,76,171,()=>{
+   rect(3,15,14,128,dark,ink,2,4)
+   tube('M10 23v79',gold,4)
+   vent(7,115,6,3,pink)
+  })
+ }
+ box(4,6,171,148,70,14,brass,slate,ivory)
+ roof(4,6,185,()=>{
+  rect(7,7,134,56,slate,ink,2,6)
+  for(let x of [15,104])vent(x,16,27,6,brass)
+  chip(74,35,gold,1.5)
+ })
+ face(4,76,185,()=>tube('M20 7h108',gold,3))
+}
 function beacon(){
  for(let i=0;i<3;i++){
   let k=10+i*12
@@ -312,13 +348,14 @@ function slots(){
 }
 for(const [name,draw] of Object.entries({
  microchips:()=>vending(false),exchange:()=>vending(true),generator,tuner,vault,
- beacon,bounty,fence,rehab,workbench:bench,slots
+ beacon,bounty,fence,rehab,workbench:bench,slots,corporate
 })){
+ if(process.argv[2] && process.argv[2]!==name)continue
  H=name==='beacon'?352:name==='slots'?320:308
  W=name==='beacon'?120:name==='slots'?132:156
  D=240-W
  origin=H-66+(W-D)/4
- A=name==='exchange'?gold:['workbench','rehab'].includes(name)?blue:pink
+ A=['exchange','corporate'].includes(name)?gold:['workbench','rehab'].includes(name)?blue:pink
  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="${H*2}" viewBox="0 0 256 ${H}" stroke-linejoin="round" stroke-linecap="round">`
  deck();draw()
  fs.writeFileSync('art/terrain/special/'+name+'.svg',svg+'</svg>\n')

@@ -120,7 +120,16 @@ func _run():
 	seed(jackpot_seed)
 	hub.menu._spin()
 	assert(slots.get_meta("spent") and paused and _reward().title=="JACKPOT")
-	_reward().choose(0)
+	var prize = _reward()
+	var claim := InputEventKey.new()
+	claim.keycode = KEY_1
+	claim.pressed = true
+	prize._input(claim)
+	assert(paused and not prize.closed and run.gold.is_empty())
+	while prize.clock < prize.Jackpot.REVEAL:
+		await process_frame
+	prize._input(claim)
+	assert(not paused and run.gold.size()==1 and run.scrap==174)
 	run.new_run()
 	run.scrap = 180
 	var machine = _station("exchange")

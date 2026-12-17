@@ -4,6 +4,7 @@ signal done
 const Metro = preload("res://scripts/metro_ui.gd")
 const DB = preload("res://scripts/run/gold_db.gd")
 const GOLD = DB.COLOR
+const Jackpot = preload("res://scripts/run/jackpot_show.gd")
 var choices := []
 var title := "LEGENDARY CHIP"
 var trade := []
@@ -33,11 +34,14 @@ func _ready():
 	add_child(panel)
 	panel.draw.connect(_draw_panel)
 	panel.gui_input.connect(_mouse)
-	MenuAudio.play("jackpot" if title=="JACKPOT" else "gold")
-	MenuAudio.after("reveal",.27)
+	if title!="JACKPOT":
+		MenuAudio.play("gold")
+		MenuAudio.after("reveal",.27)
 
 
 func _process(delta: float):
+	if title=="JACKPOT" and clock<Jackpot.REVEAL:
+		Jackpot.cues(clock,clock+delta)
 	clock += delta
 	panel.queue_redraw()
 
@@ -57,7 +61,7 @@ func _scrap() -> Rect2:
 
 
 func _mouse(event: InputEvent):
-	if not event is InputEventMouse:
+	if not event is InputEventMouse or (title=="JACKPOT" and clock<Jackpot.REVEAL):
 		return
 	var i := -1
 	for j in _cards().size():
@@ -77,6 +81,8 @@ func _mouse(event: InputEvent):
 func _input(event: InputEvent):
 	if event is InputEventKey and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
+		if title=="JACKPOT" and clock<Jackpot.REVEAL:
+			return
 		if event.keycode >= KEY_1 and event.keycode <= KEY_5:
 			choose(event.keycode-KEY_1)
 		elif event.keycode == KEY_D:
@@ -173,15 +179,17 @@ static func card(c: Control, id: String, box: Rect2, index: int, hot: bool, t: f
 func _draw_panel():
 	var center := panel.size*.5
 	panel.draw_rect(Rect2(Vector2.ZERO,panel.size),Color("070412f8"))
-	if title=="JACKPOT":
-		for i in 60:
-			var at := Vector2(fmod(i*353.,panel.size.x),fmod(i*241.+clock*(255+i*6),panel.size.y))
-			panel.draw_circle(at,11,GOLD)
-			panel.draw_circle(at,8,Color("9c5412"),false,2.)
-			panel.draw_line(at-Vector2(0,5),at+Vector2(0,5),Color.WHITE,3.)
+	var jackpot := title=="JACKPOT" and incoming.is_empty()
+	if jackpot:
+		Jackpot.draw(panel,clock)
+		if clock<Jackpot.REVEAL:
+			return
 	var heading: String = title if incoming.is_empty() else "REPLACE A CHIP FOR "+DB.ITEMS[incoming][0].to_upper()
-	panel.draw_string(Metro.font(),Vector2(0,center.y-337),heading,HORIZONTAL_ALIGNMENT_CENTER,panel.size.x,36,GOLD)
+	if not jackpot:
+		panel.draw_string(Metro.font(),Vector2(0,center.y-337),heading,HORIZONTAL_ALIGNMENT_CENTER,panel.size.x,36,GOLD)
 	var sub := "Click a chip or press its number   /   %d of 3 slots used" % Run.gold.size()
+	if jackpot:
+		sub = "Legendary chip won    /    Click the card or press 1 to claim"
 	if not incoming.is_empty():
 		sub = "Select an equipped legendary to replace, or dismantle the new chip."
 		Metro.frame(panel,_scrap(),9)

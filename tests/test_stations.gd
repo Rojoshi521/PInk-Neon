@@ -174,6 +174,12 @@ func _corporate(actor):
 		vault.set_meta("spent",false)
 		hub.open(vault)
 		_select(1)
+		check(paused and hub.menu.briefing.visible and hub.encounter=="","Corporate briefing")
+		hub.menu.briefing.back.pressed.emit()
+		check(hub.menu.panel.visible and not vault.get_meta("spent"),"Back preserves vault")
+		_select(1)
+		hub.menu.briefing.begin.pressed.emit()
+		check(vault.get_node("Sprite").texture==hub.Menu.Corporate.ART,"Corporate vault sprite")
 		check(hub.encounter=="corporate" and hub.guards.size()==3,"Corporate elites")
 		if paused:
 			hub.close()

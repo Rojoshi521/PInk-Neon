@@ -4,6 +4,7 @@ const Metro = preload("res://scripts/metro_ui.gd")
 ## until the final selection. Rerolling is its own transaction.
 const DB = preload("res://scripts/run/station_db.gd")
 const Art = preload("res://scripts/map/city_art.gd")
+const Corporate = preload("res://scripts/run/corporate_vault.gd")
 const Chips = preload("res://scripts/run/chip_db.gd")
 const Aug = preload("res://scripts/run/augment_db.gd")
 const Equip = preload("res://scripts/run/equipment_db.gd")
@@ -28,6 +29,8 @@ var heading: Label
 var balance: Label
 var feedback: Label
 var scroll: ScrollContainer
+var panel: PanelContainer
+var briefing: Corporate
 
 
 func setup(controller: Node, machine: Node2D) -> void:
@@ -40,7 +43,7 @@ func setup(controller: Node, machine: Node2D) -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(1140,610)
 	panel.add_theme_stylebox_override("panel", _box(Color("191629"), Color("8d497a"),32))
 	center.add_child(panel)
@@ -57,6 +60,7 @@ func setup(controller: Node, machine: Node2D) -> void:
 	art.custom_minimum_size.y = 236
 	left.add_child(art)
 	var s := Art.sprite("station_" + kind, 296, Vector2(.5,.5))
+	s.offset = Vector2.ZERO
 	if s.get_rect().size.y * s.scale.y > 224:
 		s.scale = Vector2.ONE * 224.0 / s.get_rect().size.y
 	s.position = Vector2(180,118)
@@ -97,7 +101,10 @@ func setup(controller: Node, machine: Node2D) -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
-		hub.close()
+		if briefing and briefing.visible:
+			_leave_briefing()
+		else:
+			hub.close()
 
 
 func _box(background: Color, edge: Color, margin := 14) -> StyleBoxFlat:
@@ -238,7 +245,7 @@ func main() -> void:
 				"Defeat the guards and spend 8 seconds in the ring. Leaving pauses progress." if vault else "Defeat one Overseer. The normal chest waits until you win.",
 				_fight,0,PINK)
 			if vault:
-				_option("Corporate Vault   /   Legendary","Defeat three elites and hold the ring for 60s without healing. Leaving forfeits the chip.",_corporate,0,GOLD)
+				_option("Corporate Vault   /   Legendary","Review the 60-second challenge against three elites. Healing is disabled.",_briefing,0,GOLD)
 		"bounty":
 			if hub.next_bounty != "":
 				feedback.text = "You already accepted a bounty for next round."
@@ -572,12 +579,32 @@ func _gold_buy(id: String):
 		_gold_prize([id],"GOLD EXCHANGE")
 
 
+func _briefing():
+	if not briefing:
+		briefing = Corporate.new()
+		panel.get_parent().add_child(briefing)
+		briefing.back.pressed.connect(_leave_briefing)
+		briefing.begin.pressed.connect(_corporate)
+	panel.hide()
+	briefing.error = ""
+	briefing.show()
+	MenuAudio.play("inspect")
+
+
+func _leave_briefing():
+	briefing.hide()
+	panel.show()
+	MenuAudio.play("back")
+
+
 func _corporate():
 	if hub.start_encounter("corporate",body):
+		body.get_node("Sprite").texture = Corporate.ART
 		MenuAudio.play("vault")
 		_done("Corporate Vault   /   Stay in the ring!")
 	else:
-		feedback.text = "No clear spawn points. Try moving to open ground."
+		briefing.error = "No clear spawn points. Move to open ground."
+		MenuAudio.play("denied")
 
 
 func _fusion_menu():

@@ -221,7 +221,7 @@ func _draw_hud() -> void:
 		_line("[%s]   %s" % [key, DB.info(station.get_meta("station"))[0]], Vector2(x,viewport.y-202), MINT)
 	var info := ""
 	if encounter == "corporate":
-		info = "CORPORATE VAULT    /    Stay inside %.1f / 60s   /   %d elites" % [minf(held,60.),guards.size()]
+		Menu.Corporate.status(hud,Vector2(x,202 if event_active else 148),held,guards.size())
 	elif encounter in ["vault", "beacon"]:
 		info = "ELITE BEACON    /    Defeat the elite" if encounter == "beacon" else "VAULT    /    Hold the ring %.1f / 8s    /    %d guards" % [minf(held,HOLD_SECONDS), guards.size()]
 	elif bounty != "":
@@ -325,8 +325,13 @@ func _finish_encounter() -> void:
 
 func _draw_zone() -> void:
 	if zone:
-		zone.draw_circle(Vector2.ZERO, ZONE_RADIUS, Color(.12,1,.87,.08))
-		zone.draw_arc(Vector2.ZERO, ZONE_RADIUS, 0, TAU, 96, GOLD if encounter=="corporate" else MINT, 5, true)
+		var tint := GOLD if encounter=="corporate" else MINT
+		zone.draw_circle(Vector2.ZERO, ZONE_RADIUS, Color(tint,.08))
+		zone.draw_arc(Vector2.ZERO, ZONE_RADIUS, 0, TAU, 96, tint, 5, true)
+		if encounter=="corporate":
+			for i in 48:
+				var v := Vector2.from_angle(i*TAU/48.)
+				zone.draw_line(v*(ZONE_RADIUS-20),v*(ZONE_RADIUS-5),GOLD,5,true)
 
 
 func start_encounter(kind: String, station: Node2D) -> bool:
