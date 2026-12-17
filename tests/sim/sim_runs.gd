@@ -81,7 +81,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 	var boss_start := scenario >= 140
 	var start_round := 1
 	if boss_start:
-		start_round = 10 * (1 + int((scenario - 140) / 20))
+		start_round = run.Difficulty.BOSS_ROUNDS[(scenario-140)%run.Difficulty.BOSS_ROUNDS.size()]
 	elif scenario >= 80:
 		start_round = [6,9,11,15,19,21,25,29][scenario % 8]
 		run.round_num = start_round
@@ -127,7 +127,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		var chosen: bool = run.choose_prestige(initial.form)
 		assert(chosen and run.chips == initial.chips)
 		start_round = int(initial.round)
-		boss_start = start_round in run.Difficulty.BOSSES
+		boss_start = start_round in run.Difficulty.BOSS_ROUNDS
 		if not boss_start:
 			run.round_num = start_round
 		run.combat_seconds = initial.clock
@@ -204,7 +204,7 @@ func _one_run(n: int, run_seed: int, tag: String, aug_ids: Array, eq_ids: Array,
 		director.alive.clear()
 		director.history.clear()
 		run.round_num = start_round
-		var encounter: String = initial.get("boss",run.Difficulty.BOSSES[start_round])
+		var encounter: String = initial.get("boss",("prism" if focus=="prism" else director.boss_schedule[start_round]))
 		await director._enter_arena(encounter)
 		if focus == "matched":
 			var boss = director.alive.front()

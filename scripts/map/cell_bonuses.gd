@@ -14,7 +14,34 @@ const PAIRS := {
 	"salvage":["Factory","Warehouse","+3 Scrap per enemy drop"],
 	"pink":["Nightclub","Arcade","Two extra pink lights"],
 	"garden":["Park","Water","Regenerative garden • 5% HP/s"],
+	"express":["Street","Subway","Speed + fast dash recharge • 18s"],
+	"fair":["Street","Market","+15 Scrap on placement"],
+	"watch":["Residential","Street","+50 overshield • 20s"],
+	"overdrive":["Power plant","Factory","Rapid fire • 18s"],
+	"wellness":["Hospital","Park","+12 max HP for the run"],
+	"hydro":["Water","Power plant","Light resistance + fast dash recharge • 18s"],
+	"wholesale":["Warehouse","Market","Clear in 20s for +30 Scrap"],
+	"skybar":["Nightclub","Rooftop","Speed + light resistance • 18s"],
+	"stakes":["Nightclub","Casino","Clear without a hit for +40 Scrap"],
+	"greenway":["Park","Residential","Two extra green lights"],
+	"relief":["Hospital","Warehouse","Rare chip • once per run"],
+	"prototype":["Factory","Arcade","+1 equipment level or a rare chip at L3 • once"],
 	"shops":["Commercial","Commercial","Shopping district • chips and fence"],
+}
+# Name, three distinct connected locations, reward, shared rim colour.
+const TRIOS := {
+	"vegas":["Neon Vegas",["Arcade","Casino","Nightclub"],"Guaranteed legendary in the next city chest","ff58b5"],
+	"greenbelt":["Green Belt",["Park","Residential","Hospital"],"Heal 15% HP at every city wave start","60feba"],
+	"skyline":["Skyline Express",["Street","Subway","Rooftop"],"Fast dash recharge • first 8s of each city wave","65cfff"],
+	"foundry":["Neon Foundry",["Factory","Warehouse","Power plant"],"Rapid fire • first 8s of each city wave","ff864f"],
+	"stormgrid":["Storm Grid",["Water","Power plant","Street"],"Light resistance • first 10s of each city wave","bb91ff"],
+	"nightmarket":["Night Market",["Market","Warehouse","Subway"],"Rare chip + 30 Scrap on placement","ffd04f"],
+}
+const ONCE := ["jackpot","salvage","wellness","relief","prototype"]
+const OPENERS := {
+	"express":{"speed":18.,"cooldown":18.}, "overdrive":{"gun":18.},
+	"hydro":{"light":18.,"cooldown":18.}, "skybar":{"speed":18.,"light":18.},
+	"skyline":{"cooldown":8.}, "foundry":{"gun":8.}, "stormgrid":{"light":10.},
 }
 const TIERS := {
 	"Common":["bdc7e0","Standard combat"],
@@ -48,6 +75,24 @@ static func partners(location: String) -> Dictionary:
 	return out
 
 
+static func title(key: String) -> String:
+	if TRIOS.has(key):
+		return TRIOS[key][0]
+	return "Commercial chain" if key=="shops" else PAIRS[key][0]+" + "+PAIRS[key][1]
+
+
+static func reward(key: String) -> String:
+	return TRIOS[key][2] if TRIOS.has(key) else PAIRS[key][2]
+
+
+static func pool_for(part: Dictionary) -> Array:
+	var pool := LOCATIONS.duplicate()
+	var cell := Builder.CellDB.get_cell(part.cells[0].id)
+	if part.base_level==0 and (cell.has("base_level") or Builder.levels(part)=="0000"):
+		pool.erase("Rooftop")
+	return pool
+
+
 static func roll(grid: Dictionary, card: Dictionary, favor_match: bool):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = card.seed ^ 0x4ce11
@@ -66,14 +111,12 @@ static func roll(grid: Dictionary, card: Dictionary, favor_match: bool):
 			"Mega": part.location = ["Factory","Market","Nightclub","Residential"][part.sector]
 			"Corridor","Intersection": part.location = "Street"
 			_:
-				var pool := LOCATIONS.duplicate()
+				var pool := pool_for(part)
 				var cell := Builder.CellDB.get_cell(part.cells[0].id)
 				if cell.get("handmade",false):
 					part.location = "Custom"
 					part.rarity = "Common"
 					continue
-				if part.base_level == 0 and (cell.has("base_level") or Builder.levels(part)=="0000"):
-					pool.erase("Rooftop")
 				var matches := []
 				if favor_match:
 					for join in Layout.JOINS:
@@ -86,6 +129,87 @@ static func roll(grid: Dictionary, card: Dictionary, favor_match: bool):
 				part.location = pool[rng.randi() % pool.size()]
 
 
+static func _duplicate_offer(card: Dictionary, shown: Dictionary) -> bool:
+	if card.chains.keys().any(func(key): return shown.has(key)):
+		return true
+	return not card.unlocks.is_empty() and card.unlocks.all(func(key): return shown.has(key))
+
+
+# Preserve the rolled geometry, rarity and machines. Improve up to two
+# nearby sites, scoring the actual connected footprint rather than a type
+# alone. The stable tie break never advances terrain, event or combat RNG.
+static func deal(grid: Dictionary, sites: Dictionary, active: Dictionary, counts: Dictionary):
+	var shown := {}
+	var quota := 1 if sites.size()<5 else 2
+	for cards in sites.values():
+		var card: Dictionary = cards[0]
+		roll(grid,card,false)
+		resolve(grid,card,active)
+		if card.kind=="Standard" and card.location!="Custom" and (quota>0 or _duplicate_offer(card,shown)):
+			var best := -1 if _duplicate_offer(card,shown) else 0
+			var best_name: String = card.location
+			var pool := pool_for(card)
+			for i in pool.size():
+				var location: String = pool[(card.seed+i)%pool.size()]
+				card.location = location
+				resolve(grid,card,active)
+				if _duplicate_offer(card,shown):
+					continue
+				if quota<=0:
+					best_name = location
+					break
+				var score := 0
+				for key in card.unlocks:
+					if shown.has(key):
+						continue
+					var uses: int = counts.get(key,0)
+					score += 3000 if TRIOS.has(key) else (1000 if uses==0 else 200/(uses+1))
+				if score>0:
+					score += posmod(hash([card.seed,location]),37)
+				if score>best:
+					best = score
+					best_name = location
+			card.location = best_name
+			resolve(grid,card,active)
+		if card.unlocks.any(func(key): return not shown.has(key)):
+			quota -= 1
+		for key in card.unlocks:
+			shown[key] = true
+
+
+# A connected three-cell set is a path. The new block can be the middle
+# or either end. All links must be actual open, height-compatible exits.
+static func _trios(grid: Dictionary, part: Dictionary, neighbors: Array, card: Dictionary, active: Dictionary):
+	for key in TRIOS:
+		var recipe: Array = TRIOS[key][1]
+		if active.has(key) or card.chains.has(key) or part.location not in recipe:
+			continue
+		var linked := false
+		for at in neighbors:
+			var second: String = grid[at].get("location","")
+			if second==part.location or second not in recipe:
+				continue
+			linked = true
+			var missing := recipe.duplicate()
+			missing.erase(part.location)
+			missing.erase(second)
+			var hint := "%s   2/3   •   Add %s" % [title(key),missing[0]]
+			for end in neighbors+adjacent(grid,at):
+				if grid[end].get("location","")==missing[0]:
+					card.chains[key] = [part.site,at,end]
+					part.perks[key] = true
+					card.potential.erase(hint)
+					break
+			if card.chains.has(key):
+				break
+			if hint not in card.potential:
+				card.potential.push_front(hint)
+		if not linked:
+			var rest := recipe.duplicate()
+			rest.erase(part.location)
+			card.potential.append("%s   1/3   •   %s" % [title(key)," + ".join(rest)])
+
+
 static func resolve(existing: Dictionary, card: Dictionary, active: Dictionary):
 	var grid := existing.duplicate()
 	var parts := Expansion.blocks(card)
@@ -93,15 +217,17 @@ static func resolve(existing: Dictionary, card: Dictionary, active: Dictionary):
 		grid[part.site] = part
 		part.perks = {}
 	card.unlocks = []
+	card.chains = {}
 	card.potential = []
 	for part in parts:
 		var offers := partners(part.location)
 		var neighbors := adjacent(grid,part.site)
+		_trios(grid,part,neighbors,card,active)
 		for other in neighbors:
 			var name: String = grid[other].get("location","")
 			if name in offers:
 				var key: String = offers[name]
-				if key in ["jackpot","salvage"] and active.has(key):
+				if key in ONCE and active.has(key):
 					continue
 				part.perks[key] = true
 		for name in offers:

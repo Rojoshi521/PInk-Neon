@@ -327,6 +327,7 @@ func _round_cleared() -> void:
 	music.clear()
 	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
 	var player := get_tree().get_first_node_in_group("player") as Node2D
+	Pickup.bank(player)
 	# the chest lands near the player, on open ground
 	var nav_map := get_world_2d().navigation_map
 	var spot: Vector2 = player.global_position if player else Vector2.ZERO

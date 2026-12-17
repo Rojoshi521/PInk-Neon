@@ -101,7 +101,7 @@ const DEFINITIONS := [
 	{"id": "glass_cannon", "color": "corrupted", "name": "GLASS CANNON", "desc": "+50% weapon damage", "bad": "-30% maximum health", "mods": {"dmg": 0.50, "max_health": -0.30}},
 	{"id": "berserker", "color": "corrupted", "name": "BERSERKER", "desc": "+40% fire rate", "bad": "+30% bullet spread", "mods": {"fire_rate": 0.40, "spread": 0.30}},
 	{"id": "heavy_metal", "color": "corrupted", "name": "HEAVY METAL", "desc": "+60% shield capacity", "bad": "-15% movement speed", "mods": {"max_shield": 0.60, "move": -0.15}},
-	{"id": "black_market", "color": "corrupted", "name": "BLACK MARKET", "desc": "Additional microchip choice after every round", "bad": "Enemies are stronger", "mods": {}},
+	{"id": "black_market", "color": "corrupted", "name": "BLACK MARKET", "desc": "Additional microchip choice in each round chest", "bad": "Enemies are stronger", "mods": {}},
 	{"id": "addiction", "color": "corrupted", "name": "ADDICTION", "desc": "Temporary buffs last twice as long", "bad": "Debuff when buffs expire", "mods": {"buff_time": 1.0}},
 	{"id": "system_failure", "color": "corrupted", "name": "SYSTEM FAILURE", "desc": "+25% to all offensive statistics", "bad": "Shields are disabled", "mods": {"dmg": 0.25, "fire_rate": 0.25, "crit": 0.05, "crit_dmg": 0.25, "ability_dmg": 0.25}},
 	{"id": "high_roller", "color": "corrupted", "name": "HIGH ROLLER", "desc": "Get two chips per round chest.", "bad": "Both are chosen at random.", "mods": {}},

@@ -11,7 +11,7 @@ const DATA := {
 	"club":["Club Zero",Color("c073ff"),"district","club","Collect a purple VIP card","Dodge the lasers for 32 beats","Choose a free upgraded augment"],
 	"growth":["The Overgrowth",Color("64ff95"),"alley","plant","Open the hatch under the overgrown building","Avoid toxic pools and defeat regenerating enemies","+25% maximum health this run"],
 	"sky":["The Skyway",Color("ffab52"),"roof","tickets","Reach the rooftop transit station","Hit four checkpoints in order within 25s","+1 dash charge and +15% movement speed"],
-	"zero":["District 00",Color.WHITE,"concrete","terminal","Beat DJ Prism, hold three corrupted chips and find the black subway","Defeat THE ARCHITECT","Legendary chip, two skill points, Ghostline skin and a clue"]
+	"zero":["District 00",Color.WHITE,"concrete","terminal","Beat the round 20 boss, hold three corrupted chips and find the black subway","Defeat THE ARCHITECT","Legendary chip, two skill points, Ghostline skin and a clue"]
 }
 var d
 var rng := RandomNumberGenerator.new()
@@ -19,7 +19,7 @@ var gates := []
 var visits := 0
 var active := ""
 var field
-var prism_down := false
+var second_boss_down := false
 var wave := 0
 var picker
 var resolving := false
@@ -52,7 +52,7 @@ func offer(piece, event: String, requested := "") -> Dictionary:
 		pool.append("sky")
 	if event=="gang":
 		pool.append("meat")
-	if prism_down and Run.count("corrupted")>=3:
+	if second_boss_down and Run.count("corrupted")>=3:
 		pool.append("zero")
 	if spots.is_empty(): pool = ["sky"]
 	for gate in gates:

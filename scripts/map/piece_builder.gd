@@ -299,8 +299,8 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 				var slot: int = cell.station_slot+1+i
 				var bay: Array = cell.props[slot]
 				cell.props[slot] = Stations.prop(shops[i],Vector2(bay[1],bay[2]))
-		if perks.has("power") or perks.has("pink"):
-			var hue := "pink" if perks.has("pink") else "blue"
+		if perks.has("power") or perks.has("pink") or perks.has("greenway"):
+			var hue := "green" if perks.has("greenway") else ("pink" if perks.has("pink") else "blue")
 			cell.props.append(["Streetlamp",.35,4.1,0,false,0,{"hue":hue}])
 			cell.props.append(["Streetlamp",5.85,2.05,0,true,0,{"hue":hue}])
 	return CellBuilder.Patterns.furnish(cell,piece)

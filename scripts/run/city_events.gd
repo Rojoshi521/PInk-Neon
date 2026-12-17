@@ -1,5 +1,5 @@
 extends Node2D
-## One event per eligible city wave. Unclaimed deliveries survive until the chest opens.
+## One event per eligible city wave. Unclaimed deliveries survive until the player continues.
 const CB = preload("res://scripts/map/cell_builder.gd")
 const Offers = preload("res://scripts/run/event_offers.gd")
 const Art = preload("res://scripts/run/city_event_art.gd")
@@ -21,6 +21,7 @@ const RADIUS := 205.
 const WARNING := 1.6
 var rng := RandomNumberGenerator.new()
 var active := ""
+var gridlock_seen := false
 var actor
 var director
 var time := 0.
@@ -52,9 +53,12 @@ func _ready():
 
 
 func roll(wave: int, percent: float) -> String:
-	if wave <= 1 or wave in Run.Difficulty.BOSSES or rng.randf()*100. >= percent:
+	if wave <= 1 or wave in Run.Difficulty.BOSS_ROUNDS or rng.randf()*100. >= percent:
 		return ""
-	return EVENTS.keys()[rng.randi_range(0,EVENTS.size()-1)]
+	var choices := EVENTS.keys()
+	if gridlock_seen:
+		choices.erase("gridlock")
+	return choices[rng.randi_range(0,choices.size()-1)]
 
 
 func begin(owner_director, id: String, roster: Array):
@@ -73,6 +77,8 @@ func begin(owner_director, id: String, roster: Array):
 		return
 	MenuAudio.play(EVENTS[id][3])
 	match id:
+		"gridlock":
+			gridlock_seen = true
 		"supply","market":
 			supply_available = true
 			_place_supply()

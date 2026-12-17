@@ -1,5 +1,5 @@
 extends RefCounted
-## A wave member explores adjacent city blocks. Last survivors get a coarse search area.
+## Explore adjacent blocks until the director assigns a shared pursuit route.
 ## Keep route choices independent of loot and combat random rolls.
 const Grid = preload("res://scripts/map/cell_grid.gd")
 const Network = preload("res://scripts/map/cell_network.gd")
@@ -19,6 +19,73 @@ var search_point := Vector2.INF
 var search_surface: Node
 var wide_turns := false
 var bridge_search := false
+var navigation
+var _generation := -1
+var _deck: Node
+var _exit := {}
+var _origin := Vector2.INF
+var _sample := Vector2.INF
+var _stalled := 0.
+
+
+# Measure net movement over several search updates. Sliding back and
+# forth between the same two props can fool a velocity check.
+func stalled(pos: Vector2, interval: float) -> bool:
+	if not searching or pos.distance_to(_sample)>100.:
+		_sample = pos
+		_stalled = 0.
+	else:
+		_stalled += interval
+	return _stalled>=4.5
+
+
+func travel_distance(pos: Vector2) -> float:
+	return pos.distance_to(_exit.from.pos)+_exit.cost
+
+
+# Compensate for opposing force in transit. Keep knockback, slowing
+# effects, sideways drift and the normal pull in close combat.
+func against_current(actor: Node2D, direction: Vector2) -> float:
+	if _exit.to.is_empty() and actor.global_position.distance_to(search_point)<850.:
+		return 0.
+	var terrain = navigation.director.terrain
+	var tile: Dictionary = terrain.at(actor.global_position,actor.height)
+	if not tile or tile.kind!=actor.terrain_kind:
+		return 0.
+	var force: Vector2 = terrain.force_at(tile,actor.global_position)*terrain.polarity(tile)
+	return clampf(-force.dot(direction),0.,210.)
+
+
+# Navigate the flat approach with the agent, then cross the shared edge
+# directly. An actor on a ramp has no navigation polygon underneath it.
+func steering(actor: Node2D, point: Vector2) -> Array:
+	if not navigation or (stepping_clear and actor.state==actor.State.WANDER):
+		return []
+	var deck = actor.on_piece
+	if (deck and not deck.modular) or point.distance_squared_to(navigation.destination)>200.*200.:
+		return []
+	var pos := actor.global_position
+	if _generation!=navigation.generation or _deck!=deck or (_exit.is_empty() and pos.distance_to(_origin)>45.):
+		_origin = pos
+		_generation = navigation.generation
+		_deck = deck
+		_exit = navigation.departure(pos,deck)
+	if _exit.is_empty():
+		return []
+	var next: Dictionary = _exit.to
+	if not deck:
+		actor._climbing = null
+	if next.is_empty():
+		return [point,deck!=null and not deck.district]
+	if not deck or deck.district:
+		var approach: Vector2 = _exit.from.pos
+		if pos.distance_to(approach)>28. and pos.distance_to(next.pos)>80.:
+			return [approach,false]
+		if not deck:
+			actor._climbing = next.deck
+	if next.deck and not next.deck.district:
+		return [next.pos.move_toward(next.deck.global_position,40.),true]
+	return [next.pos,true]
 
 
 # Two street segments can be linked only by an elevated walkway. A partial
@@ -122,7 +189,10 @@ func next_stop(actor: Node2D) -> Array:
 				stepping_clear = true
 				detour = false
 				return [pos+step,actor.on_piece]
-	if searching and not detour and search_point != Vector2.INF and (search_surface == null or is_instance_valid(search_surface)):
+	if detour:
+		_generation = -1
+	if searching and (not detour or navigation) and search_point != Vector2.INF and (search_surface == null or is_instance_valid(search_surface)):
+		detour = false
 		if bridge_search:
 			var crossing := _crossing(actor)
 			if not crossing.is_empty():

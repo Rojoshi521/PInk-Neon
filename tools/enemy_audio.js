@@ -124,7 +124,10 @@ const patches={
   rgb01_bite:['snarl',111,.28],rgb01_mortar:['wing',98,.84,[3]],rgb01_breath:['charge',144,1.46,[0,2,5,8,10]],rgb01_sweep:['cut',271,.64,[925,573]],
   rgb01_dive:['wing',111,.92,[5]],rgb01_nest:['glass',272,.91,[0,5,8,13,17]],rgb01_siphon:['whirl',263,1.4,[3]],
   rgb01_meltdown:['snarl',63,1.03],rgb01_snap:['bite',126,.286],rgb01_impact:['blast',68,.51,[912,526,217]],rgb01_roar:['beam',105,.79,[3]],
-  rgb01_crystal:['glass',761,.43,[0,4,8,12]],rgb01_dive_pass:['dash',178,.54],rgb01_drain:['pulse',113,.49,[0,7,10,14]]
+  rgb01_crystal:['glass',761,.43,[0,4,8,12]],rgb01_dive_pass:['dash',178,.54],rgb01_drain:['pulse',113,.49,[0,7,10,14]],
+  // Gridlock and the armored convoy inherit the streetlight burst. Leave
+  // space between its 150 ms shots and keep the existing noise sequence.
+  event_vehicle:['shot',88,.128,[617,1372],.66]
 };
 for(const [id,params] of Object.entries(patches))build(id,...params);
 console.log(Object.keys(bank).length,'enemy sounds');
@@ -177,6 +180,7 @@ reel('enemy_bosses',[
   'prism_spotlight prism_flash','prism_lasers prism_ray prism_vinyl prism_blackout',
   'rgb01_bite rgb01_snap rgb01_sweep','rgb01_mortar rgb01_impact rgb01_impact rgb01_impact',
   'rgb01_dive rgb01_dive_pass','rgb01_nest rgb01_crystal rgb01_siphon rgb01_drain',
-  'rgb01_breath rgb01_roar rgb01_meltdown rgb01_roar'
+  'rgb01_breath rgb01_roar rgb01_meltdown rgb01_roar',
+  'event_vehicle event_vehicle event_vehicle'
 ]);
 if(heard.size!==Object.keys(bank).length)throw Error('Incomplete preview');

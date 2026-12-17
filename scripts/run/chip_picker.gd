@@ -23,12 +23,12 @@ var _continue: Button
 var _t := 0.0
 
 
-func prepare_chest(bonus := 0, eligible := true) -> void:
+func prepare_chest(bonus := 0, eligible := true, guaranteed_gold := false) -> void:
 	choices = Run.chest_offers(bonus)
 	_reveal = Run.drawback("high_roller") or choices.is_empty()
 	choose_two = Run.has("high_roller") and not _reveal and choices.size() > 1
 	var stage := preload("res://scripts/run/combat_clock.gd").stage(int(Run.combat_seconds),Run.round_num)
-	if eligible and randf() < Run.Gold.CHANCE[stage]:
+	if eligible and (guaranteed_gold or randf() < Run.Gold.CHANCE[stage]):
 		gold_id = Run.roll_gold(1)[0]
 		if choices.size() >= 2:
 			choices.pop_back()
@@ -216,7 +216,7 @@ func _draw_back() -> void:
 	var sub := "Choose two chips   /   First pick" if choose_two else "Click a card or press its number"
 	if salvage>0:
 		title = "CORRUPTED RIVAL   /   BOUNTY"
-		sub = "Install the chip [1] or take the scrap [2]. Your regular chest opens next."
+		sub = "Install the chip [1] or take the scrap [2]."
 	if not copy_pool.is_empty() and not _asking_ability:
 		title = "DEEP NET   /   COPY ×3"
 		sub = "Add three copies. Corrupted penalties also apply."

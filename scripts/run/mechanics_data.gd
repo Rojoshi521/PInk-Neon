@@ -137,14 +137,12 @@ static func catalog() -> Array:
 	var foes := []
 	for id in TACTICS:
 		var row: Array = TACTICS[id]
-		var round_no = Difficulty.BOSSES.find_key(id)
-		if id in Difficulty.ENCORE: round_no = Difficulty.ENCORE[id]
-		if round_no == null: round_no = Difficulty.ALTERNATES.find_key(id)
+		var is_boss: bool = id in Difficulty.BOSS_POOL
 		var tag := "Elite" if id in Difficulty.ENDLESS_ELITES else "Standard"
 		if id=="rival": tag = "Elite"
-		if round_no != null:
-			tag = "Boss · Round %d" % round_no
-		foes.append({"id":id,"name":row[0],"tag":tag,"tint":Color("ffb354") if round_no != null else (Color("ff62af") if tag == "Elite" else Color("69e6df"))})
+		if is_boss:
+			tag = "Boss · Shuffled"
+		foes.append({"id":id,"name":row[0],"tag":tag,"tint":Color("ffb354") if is_boss else (Color("ff62af") if tag == "Elite" else Color("69e6df"))})
 	var lights := []
 	var light_stats := [["Repeat","%d s" % source.repeat_time],["Exposure","+%d / s" % player.exposure_rate],["Threshold","100"]]
 	for hue in Chips.COLORS:
@@ -177,10 +175,10 @@ static func _rider_items(kits: Dictionary, lookup: Callable) -> Array:
 static func legendary_rows(data: Dictionary) -> Array:
 	var rows := [["Effect",data.desc]]
 	if data.id == Run.Gold.UNLOCK:
-		rows.append(["Unlock","Defeat RGB-01 in round 30 to add Corruption King to future runs."])
+		rows.append(["Unlock","Defeat the round 50 boss to add Corruption King to future runs."])
 	rows.append_array([
 		["Gold slots","Equip up to three different legendaries per run. When full, replace one or dismantle the new chip for 50 Scrap. Gold chips do not count toward color bonuses."],
-		["Chests","Rampage and DJ Prism each offer a choice of three alongside their regular rewards. Ordinary chest odds rise from 0.5% to 5% with difficulty."],
+		["Chests","Chip chests drop every even round through 48. The first four bosses also offer a choice of three legendary chips. Ordinary chest odds rise from 0.5% to 5% with difficulty."],
 		["Special terrain","Check Gold Exchanges (150 Scrap), Slot Machines (3% jackpot) and Bounty Boards. In a Corporate Vault, defeat three elites and stay inside for 60 seconds without healing."],
 		["Chip Fence","Trade five "+Run.Gold.ITEMS[data.id][1]+" chips for a chance at this chip. Three corrupted chips offer three unusual choices. Two gold chips offer five choices. Each trade grants one legendary."]
 	])
@@ -244,11 +242,11 @@ static func event_entries(chance: float) -> Array:
 		"storm":["Lightning strikes your position every 4 seconds. The ring gives %.1f seconds of warning." % CityEvents.WARNING,"Bait enemies into the ring. Each bolt deals 115 damage to them and 18 to you."],
 		"rain":["Neon rain adds 25% of the base augment recharge rate.","Stand in a glowing puddle to raise the bonus to 75%."],
 		"flood":["Waves push fighters and loose Scrap along the street.","Watch the arrows and climb onto elevated terrain to stay dry."],
-		"supply":["A drone drops a crate that knocks nearby enemies away. Press B at the flare and choose one of three packages.","You can still collect the shipment after combat until you open the round chest."],
+		"supply":["A drone drops a crate that knocks nearby enemies away. Press B at the flare and choose one of three packages.","You can still collect the shipment after combat until you continue."],
 		"convoy":["An armored truck races toward your starting point with two escorts.","Destroy it before it escapes to drop 75 extra Scrap. It can leave after four seconds and escapes after fourteen."],
-		"market":["A dealer offers discounted upgrades, rare chips and contraband. Press B near the stall.","One purchase per visit. Spend Scrap before opening the round chest."],
+		"market":["A dealer offers discounted upgrades, rare chips and contraband. Press B near the stall.","One purchase per visit. Spend Scrap before continuing."],
 		"gang":["Vipers and Circuits hunt the nearest opponent, including each other.","Use the crossfire. This is your chance to call the Meatworks freight elevator."],
-		"gridlock":["Red Light Rush brings Gridlock, a three-headed security hound, into a city wave.","Leave the red circles. Move sideways when the amber lane appears. Attack after the green charge."],
+		"gridlock":["Red Light Rush brings Gridlock, a three-headed security hound, into a city wave at most once per run.","Leave the red circles. Move sideways when the amber lane appears. Attack after the green charge."],
 		"train":["A train crosses the projected rails after three seconds. It deals 22 damage to you and 155 to enemies.","Lure pursuers onto the tracks and collect the Scrap left behind."],
 		"ufo":["A tractor beam abducts a non-elite enemy caught under the saucer.","Enter the green beam to gain rapid fire, speed or faster dash recharge for 15 seconds. Once per event."]
 	}
@@ -260,7 +258,7 @@ static func event_entries(chance: float) -> Array:
 		entries.append({"id":id,"name":data[0],"tag":"City event","tint":data[2],"desc":note[0]+" "+note[1],
 			"stats":[["This event",odds],["Any event",_percent(chance)],["No event",_percent(100.-chance)]],
 			"effects":[["What happens",note[0]],["Field tip",note[1]],
-				["Chance per eligible round","At most one event per round. None in round 1 or boss rounds 10, 20 and 30."]]})
+				["Chance per eligible round","At most one event per round. None in round 1 or boss rounds 10, 20, 30, 40 and 50. Five different bosses are drawn each run."]]})
 	return entries
 
 
@@ -305,18 +303,18 @@ static func terrain_entries() -> Array:
 					["Purchase","Buying a chip uses up this machine. Closing the menu keeps its current offers."]]
 			"generator":
 				rows = [["Overload","Cut power for the next wave. At most one working lamp stays on."],
-					["Keep running","Add one option to the next chest. You still pick the usual number of chips. This option is unavailable before the final boss."]]
+					["Keep running","Add one option to the next chest. You still pick the usual number of chips. This option is available through round 47."]]
 			"tuner":
 				rows = [["Choose a color","Set the working lights on the next map piece to one color for a single round."],
 					["Planning ahead","Pick a color that suits your build. Check the Lights tab for how each color affects you and your enemies."]]
 			"vault":
 				stats = [["Cost","0 Scrap"],["Standard","8 seconds"],["Corporate","60 seconds"]]
-				rows = [["When to enter","Clear the wave, then choose one challenge before opening the chest."],
+				rows = [["When to enter","Clear the wave, then choose one challenge before continuing."],
 					["Standard vault","Defeat the guards and spend 8 seconds in the ring for a rare chip. Leaving pauses the timer."],
 					["Corporate vault","Defeat three elites and stay inside for 60 seconds for a legendary chip. Healing stops inside. Leaving forfeits the reward."]]
 			"beacon":
-				rows = [["Summon an elite","After clearing a wave, activate the beacon before opening the chest to summon one Overseer."],
-					["Reward","Defeat the Overseer to earn a rare chip. The round chest stays locked until the fight ends."]]
+				rows = [["Summon an elite","After clearing a wave, activate the beacon before continuing to summon one Overseer."],
+					["Reward","Defeat the Overseer to earn a rare chip. Win the fight to continue."]]
 			"bounty":
 				rows = [["Next round","Accept one challenge. Clear the next wave without dashing or finish in under 40 seconds to win a rare chip."],
 					["Legendary contracts","Some boards offer a harder challenge for a legendary chip. Read the conditions before accepting. A failed contract still uses up the board."]]
@@ -371,7 +369,7 @@ static func district_entries() -> Array:
 		var info: Array = data[id]
 		var found: bool = id in Run.discovered_districts
 		var rows := [["Discovery","Each city round has a 5% chance to reveal a route. Listen for the hum and use E at the colored arrows."],
-			["Travel","Unlock the entrance, clear the wave and enter before opening your chest. Use B beside a chest. Up to two visits per run."]]
+			["Travel","Unlock the entrance, clear the wave and enter before continuing. Use B beside an exit or chest. Up to two visits per run."]]
 		if found:
 			var event: Array = preload("res://scripts/run/district_event.gd").DATA[id]
 			rows = [["Entry",info[4]],["Challenge",info[5]],[event[0],event[2]],["Reward",info[6]]]
@@ -392,7 +390,7 @@ static func journal_entries() -> Array:
 		var info: Array = Rooms.ROOMS[id]
 		var found: bool = id in known
 		var number := entries.size()+1
-		var rows := [["Discovery","Explore new blocks and listen for a rising hum. Investigate unusual signs and objects with E. Use B beside a round chest."],
+		var rows := [["Discovery","Explore new blocks and listen for a rising hum. Investigate unusual signs and objects with E. Use B beside an exit or chest."],
 			["Tracking","Approach a hidden entrance to mark it on your minimap. Enter the room to reveal its name and reward here for future runs."]]
 		if found:
 			rows = [["Entry",info[6]],["Reward",info[7]],["Inside","Walk with WASD or click an action to approach the terminal. Press Esc to return to the city."]]

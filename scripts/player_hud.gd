@@ -63,6 +63,13 @@ func _text(font: Font, at: Vector2, s: String, size: int, col: Color, outline :=
 	draw_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
+func _health_label() -> String:
+	var label := "HEALTH  %d / %d" % [ceili(player.health), ceili(player.max_health)]
+	if player.overheal > 0.0:
+		label += "  +%d" % ceili(player.overheal)
+	return label
+
+
 func _draw() -> void:
 	if player == null:
 		return
@@ -94,10 +101,7 @@ func _draw() -> void:
 		var ow := r.size.x * clampf(player.overheal / player.max_health, 0.0, 0.4)
 		draw_rect(Rect2(Vector2(r.end.x, r.position.y), Vector2(ow, r.size.y)), Color(1.0, 0.85, 0.3))
 	draw_rect(r, Color(1, 0.5, 0.75, 0.7), false, 1.5)
-	var label := "HEALTH  %d / %d" % [ceili(player.health), int(player.max_health)]
-	if player.overheal > 0.0:
-		label += "  +%d" % ceili(player.overheal)
-	_text(font, pos + Vector2(0, -8), label, 18, Color(1, 0.8, 0.9))
+	_text(font, pos + Vector2(0, -8), _health_label(), 18, Color(1, 0.8, 0.9))
 
 	# Light exposure: a thin pink bar under the health bar.
 	var er := Rect2(Vector2(pos.x, r.end.y + 8), Vector2(bar_size.x, 5))

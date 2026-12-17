@@ -48,6 +48,23 @@ func _run():
 	hub.economy = true
 	hub.player = p
 	cells.stations = hub
+	# These two lightweight directors never enter the tree or run _ready.
+	cells.life.director = cells
+	for child in [cells.life,cells.terrain,cells.routes,cells.unlocks,cells.music,cells.events,cells.secrets,cells.districts]:
+		cells.add_child(child)
+	alley.add_child(alley.music)
+	alley.add_child(alley.unlocks)
+	for unlocks in [cells.unlocks,alley.unlocks]:
+		unlocks.add_child(unlocks.card)
+		unlocks.add_child(unlocks.action)
+	cells.terrain.add_child(cells.terrain.overlay)
+	cells.events.add_child(cells.events.ground)
+	var routes = cells.routes
+	for child in [routes.screen,routes.zip_line,routes.transit]:
+		routes.add_child(child)
+	routes.zip_line.add_child(routes.zip_line.sling)
+	routes.zip_line.sling.add_child(routes.zip_line.trolley)
+	routes.transit.add_child(routes.transit.car)
 	var tracker := Tracker.new()
 	tracker.directors = [cells,alley]
 	world.add_child(tracker)

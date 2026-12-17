@@ -23,15 +23,15 @@ func _run():
 	hero.invulnerable = 9999
 	for foe in d.alive: foe.queue_free()
 	d.alive.clear()
-	var seeds := {"sold_out":1536,"rummage":512,"crescendo":8192,"toxolotl":2048}
-	for id in seeds:
-		var n = run.Difficulty.ENCORE[id]
+	var tracks := {"sold_out":"rampage","rummage":"rampage","crescendo":"prism","toxolotl":"rgb01"}
+	for id in tracks:
+		var n := 50 if id=="toxolotl" else 30
 		run.round_num = n
-		check(run.Difficulty.boss_for(n,seeds[id])==id,id+" selection")
+		check(id in run.Difficulty.BOSS_POOL,id+" selection")
 		await d._enter_arena(id)
 		var boss = d.alive.front()
 		var fx = boss.arcade
-		check(d.music.theme==run.Difficulty.BOSSES[n],"music")
+		check(d.music.theme==tracks[id],"music")
 		for i in 335: await physics_frame
 		check(boss.sequence>0,"opening "+id)
 		if id=="rummage":
@@ -131,7 +131,7 @@ func _run():
 		boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
 		await physics_frame
 		check(fx.summons.is_empty() and not fx.visible,"cleanup")
-		if n==30:
+		if n==50:
 			check(d.phase==d.Phase.WON,"end")
 			break
 		check(d.phase==d.Phase.CHEST and d.chest.golden,"reward")

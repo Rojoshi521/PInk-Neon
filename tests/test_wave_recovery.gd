@@ -1,5 +1,5 @@
 extends SceneTree
-## The second block in the skipped round on seed 85689. Simulate two late
+## Rebuild the street/alley join from the skipped round. Simulate two late
 ## navigation updates so this also covers the empty-wave recovery branch.
 func _initialize():
 	call_deferred("_run")
@@ -11,7 +11,7 @@ func _run():
 	run.loadout_done = true
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = level.get_node("CellDirector")
-	d.map_seed = 3133342943
+	d.map_seed = 1
 	d.rival_chance = 0.0
 	d.event_chance = 0.0
 	root.add_child(level)
@@ -22,14 +22,20 @@ func _run():
 		await physics_frame
 		if d.phase == d.Phase.FIGHT:
 			break
-	assert(not d.alive.is_empty() and d.history[0].cells[0] == "street/2402")
+	assert(not d.alive.is_empty() and d.history[0].cells[0] == "rooms/0011")
 	for foe in d.alive:
 		foe.queue_free()
 	d.alive.clear()
 	d.phase = d.Phase.STARTING
+	# Three-way junctions are no longer eligible openers. Attach the
+	# original street as an expansion before testing the delayed bake.
+	var street = d.PieceBuilder.from_cell(d.CellDB.get_cell("street/2402"))
+	var streets = d.layout.spots_for(street)
+	assert(not streets.is_empty())
+	d._attach(street,streets.front())
 	run.round_num = 12
 	var piece = d.PieceBuilder.from_cell(d.CellDB.get_cell("alley/3022"))
-	var sites = d.layout.spots_for(piece)
+	var sites = d.layout.spots_for(piece).filter(func(site):return site.distance_to(d.newest)==1.)
 	assert(not sites.is_empty())
 	d._attach(piece,sites.front())
 	await d._rebake_nav()

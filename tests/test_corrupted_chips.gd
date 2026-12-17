@@ -171,6 +171,8 @@ func _live(path: String, director_name: String) -> void:
 	await process_frame
 	await process_frame
 	_check(run.scrap == before + amount, "Collecting Wanted bonus in " + director_name)
+	if cell:
+		run.round_num = 2 # First city chip chest.
 	for n in director.alive.duplicate():
 		n.hit(100000, n.global_position, Vector2.ZERO, {"player":true})
 	_check(director.phase == director.Phase.CHEST, director_name + " wave should clear")
@@ -182,7 +184,7 @@ func _live(path: String, director_name: String) -> void:
 	event.keycode = KEY_ENTER
 	event.pressed = true
 	root.push_input(event, true)
-	_check(run.has(pair[0]) and run.has(pair[1]) and run.round_num == 2 and run.chips.size() == 4,
+	_check(run.has(pair[0]) and run.has(pair[1]) and run.round_num == (3 if cell else 2) and run.chips.size() == 4,
 			director_name + " should give both chips and advance once")
 	for i in 5:
 		await process_frame

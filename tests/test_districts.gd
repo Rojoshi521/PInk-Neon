@@ -71,7 +71,7 @@ func _run():
 		if id=="meat":
 			d.events.active = "gang"
 		if id=="zero":
-			h.prism_down = true
+			h.second_boss_down = true
 			assert(h.offer(d.last_piece,"","zero").is_empty())
 			for c in run.ChipDB.CHIPS.filter(func(c):return c.color=="corrupted").slice(0,3): run.add_chip(c.id)
 		var g = h.offer(d.last_piece,d.events.active,id)

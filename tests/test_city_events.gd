@@ -26,7 +26,7 @@ func _run():
 	while d.phase!=d.Phase.FIGHT:
 		await process_frame
 	assert(fx.active=="")
-	for wave in [1,10,20,30]:
+	for wave in [1,10,20,30,40,50]:
 		assert(fx.roll(wave,100)=="")
 	assert(fx.roll(2,0)=="")
 	var counts := {}
@@ -57,6 +57,9 @@ func _run():
 		d._start_round()
 		await physics_frame
 		assert(d.phase==d.Phase.FIGHT and id==fx.active and d.history.back().event==id)
+		if id=="gridlock":
+			for i in 100:
+				assert(fx.roll(11,100.)!="gridlock")
 		d._banner_t = 0.
 		print("Checking ",id)
 		match id:
@@ -161,11 +164,11 @@ func _run():
 				await process_frame
 				while d.unlocks.visible: d.unlocks._advance()
 		await _shot(id)
-	# Exercise normal chest, map placement and the next event roll.
+	# Exercise the odd-round exit, map placement and the next event roll.
 	assert(d.phase==d.Phase.CHEST)
 	d.event_chance = 0.
 	d.chest_opened()
-	d.picker.choose(0)
+	assert(not d.picker)
 	for i in 550:
 		await process_frame
 		if d.unlocks.visible:

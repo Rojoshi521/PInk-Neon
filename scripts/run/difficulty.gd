@@ -3,21 +3,27 @@ extends RefCounted
 ## Used by both the Alley (round_director.gd) and cell-built maps (cell_director.gd), so tuning
 ## here changes the whole game. tests/sim/ plays many runs with a bot to check the balance.
 
-const BOSSES := {10:"rampage",20:"prism",30:"rgb01"}
-const ALTERNATES := {10:"pinch",20:"madame_static"}
-const ENCORE := {"sold_out":10,"rummage":10,"crescendo":20,"toxolotl":30}
+const FINAL_ROUND := 50
+const BOSS_ROUNDS := [10,20,30,40,FINAL_ROUND]
+const BOSS_POOL := ["rampage","pinch","sold_out","rummage","prism","madame_static","crescendo","rgb01","toxolotl"]
 
-# Independent bits keep seeded encounters reproducible without consuming map RNG.
-static func boss_for(round_no: int, map_seed: int) -> String:
-	if round_no==10 and map_seed & 512:
-		return "sold_out" if map_seed & 1024 else "rummage"
-	if round_no==20 and (map_seed>>13)%3==1: return "crescendo"
-	if round_no==30 and map_seed & 2048: return "toxolotl"
-	if round_no in ALTERNATES and (map_seed & (1 << (round_no / 10))) != 0:
-		return ALTERNATES[round_no]
-	return BOSSES[round_no]
 
-const FINAL_ROUND := 30
+# Draw without replacement on a separate stream. Choices, optional encounters
+# and the order in which the city is built cannot reroll a later boss.
+static func boss_schedule(map_seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = map_seed ^ 0xB055
+	var pool := BOSS_POOL.duplicate()
+	var schedule := {}
+	for wave in BOSS_ROUNDS:
+		schedule[wave] = pool.pop_at(rng.randi_range(0,pool.size()-1))
+	return schedule
+
+
+static func has_chip_chest(wave: int) -> bool:
+	return wave>0 and wave<FINAL_ROUND and wave%2==0
+
+
 const HEALTH_PER_MINUTE := .035
 const DAMAGE_PER_MINUTE := .02
 ## Black Market chip: enemies are this much tougher.

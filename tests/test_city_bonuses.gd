@@ -150,10 +150,13 @@ func high_tiers(d, run, p):
 				print("Corrupted encounter  ",elites," elites, ",d.alive.size()," total, base roster ",run.wave_roster())
 				var base_elites: int = run.wave_roster().filter(func(kind): return kind in d.Difficulty.ENDLESS_ELITES).size()
 				check(elites==base_elites+2,"Corrupted danger")
+				var start: int = run.scrap
+				var expected := 0
 				for npc in d.alive.duplicate():
+					expected += 8+int(npc.bonus_scrap if npc.get("bonus_scrap")!=null else 0)
 					d.on_enemy_down(npc)
 					npc.queue_free()
-				check(get_nodes_in_group("loose_pickup").any(func(n): return n.get("value")==8),"Missing bonus drop")
+				check(run.scrap==start+expected,"Missing banked warehouse bonus")
 				var before: int = run.scrap
 				var probe := RandomNumberGenerator.new()
 				for i in 100:

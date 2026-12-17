@@ -16,7 +16,7 @@ func _run():
 	run.augments = ["bullet_storm"]
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = level.get_node("CellDirector")
-	d.map_seed = 4545
+	d.map_seed = 4505 # Includes Prism, Rampage (round 40) and RGB-01.
 	# Compare the base roster without randomized bonus enemies or bounties.
 	d.rival_chance = 0
 	d.event_chance = 0
@@ -25,11 +25,18 @@ func _run():
 	var actor = d._player()
 	actor.invulnerable = 99999
 	var previous := 0
-	for n in range(1,31):
+	var seen := []
+	var chip_chests := 0
+	for n in range(1,51):
 		for frame in 1000:
 			await process_frame
+			# Random augment choices can reach a synergy tier before the map opens.
+			if d.unlocks.visible:
+				print("Acknowledged ",d.unlocks.hue," synergy before round ",n)
+				d.unlocks._advance()
+				continue
 			if is_instance_valid(d.picker) and d.picker.get_script() == d.PrestigeMenu:
-				check(paused and run.round_num==10,"Prestige pause after Rampage")
+				check(paused and run.round_num==10,"Prestige pause after first boss")
 				if not d.picker.closing: d.picker.choose(0)
 				continue
 			if is_instance_valid(d.picker) and d.picker.get_script() == d.OfferPicker:
@@ -41,12 +48,15 @@ func _run():
 			elif is_instance_valid(d.picker) and d.picker.get_script() == d.PiecePicker:
 				d.picker.select_site(d.picker.sites.keys()[0])
 				d.picker.choose(0)
+			elif d.resting:
+				d.chest_opened()
 			elif d.phase == d.Phase.FIGHT:
 				break
 		if n>10: check(run.prestige=="deadeye","Prestige carried into round %d" % n)
-		check(d.music.fighting and d.music.theme == run.Difficulty.BOSSES.get(n,""),"Music for round %d" % n)
+		var expected_track: String = {10:"prism",20:"rampage",30:"prism",40:"rampage",50:"rgb01"}.get(n,"")
+		check(d.music.fighting and d.music.theme == expected_track,"Music for round %d" % n)
 		check(d.phase == d.Phase.FIGHT and not d.alive.is_empty() and run.round_num == n,"Fight %d" % n)
-		if n % 10 == 0 or n in [11,21]:
+		if n % 10 == 0 or n in [11,21,31,41]:
 			var here: Vector2 = actor.global_position
 			actor.rewind(3.)
 			check(actor.global_position.distance_to(here)<100, "Deja Vu escaped the new area")
@@ -56,11 +66,12 @@ func _run():
 			break
 		if n%10 == 0:
 			var boss = d.alive[0]
-			var base_hp: float = {"rampage":3600., "prism":4800., "rgb01":5000.}[boss.boss_id]
+			var base_hp: float = {"rampage":3600., "prism":4800., "rgb01":5000.,"madame_static":4600.,"rummage":3500.}[boss.boss_id]
 			check(boss.HEALTH[boss.boss_id] == base_hp, "Boss base health "+boss.boss_id)
-			check(d.arena != null and boss.boss_id == run.Difficulty.BOSSES[n],"Boss round")
+			check(d.arena != null and boss.boss_id == d.boss_schedule[n] and boss.boss_id not in seen,"Boss round")
+			seen.append(boss.boss_id)
 			check(actor.position.distance_to(boss.position)<1050,"Arena entry")
-			if n == 10:
+			if boss.boss_id=="rampage":
 				# Seed 12128 stalled behind the divider near the front rim.
 				var map: RID = actor.get_world_2d().navigation_map
 				for side in [-1,1]:
@@ -71,7 +82,8 @@ func _run():
 			for frame in 300:
 				await physics_frame
 			check(boss.sequence > 0,"Boss never attacked "+str(n))
-			exercise_attacks(boss,actor)
+			if boss.boss_id in ["prism","rgb01","rampage"]:
+				exercise_attacks(boss,actor)
 			if boss.boss_id == "prism":
 				# Fixtures fade out over 120 ms after Blackout starts.
 				for frame in 10:
@@ -94,14 +106,20 @@ func _run():
 				count += int(foe.is_elite)
 				d.on_enemy_down(foe)
 				foe.queue_free()
+			# Risk and reward adds two elites only for this piece.
+			if d.layout.pieces[d.newest].get("kind")=="Risk and reward":
+				check(count>=2, "Missing bonus elites on round "+str(n))
+				count -= 2
 			check(count >= previous, "Elite drop on round "+str(n))
 			previous = count
 		print("Cleared ",n," city ",d.layout.pieces.size()," elites ",previous)
-		if n == 30:
-			check(run.skills.available(run.character) == 3,"Final boss point")
+		if n == 50:
+			check(run.skills.available(run.character) == 5,"Final boss point")
 			check(run.gold_unlocked,"Final legendary unlock")
 			check(d.music.finished,"Victory music fade")
-			check(d.phase == d.Phase.WON and d.history.size()==30,"Victory")
+			check(d.phase == d.Phase.WON and d.history.size()==50,"Victory")
+			check(chip_chests==24 and seen.size()==5,"Reward cadence")
+			print("Bosses ",seen," chip chests ",chip_chests)
 			break
 		check(run.skills.available(run.character) == n / 10,"Boss points after %d" % n)
 		check(not d.music.fighting and d.music.theme.is_empty(),"Chest music")
@@ -115,23 +133,36 @@ func _run():
 		var clock: float = run.combat_seconds
 		await physics_frame
 		check(run.combat_seconds == clock,"Timer advanced at reward")
-		if n in [10,20]:
+		check(d.chest.exit_only==(n%2==1),"Exit cadence "+str(n))
+		check(d.districts.second_boss_down==(n>=20),"District 00 milestone")
+		if n%10==0:
 			check(d.chest.golden,"Golden boss chest")
 			d.chest_opened()
 			check(d.picker.choices.size()==3,"Three legendary choices")
 			# Exercise damage windows without the random 50% bullet reflection.
 			# Mirror Universe has its own coverage in test_legendaries.
 			d.picker.choose(1 if d.picker.choices[0] == "mirror_universe" else 0)
-			check(run.gold.size()==n/10 and d.picker.get_script()==d.ChipPicker,"Boss grants both reward types")
+			if n==40:
+				check(not d.picker.incoming.is_empty(),"Full legendary slots offer replacement")
+				d.picker.choose(9)
+			check(run.gold.size()==mini(3,n/10) and d.picker.get_script()==d.ChipPicker,"Boss grants both reward types")
+		else:
+			if n==3:
+				d.stations.chest_bonus = 1
+			d.chest_opened()
+		if n%2==0:
+			check(d.picker.get_script()==d.ChipPicker,"Even chip chest")
+			if n==4:
+				check(d.picker.choices.size()+int(d.picker.gold_id!="")==4,"Generator bonus survived odd wave")
+			chip_chests += 1
 			d.picker._finish()
 		else:
-			d.phase = d.Phase.PICKING
-			d._on_chips_picked([],0)
+			check(not d.picker or d.picker.get_script()!=d.ChipPicker,"Unexpected odd chip chest")
 	var hp: float = run.enemy_health_mult()
 	var dmg: float = run.enemy_damage_mult()
 	check(run.combat_seconds > 0,"Combat clock never started")
 	run.round_num = 1
-	check(run.enemy_health_mult() == hp and run.enemy_damage_mult() == dmg,"Round 1 and 30 scaling differs at equal time")
+	check(run.enemy_health_mult() == hp and run.enemy_damage_mult() == dmg,"Round 1 and 50 scaling differs at equal time")
 	run.combat_seconds += 60
 	check(is_equal_approx(run.enemy_health_mult(),hp+.035),"Health per minute")
 	check(is_equal_approx(run.enemy_damage_mult(),dmg+.02),"Damage per minute")

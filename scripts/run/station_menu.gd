@@ -221,10 +221,10 @@ func main() -> void:
 				feedback.text = "A generator is already set for next round."
 				return
 			_option("Overload", "Cut power for the next wave. At most one working lamp stays on.", _power.bind("dark"),0,PINK)
-			if hub.director and Run.round_num + 1 == hub.director.VICTORY_ROUND:
-				feedback.text = "The final wave has no chest. Only overload is available."
+			if hub.director and Run.round_num >= hub.director.VICTORY_ROUND-2:
+				feedback.text = "No chip chests remain. Only overload is available."
 			else:
-				var bonus := "The next round’s chest offers one extra chip to choose from."
+				var bonus := "The next chip chest offers one extra chip to choose from."
 				if Run.has("high_roller"):
 					bonus = "Add one option to the next High Roller draw. You still get two chips."
 				_option("Keep running", bonus, _power.bind("bonus"))
@@ -239,10 +239,10 @@ func main() -> void:
 		"vault", "beacon":
 			var vault := kind == "vault"
 			if hub.director and hub.director.phase != hub.director.Phase.CHEST:
-				feedback.text = "Clear the wave, then return before opening the chest."
+				feedback.text = "Clear the wave, then return before continuing."
 				return
 			_option("Unlock vault" if vault else "Call the elite",
-				"Defeat the guards and spend 8 seconds in the ring. Leaving pauses progress." if vault else "Defeat one Overseer. The normal chest waits until you win.",
+				"Defeat the guards and spend 8 seconds in the ring. Leaving pauses progress." if vault else "Defeat one Overseer. Win to continue.",
 				_fight,0,PINK)
 			if vault:
 				_option("Corporate Vault   /   Legendary","Review the 60-second challenge against three elites. Healing is disabled.",_briefing,0,GOLD)
@@ -254,11 +254,11 @@ func main() -> void:
 			_option("Beat the clock", "Clear the next round in under 40 seconds.", _contract.bind("fast"),0,PINK)
 			if not body.has_meta("contract"):
 				var keys := Run.Gold.CONTRACTS.keys()
-				if not hub.director or Run.round_num+1 in Run.Difficulty.BOSSES:
+				if not hub.director or Run.round_num+1 in Run.Difficulty.BOSS_ROUNDS:
 					keys.erase("elite")
 				body.set_meta("contract",keys.pick_random() if randf()<.30 else "")
 			var key: String = body.get_meta("contract")
-			if key != "" and (not hub.director or Run.round_num+1 < hub.director.VICTORY_ROUND) and not (key=="elite" and Run.round_num+1 in Run.Difficulty.BOSSES):
+			if key != "" and (not hub.director or Run.round_num+1 < hub.director.VICTORY_ROUND) and not (key=="elite" and Run.round_num+1 in Run.Difficulty.BOSS_ROUNDS):
 				var data: Array = Run.Gold.CONTRACTS[key]
 				_option("Legendary   /   "+data[0],data[1],_contract.bind(key),0,GOLD)
 		"fence":
@@ -505,7 +505,7 @@ func _power(choice: String) -> void:
 	hub.next_power = choice
 	if not hub.director:
 		hub.start_round(hub.terrain)
-	_done("Generator   /   " + ("Blackout" if choice == "dark" else "+1 option in the next round’s chest"))
+	_done("Generator   /   " + ("Blackout" if choice == "dark" else "+1 option in the next chip chest"))
 
 
 func _sample_chip(id: String) -> void:

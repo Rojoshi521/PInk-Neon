@@ -25,7 +25,7 @@ var intro: float:
 	get: return active.warning if is_instance_valid(active) and not active.dead else 0.
 
 func roll(round_number: int, chance: float) -> String:
-	if round_number<FIRST or round_number-last_round<=LOCKOUT or round_number in Run.Difficulty.BOSSES:
+	if round_number<FIRST or round_number-last_round<=LOCKOUT or round_number in Run.Difficulty.BOSS_ROUNDS:
 		return ""
 	if randf()*100.>=chance: return ""
 	var pool := PROFILES.keys()
@@ -51,6 +51,8 @@ func spawn(d, id: String):
 	rival.position = spot
 	rival._see_player_at()
 	d.get_parent().add_child(rival)
+	if d.exploration_enabled:
+		rival.patrol = d.Patrol.new(d.order,d.alive.size())
 	d.events.modify(rival)
 	d.alive.append(rival)
 	active = rival

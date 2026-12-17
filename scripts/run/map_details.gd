@@ -22,6 +22,7 @@ const TRAVEL := {
 	"Drop":"Drop to the lower floor",
 }
 var regions := []
+var region_offset := Vector2.ZERO
 var icons := []
 
 
@@ -55,6 +56,7 @@ func at_pixel(pixel: Vector2) -> Dictionary:
 			best = d
 	if nearest:
 		return nearest
+	pixel -= region_offset
 	for i in range(regions.size()-1,-1,-1):
 		var item: Dictionary = regions[i]
 		if Geometry2D.is_point_in_polygon(pixel,item.poly):

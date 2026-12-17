@@ -67,11 +67,11 @@ static func style(cell: Dictionary) -> String:
 	return FLOORS.get(floor_type,floor_type if THEMES.has(floor_type) else "Street")
 
 
-func build(key: String, side: int, corners: PackedVector2Array, lift: float, venue: String):
+func build(key: String, side: int, corners: PackedVector2Array, lift: float, venue: String, district_color := Color.TRANSPARENT):
 	theme = key
 	var palette: Array = THEMES[key]
 	motif = palette[0]
-	accent = Color(palette[1])
+	accent = district_color if district_color.a>0. else Color(palette[1])
 	shade = Color(palette[2])
 	z_as_relative = false
 	z_index = -11

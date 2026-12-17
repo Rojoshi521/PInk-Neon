@@ -255,18 +255,12 @@ func _live(layout: Dictionary) -> void:
 		if director.phase == director.Phase.FIGHT:
 			break
 	check(director.alive.size() == 3 and hub.machines.size() == 10,"Run registration and wave")
+	var before: int = run.scrap
 	_defeat(director.alive)
 	await _frames(4)
 	check(director.phase == director.Phase.CHEST, "Normal chest missing")
 	var chest = director.chest
-	var before: int = run.scrap
-	hub.player.global_position = level.get_node("World").get_child(0).position
-	for child in level.get_children():
-		if child.get_script() == hub.Pickup:
-			hub.player.global_position = child.global_position
-			break
-	await _frames(3)
-	check(run.scrap > before,"Scrap pickup")
+	check(run.scrap==before+15 and get_nodes_in_group("scrap_stack").is_empty(),"Cleared wave did not bank its three drops")
 	hub.open(_machine("beacon"))
 	_select(0)
 	check(not paused and hub.guards.size() == 1, "Optional elite")
@@ -283,8 +277,7 @@ func _live(layout: Dictionary) -> void:
 	_select(0)
 	check(hub.next_bounty == "steady" and hub.next_color == "pink" and hub.next_power == "bonus", "Next round pending")
 	director.chest_opened()
-	check(director.picker.choices.size() == 3,"Early chest bonus")
-	director.picker.choose(0)
+	check(not director.picker,"Round one exit must skip the regular chip choice")
 	for i in 8:
 		await process_frame
 		while director.unlocks.visible:
@@ -292,7 +285,7 @@ func _live(layout: Dictionary) -> void:
 		if director.picker:
 			break
 	if not director.picker:
-		check(false,"No area picker after the first chest")
+		check(false,"No area picker after the first exit")
 		level.free()
 		return
 	# Special offers can use a different layout. Take the injected station room.
@@ -318,7 +311,7 @@ func _live(layout: Dictionary) -> void:
 	var expected := 5 if run.has("black_market") else 4
 	if run.has("high_roller"):
 		expected = 2
-	check(hub.chest_bonus == 1 and director.picker.choices.size() == expected, "Next chest bonus")
+	check(hub.chest_bonus == 0 and director.picker.choices.size()+int(director.picker.gold_id!="") == expected, "Next chest bonus")
 	paused = false
 	level.free()
 	await _frames()

@@ -34,7 +34,7 @@ func _run():
 		check(npc._roll_pickups(0.,1.) == ["health"],id+" health only")
 		check(npc._roll_pickups(0.,0.).size() == 2,id+" simultaneous drops")
 		npc.free()
-	for id in director.Difficulty.BOSSES.values():
+	for id in director.Difficulty.BOSS_POOL:
 		var boss = director.ArenaBoss.new()
 		boss.setup(id,level)
 		check(boss._roll_pickups(0.,0.).is_empty(),id+" boss exclusion")

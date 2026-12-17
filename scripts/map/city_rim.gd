@@ -6,6 +6,7 @@ const SHADER = preload("res://scripts/shaders/city_rim.gdshader")
 static var _neon: ShaderMaterial
 var corners: PackedVector2Array
 var exposed := [true, true, true, true]
+var accents: Array[Color] = []
 const Border = preload("res://scripts/map/city_border.gd")
 var style := ""
 var venue := ""
@@ -74,7 +75,7 @@ func _refresh() -> void:
 		for i in DIRECTIONS.size():
 			if exposed[i] and not borders.has(i):
 				var face := Border.new()
-				face.build(style,i,corners,-position.y,venue)
+				face.build(style,i,corners,-position.y,venue,accents[i%accents.size()] if accents else Color.TRANSPARENT)
 				borders[i] = face
 				add_child(face)
 			elif not exposed[i] and borders.has(i):
@@ -84,15 +85,33 @@ func _refresh() -> void:
 	queue_redraw()
 
 
+func link_color(color: Color):
+	if color not in accents:
+		accents.append(color)
+		# Rebuild only the cosmetic perimeter, retaining the original venue.
+		for face in borders.values():
+			face.hide()
+			face.queue_free()
+		borders.clear()
+		_refresh()
+
+
 func _draw() -> void:
+	# Small corner lights keep enclosed members of a set identifiable.
+	# Leave the shared edges open, with no barrier across a route.
+	for j in accents.size():
+		for vertex in corners:
+			var point := vertex.move_toward((corners[0]+corners[2])*.5,40.+j*23.)
+			draw_circle(point,10.,Color(accents[j],.22))
+			draw_circle(point,5.,accents[j])
 	for i in DIRECTIONS.size():
 		if not exposed[i]:
 			continue
 		var a := corners[i]
 		var b := corners[(i+1)%4]
 		var down := Vector2(0, 32)
-		var c: Color = HUES[i]
-		var d: Color = HUES[(i+1)%4]
+		var c: Color = HUES[i] if not accents else accents[i%accents.size()]
+		var d: Color = HUES[(i+1)%4] if not accents else accents[(i+1)%accents.size()].lightened(.25)
 		if i in [1,2]:
 			draw_polygon(PackedVector2Array([a,b,b+down,a+down]),
 				PackedColorArray([c*.31,d*.31,Color("#130c26"),Color("#130c26")]))

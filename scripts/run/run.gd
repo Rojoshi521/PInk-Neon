@@ -249,6 +249,7 @@ var clinic_health := 0.
 var harvest_health := 0.0          # max health gained from Harvest
 var capacitor_slots: Array[int] = []  # one target per copy, newest removed first
 var kills := 0
+signal scrap_collected(amount: int)
 var scrap := 20
 var equipment_level := 1
 var upgraded_augments := {}

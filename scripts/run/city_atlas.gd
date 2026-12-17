@@ -212,7 +212,7 @@ func marker_pos(m: Dictionary) -> Vector2:
 	var at := project(m.pos,m.lift)
 	var here := project(mini.actor.global_position,mini.actor.height)
 	if matches(mini.actor.height) and at.distance_to(here)<25:
-		if m.kind in ["chest","supply","objective"]:
+		if m.kind in ["exit","chest","supply","objective"]:
 			return here+Vector2(0,32)
 		if m.kind in ["secret","district","shop","subway","station"]:
 			return here+Vector2(0,-32)
@@ -331,7 +331,7 @@ func _details():
 	text(root,Vector2(x,141),"CURRENT OBJECTIVE",16,PINK)
 	var objective := "Clear the wave  /  %d left" % d.alive.size()
 	if d.phase==d.Phase.CHEST:
-		objective = "Continue at chest" if d.resting else "Open the chest"
+		objective = "Use the exit" if d.chest and d.chest.exit_only else "Open the chest"
 	elif d.districts.active!="":
 		objective = d.districts.DATA[d.districts.active][5]
 	elif d.arena:
@@ -357,9 +357,12 @@ func _details():
 				extra += "   /   " + data.rarity
 			if data.get("perks",{}).has("shops"):
 				title = "SHOPPING DISTRICT"
+			if data.has("district_names"):
+				title = data.location.to_upper()+"  /  "+" + ".join(data.district_names)
 		elif d.districts.active!="":
 			title = d.districts.DATA[d.districts.active][0]
-		text(root,Vector2(x,269),title,24,WHITE,352)
+		var title_width := font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x
+		text(root,Vector2(x,269),title,mini(24,floori(24.*350./maxf(1.,title_width))),WHITE,352)
 		text(root,Vector2(x,300),extra,18,SOFT,350)
 		var seen := {}
 		for m in mini.marks:
@@ -396,8 +399,9 @@ func _details():
 	var index := 0
 	for kind in key:
 		var p := Vector2(x+12+178*(index%2),610+32*(index/2))
-		Art.icon(root,p,kind,true)
-		text(root,p+Vector2(23,6),key[kind],17,WHITE)
+		var exit_marker: bool = kind=="chest" and d.chest and d.chest.exit_only
+		Art.icon(root,p,"exit" if exit_marker else kind,true)
+		text(root,p+Vector2(23,6),"Exit" if exit_marker else key[kind],17,WHITE)
 		index += 1
 	text(root,Vector2(x,772),"+   Open connection       ✓   Visited",16,SOFT)
 

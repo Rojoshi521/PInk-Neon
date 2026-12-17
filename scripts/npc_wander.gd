@@ -569,7 +569,15 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		return true
 	var goal := point
 	var straight := false          # up on stairs there's no pathfinding: walk straight
-	if on_piece != piece and on_piece != null and on_piece.modular:
+	var waypoint: Array = patrol.steering(self,point) if patrol else []
+	if waypoint:
+		goal = waypoint[0]
+		straight = waypoint[1]
+		# Close long inter-block gaps quickly. Return to normal movement
+		# before reaching combat range, including for slower enemies.
+		if patrol.searching and speed>=chase_speed:
+			speed = lerpf(speed,maxf(speed,480.),smoothstep(850.,1800.,patrol.travel_distance(global_position)))
+	elif on_piece != piece and on_piece != null and on_piece.modular:
 		var route: Array = on_piece.route_to(piece) if piece != null and piece.modular else []
 		if route.is_empty():
 			route = on_piece.route_to_ground()
@@ -619,12 +627,15 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 			goal = on_piece.high_global()       # up the stairs first, then across the landing
 	var dir := goal - global_position
 	if not straight and not (state == State.WANDER and patrol and patrol.stepping_clear):
-		agent.target_position = goal
+		if agent.target_position != goal:
+			agent.target_position = goal
 		var next := agent.get_next_path_position()
 		dir = next - global_position
 		if dir.length() < 1.0:
 			dir = goal - global_position
 	speed *= Pace.MOVEMENT
+	if waypoint and speed>=chase_speed*Pace.MOVEMENT and terrain_kind in ["belt","gravity","flux"]:
+		speed += patrol.against_current(self,dir.normalized())
 	var desired := dir.normalized() * speed * _speed_mult()
 	if terrain_kind=="slime":
 		desired *= .54
@@ -633,6 +644,13 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 	var before := global_position
 	move_and_slide()
 	_update_height()
+	# Crowds funnel through the same narrow ramp mouths. Let a pair
+	# squeeze past each other while travelling, keeping walls solid.
+	if waypoint and global_position.distance_to(point)>850.:
+		for index in get_slide_collision_count():
+			var body = get_slide_collision(index).get_collider()
+			if body is CharacterBody2D and body.get("patrol") and body.patrol.searching and not body in get_collision_exceptions():
+				_pass_ally(body)
 	# Bumped into something and not getting anywhere?
 	if global_position.distance_to(before) < speed * delta * 0.25:
 		stuck_timer += delta
@@ -645,6 +663,13 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		stuck_timer = 0.0
 	_face(velocity)
 	return false
+
+
+func _pass_ally(body: CharacterBody2D):
+	add_collision_exception_with(body)
+	await get_tree().create_timer(.55,false,true).timeout
+	if is_instance_valid(body):
+		remove_collision_exception_with(body)
 
 
 # Stairs rise gradually; a sudden jump in height is a ledge (the side of the stairs or a

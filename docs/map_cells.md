@@ -46,16 +46,16 @@ runs** keeps the draft. **Save copy** starts a separate draft with a new identit
 
 ## Expanding the map
 
-After taking a chest reward, click a **+** or use the left and right arrow keys to select
-an open location. The white dot marks your cell. Pink marks the selected site.
-The cards show up to three cells whose elevations match all neighbors. Switching
-locations keeps the same offers. Click a card or press its number to build.
+After clearing a wave, press **E** at the cyan exit on odd rounds or open the chip
+chest on even rounds. You can explore and shop first. When the expansion map
+opens, click a site or use the arrow keys to inspect its cell. Each open site
+offers one cell whose elevations match its neighbors.
 
 ## Special terrain
 
 Choose **Special terrain** in the object palette, place a machine and leave room to
 walk up to its base. Press **E** to interact and **Esc** to close the menu. If a
-chest is also in reach, **E** opens the chest and **B** opens the machine.
+chest or exit is also in reach, **E** continues the run and **B** opens the machine.
 Shopping pauses the action. A dimmed machine is spent for this run.
 
 **Playtest** starts you with 100 Scrap and sample chips. You can try the fights
@@ -70,13 +70,13 @@ station until the next expansion.
 
 In F5 runs you start with 20 Scrap and collect 5 more by walking over
 each enemy drop. Clear the regular wave before triggering a vault or beacon.
-Open the chest after the optional fight. Next-round choices are unavailable
+Use the exit or chest after the optional fight. Next-round choices are unavailable
 on the last round.
 
 | Station | Effect in a run |
 | --- | --- |
 | Microchip Vending Machine | Buy one of three chips for 15 Scrap. Each reroll costs 3. |
-| Generator | Overload it to leave at most one working light next wave, or keep it running for one extra choice in the next round's chest. |
+| Generator | Overload it to leave at most one working light next wave, or keep it running for one extra choice in the next chip chest. |
 | Light Tuner | Choose the color of the next piece's working lights for one round. |
 | Vault | Defeat the guards and spend a total of 8 seconds in the ring for a rare chip. |
 | Elite Beacon | Defeat one Overseer for a rare chip. |
@@ -165,10 +165,10 @@ The player builds the map during the run.
 
 - **Cell** = 5 x 5 floor tiles (about 640 px across, roughly half a screen).
 - **Piece** = 2 x 2 cells (10 x 10 tiles). Round 1 starts on one piece.
-- After each chest, choose an open site and pick from its compatible cells.
+- Between city waves, choose an open site to add its cell.
 - **No rotation**: pieces always face the way they were drawn.
 - Next round's enemies spawn in the new piece.
-- Rounds 10, 20 and 30 take place in dedicated 9 × 9 boss arenas.
+- Rounds 10, 20, 30, 40 and 50 take place in dedicated boss arenas.
 - **Credits** drop from enemies and are spent at Shop cells.
 
 ---
@@ -307,15 +307,15 @@ D  dumpster            x  hazard (sparks / steam vent)
 
 ## Boss rounds and difficulty
 
-| Round | Boss | Arena |
-| --- | --- | --- |
-| 10 | Rampage | Breaker Yard |
-| 20 | DJ Prism | Afterimage |
-| 30 | RGB-01 | Spectrum Heliport |
+A run lasts **50 rounds**. The map seed draws five different opponents from
+the nine arena bosses for rounds **10, 20, 30, 40 and 50**. Any boss can fill
+any slot. Gridlock remains a separate random city event, at most once per run.
 
-After the preceding chest, the player enters the arena automatically. The city stays
-intact. Collecting the first two bosses' chest rewards returns the player to the city
-and resumes placement. Defeating RGB-01 wins the run.
+The exit before each boss leads straight to its arena. The city stays intact.
+Chip chests drop on even rounds 2 through 48, including four golden boss
+chests with an additional legendary choice. The first boss unlocks prestige
+selection and the second satisfies the boss requirement for District 00.
+Each boss awards a skill point. Defeating the fifth wins the run immediately.
 
 The first elite appears in round 4. Round 5 has two, then ordinary waves gain one
 elite every three rounds. Advancing rounds leaves health and damage multipliers

@@ -5,7 +5,7 @@ const STEP := preload("res://scripts/map/elevation.gd").STEP
 const COLORS := {"enemy":"ff5267","elite":"ff993e","boss":"ff365e","rival":"ff70cd",
 	"loot":"98f792","shop":"53e7dc","station":"ffce60","subway":"ffce60","hole":"fc9843",
 	"landmark":"ffce60","hazard":"ff603b","district":"d59aff","secret":"e296ff",
-	"objective":"fff083","chest":"ffd552","supply":"52ffc2","pin":"ff64c4"}
+	"objective":"fff083","exit":"57ffe1","chest":"ffd552","supply":"52ffc2","pin":"ff64c4"}
 const GLYPH := {"loot":"+","shop":"$","station":"M","subway":"M","hazard":"!",
 	"district":"D","secret":"?","supply":"+","objective":"!"}
 
@@ -60,6 +60,7 @@ static func collect(d) -> Array:
 		if d.events.supply_available:
 			var market: bool = d.events.active=="market"
 			out.append(mark("shop" if market else "supply",d.events.point,d.events.lift,"Black Market" if market else "Supply drop"))
+			out[-1].event = true
 		if d.stations.encounter!="" and is_instance_valid(d.stations.zone):
 			var zone = d.stations.zone
 			out.append(mark("objective",zone.global_position,zone.get_meta("floor_lift",0.),"Hold the zone"))
@@ -83,7 +84,12 @@ static func collect(d) -> Array:
 		var in_arena := Geometry2D.is_point_in_polygon(drop.global_position-d.ARENA_ORIGIN,arena_shape)
 		if (d.arena!=null)!=in_arena:
 			continue
-		out.append(mark("loot",drop.global_position,drop.lift,drop.kind.capitalize() if drop.get("kind")!=null else "Scrap"))
+		if drop.is_in_group("scrap_stack"):
+			var stack := mark("loot",drop.global_position,drop.lift,"%d Scrap" % drop.value)
+			stack.scrap = drop.value
+			out.append(stack)
+		else:
+			out.append(mark("loot",drop.global_position,drop.lift,drop.kind.capitalize() if drop.get("kind")!=null else "Pickup"))
 	var player_pos: Vector2 = d._player().global_position
 	var priority := {}
 	var near := INF
@@ -106,7 +112,7 @@ static func collect(d) -> Array:
 	if priority and d.phase==d.Phase.FIGHT and not out.any(func(m): return m.kind=="objective"):
 		priority.primary = true
 	if is_instance_valid(d.chest) and not d.chest._opened:
-		out.append(mark("chest",d.chest.global_position,d.chest.lift,"Continue" if d.resting else "Unopened chest"))
+		out.append(mark("exit" if d.chest.exit_only else "chest",d.chest.global_position,d.chest.lift,"Continue" if d.chest.exit_only else "Unopened chest"))
 	return out
 
 
@@ -152,6 +158,10 @@ static func icon(c: CanvasItem, p: Vector2, kind: String, large := false, above 
 			for i in 10:
 				star.append(p+up.rotated(i*PI/5.)*(1.35 if i%2==0 else .58))
 			c.draw_colored_polygon(star,tint)
+		"exit":
+			for step in [-.5,.5]:
+				var mid: Vector2 = p+up*step
+				c.draw_polyline([mid-right,mid+up*.6,mid+right],tint,2.,true)
 		"chest":
 			c.draw_rect(Rect2(p-Vector2(r,r*.8),Vector2(2*r,1.6*r)),tint)
 			c.draw_line(p-right,p+right,INK,2.)

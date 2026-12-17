@@ -26,12 +26,12 @@ func _run():
 	d.alive.clear()
 	for n in [10,20]:
 		run.round_num = n
-		var id = run.Difficulty.boss_for(n,d.rng.seed)
-		check(id==run.Difficulty.ALTERNATES[n],"Alternate round")
+		var id := "pinch" if n==10 else "madame_static"
+		check(id in run.Difficulty.BOSS_POOL,"Arcade boss in pool")
 		await d._enter_arena(id)
 		var boss = d.alive.front()
 		var fx = boss.arcade
-		check(d.music.theme == run.Difficulty.BOSSES[n],"Music")
+		check(d.music.theme == ("rampage" if id=="pinch" else "prism"),"Music")
 		for i in 190: await physics_frame
 		check(boss.sequence>0,"Did not start")
 		boss.set_physics_process(false)

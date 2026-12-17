@@ -102,6 +102,7 @@ func _run():
 		root.get_texture().get_image().save_png("res://tests/results/Synergy-Ascension.png")
 	_key(KEY_ENTER)
 	assert(not paused)
+	run.round_num = 2
 	for enemy in d.alive.duplicate():
 		d.on_enemy_down(enemy)
 		enemy.queue_free()
@@ -112,11 +113,11 @@ func _run():
 	assert(paused and menu.visible and menu.hue == "red" and menu.step == 2)
 	await process_frame
 	await process_frame
-	assert(run.round_num == 1 and not d.picker)
+	assert(run.round_num == 2 and not d.picker)
 	_key(KEY_ENTER)
 	await process_frame
 	await process_frame
-	assert(run.round_num == 2 and paused and d.picker and not menu.visible)
+	assert(run.round_num == 3 and paused and d.picker and not menu.visible)
 	paused = false
 	level.queue_free()
 	for i in 90:

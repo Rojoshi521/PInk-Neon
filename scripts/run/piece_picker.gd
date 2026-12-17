@@ -157,13 +157,13 @@ class Card extends Control:
 			var step := mini(58,134/perks.size())
 			var y := 454
 			for key in perks:
-				var pair: Array = Rules.PAIRS[key]
-				var name := "Commercial chain" if key=="shops" else "%s + %s" % [pair[0],pair[1]]
+				var name := Rules.title(key)
+				var bonus := Rules.reward(key)
 				if step>=54:
 					_text(26,y,"COMBO   /   "+name.to_upper(),18,PINK)
-					_text(26,y+26,pair[2],21,Metro.WHITE)
+					_text(26,y+26,bonus,21,Metro.WHITE)
 				else:
-					_text(26,y,name+"   /   "+pair[2],19,PINK)
+					_text(26,y,name+"   /   "+bonus,19,PINK)
 				y += step
 		else:
 			_text(26,464,"TERRAIN" if services else "CELL FEATURES",18,MINT)
@@ -322,6 +322,7 @@ func inspect(i: int):
 		detail.hide()
 		return
 	detail.index = i
+	detail.scroll = 0
 	detail.move_to_front()
 	detail.show()
 	detail.queue_redraw()
@@ -487,6 +488,13 @@ func _draw_city():
 		if at!=selected:
 			_draw_offer(at)
 	if sites.has(selected):
+		var chains: Dictionary = sites[selected][0].get("chains",{})
+		for key in chains:
+			for site in chains[key]:
+				if _centers.has(site):
+					m.draw_polyline(_ring(_centers[site],_unit-9),Color(Rules.TRIOS[key][3]),3,true)
+					if _unit>=90. and existing.has(site) and locations.has(site):
+						_site_label(_centers[site],locations[site])
 		_draw_offer(selected)
 	if mini:
 		for mark in mini.marks:
@@ -530,13 +538,16 @@ func _draw_offer(at: Vector2i):
 		m.draw_circle(center,r*1.5,Metro.INK,true,-1,true)
 		_symbol(center,"Legendary" if legendary else ("Combo" if combo else "Open"),col,r)
 	if show_name:
-		var font := ThemeDB.fallback_font
-		var caption: String = offer.location
-		var w := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
-		var fs := mini(19,floori(19.*_unit*.85/w))
-		var pos := p+Vector2(-_unit*.5,29)
-		m.draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,5,Metro.INK)
-		m.draw_string(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,Metro.WHITE)
+		_site_label(p,offer.location)
+
+
+func _site_label(point: Vector2, caption: String):
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+	var fs := mini(19,floori(19.*_unit*.85/w))
+	var pos := point+Vector2(-_unit*.5,29)
+	_map_panel.draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,5,Metro.INK)
+	_map_panel.draw_string(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,Metro.WHITE)
 
 
 func project(point: Vector2, lift := 0.) -> Vector2:

@@ -15,9 +15,17 @@ func _run():
 		assert(data.size() > 512 and not hashes.has(hash(data)),id)
 		hashes[hash(data)] = true
 	var bosses = load("res://scripts/run/arena_boss.gd")
+	# Arcade and encore attacks map moves to shared boss sounds.
+	var arcade = load("res://scripts/run/arcade_attacks.gd")
+	var encore = load("res://scripts/run/encore_fight.gd")
 	for boss in bosses.ROTATIONS:
 		for move in bosses.ROTATIONS[boss]:
-			assert(clips.has(boss+"_"+move),move)
+			var cue: String = boss+"_"+move
+			if boss in bosses.ENCOUNTERS:
+				cue = encore.MOVES[move][3]
+			elif boss in ["pinch","madame_static"]:
+				cue = arcade.MOVES[move][4]
+			assert(clips.has(cue),cue)
 	for beat in bosses.BEATS.values():
 		assert(clips.has(beat[0]),beat[0])
 	var scenes = load("res://scripts/run/cell_director.gd").ENEMY_SCENES
@@ -55,6 +63,29 @@ func _run():
 	print(scenes.size()," enemies, ",clips.size()," distinct cues, peak ",peak)
 	assert(peak > .1 and peak < .52)
 	audio.clear()
-	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
 	await create_timer(.45).timeout
+	meter.clear_buffer()
+	# Event vehicles are created outside ENEMY_SCENES. Trigger the same
+	# inherited burst that previously requested a missing clip in combat.
+	var gridlock = load("res://scenes/characters/event_vehicle.tscn").instantiate()
+	gridlock.configure(false,Vector2.ZERO)
+	gridlock.position = root.get_visible_rect().size*.5
+	root.add_child(gridlock)
+	gridlock.set_physics_process(false)
+	var target := Node2D.new()
+	target.position = gridlock.position+Vector2(160,0)
+	root.add_child(target)
+	gridlock.player = target
+	gridlock._burst_left = 1
+	gridlock._burst_timer = 0.
+	gridlock._update_light_buffs(.016)
+	assert(gridlock._burst_left==0 and audio.recent.has(gridlock._shot_sound()),"Missing Gridlock burst")
+	await create_timer(.28).timeout
+	peak = 0.
+	for pair in meter.get_buffer(meter.get_frames_available()):
+		peak = maxf(peak,maxf(absf(pair.x),absf(pair.y)))
+	print("Gridlock burst peak ",peak)
+	assert(peak>.01 and peak<.52,"Silent or clipped Gridlock burst")
+	audio.clear()
+	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
 	quit()

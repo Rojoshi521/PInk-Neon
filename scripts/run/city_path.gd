@@ -47,12 +47,14 @@ func join(a: Dictionary,b: Dictionary,mode: String,both := true):
 		edges[j].append([i,cost,mode])
 
 
-func sync(d) -> bool:
+func sync(d, walking_only := false) -> bool:
 	director = d
 	nav = d.get_world_2d().navigation_map
-	var visited: Array = d.routes.stations.filter(func(s): return s.visited)
-	var current := [NavigationServer2D.map_get_iteration_id(nav),d.order.size(),d.routes.links.size(),
-		visited.size(),d.arena,d.terrain.holes.size()]
+	var visited: Array = []
+	var current := [NavigationServer2D.map_get_iteration_id(nav),d.order.size(),walking_only,d.arena]
+	if not walking_only:
+		visited = d.routes.stations.filter(func(s): return s.visited)
+		current.append_array([d.routes.links.size(),visited.size(),d.terrain.holes.size()])
 	if current==revision:
 		return false
 	revision = current
@@ -74,6 +76,8 @@ func sync(d) -> bool:
 				continue
 			var seam: Vector2 = surface.connections[other]
 			join(side(surface,other,seam),side(other,surface,seam),"Walk")
+	if walking_only:
+		return true
 	for route in routes.links:
 		join(route.a,route.b,route.kind,route.both)
 	for i in visited.size():
@@ -145,16 +149,9 @@ func walk(i: int,j: int) -> Dictionary:
 	return leg
 
 
-func find(actor,goal: Dictionary) -> bool:
-	legs.clear()
-	distance = 0.
-	var start := {"pos":actor.global_position,"lift":actor.height,"deck":actor.on_piece}
-	# Temporary start/end nodes must never survive movement to the next tile.
-	var size := nodes.size()
-	var source := node(start)
-	var target := node(goal)
-	var best := {source:0.}
-	var previous := {}
+## A negative target builds paths to all portals, for a whole wave sharing a goal.
+func _search(source: int, target: int, best: Dictionary, previous: Dictionary):
+	best[source] = 0.
 	var open := {source:true}
 	while open:
 		var i: int = open.keys()[0]
@@ -181,12 +178,30 @@ func find(actor,goal: Dictionary) -> bool:
 				best[j] = best[i]+leg.cost
 				previous[j] = [i,leg]
 				open[j] = true
+
+
+func find(actor,goal: Dictionary) -> bool:
+	legs.clear()
+	distance = 0.
+	var start := {"pos":actor.global_position,"lift":actor.height,"deck":actor.on_piece}
+	# Temporary start/end nodes must never survive movement to the next tile.
+	var size := nodes.size()
+	var source := node(start)
+	var target := node(goal)
+	var best := {}
+	var previous := {}
+	_search(source,target,best,previous)
 	if best.has(target):
 		distance = best[target]
 		var cursor := target
 		while cursor!=source:
 			legs.push_front(previous[cursor][1])
 			cursor = previous[cursor][0]
+	_trim(size)
+	return best.has(target)
+
+
+func _trim(size: int):
 	for i in range(nodes.size()-1,size-1,-1):
 		groups[zone(nodes[i])].erase(i)
 		nodes.pop_back()
@@ -194,4 +209,3 @@ func find(actor,goal: Dictionary) -> bool:
 	for key in cache.keys():
 		if key.x>=size or key.y>=size:
 			cache.erase(key)
-	return best.has(target)

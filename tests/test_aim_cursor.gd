@@ -81,8 +81,8 @@ func _run() -> void:
 	director.stations.close()
 	await _expect("station closed", false, true)
 
-	# Exercise all three consecutive menus with a weapon already equipped.
-	run.round_num = director.AUGMENT_EVERY
+	# Exercise the chip, augment and map menus after the first boss.
+	run.round_num = 10
 	director.chest_opened()
 	await _expect("microchips", true)
 	director.picker.choose(0)

@@ -1,6 +1,6 @@
 extends Node2D
-## The chest that drops when an area is cleared. It falls in on a beam of light; walk up to it
-## and press E to open it and choose a microchip.
+## The exit shares the chest's placement, interaction and recovery on stairs.
+## Only reward rounds spawn the chip sprite and show the chip picker.
 
 const City = preload("res://scripts/map/city_art.gd")
 const FloatText = preload("res://scripts/effects/float_text.gd")
@@ -9,6 +9,7 @@ const FloatText = preload("res://scripts/effects/float_text.gd")
 @export var open_radius := 120.0      ## how close you have to be to open it
 
 var golden := false
+var exit_only := false
 var director: Node = null
 var _sprite: Sprite2D
 var _light: PointLight2D
@@ -21,6 +22,9 @@ var _level_mismatch := 0.0
 
 
 func _ready() -> void:
+	if exit_only:
+		_drop = 0.
+		return
 	_sprite = City.sprite("chip", height_px * .94, Vector2(.5,.9))
 	add_child(_sprite)
 	_light = PointLight2D.new()
@@ -48,9 +52,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_sprite.position.y = -lift - _drop * 600.0 - (0.0 if _opened else 3.0 * sin(_t * 2.5)) * (1.0 - _drop)
-	_light.position.y = -lift
-	_light.energy = (1.0 + 0.3 * sin(_t * 3.0)) * (0.4 if _opened else 1.0)
+	if not exit_only:
+		_sprite.position.y = -lift - _drop * 600.0 - (0.0 if _opened else 3.0 * sin(_t * 2.5)) * (1.0 - _drop)
+		_light.position.y = -lift
+		_light.energy = (1.0 + 0.3 * sin(_t * 3.0)) * (0.4 if _opened else 1.0)
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	_near = false
 	if p and not _opened and _drop <= 0.01:
@@ -76,6 +81,11 @@ func within_reach(actor: Node2D) -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if _near and not _opened and event.is_action_pressed("interact"):
 		_opened = true
+		if exit_only:
+			get_viewport().set_input_as_handled()
+			MenuAudio.play("route")
+			director.chest_opened()
+			return
 		MenuAudio.play("chest")
 		get_viewport().set_input_as_handled()
 		FloatText.show_at(get_parent(), global_position + Vector2(0, -height_px - lift - 40), "CHEST OPENED", Color(1.0, 0.5, 0.9), 22)
@@ -94,6 +104,21 @@ func vanish() -> void:
 	tw.tween_callback(queue_free)
 
 
+func _draw_exit():
+	var ink := Color("100c21")
+	var mint := Color("57ffe1")
+	var y := -lift
+	var pad := PackedVector2Array([Vector2(0,y-27),Vector2(54,y),Vector2(0,y+27),Vector2(-54,y),Vector2(0,y-27)])
+	draw_colored_polygon(pad.slice(0,4),ink)
+	draw_polyline(pad,Color(mint,.22),10.,true)
+	draw_polyline(pad,mint,2.5,true)
+	for i in 2:
+		var p := Vector2(0,y-15-i*19.-5.*sin(_t*4.))
+		var arrow := PackedVector2Array([p+Vector2(-21,11),p,p+Vector2(21,11)])
+		draw_polyline(arrow,ink,12.,true)
+		draw_polyline(arrow,Color.WHITE if i else mint,6.,true)
+
+
 func _draw() -> void:
 	# the beam it rides down on, and a glow on the floor
 	var a := 0.6 if not _opened else 0.15
@@ -101,15 +126,17 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 80.0, Color(0, 0, 0, 0.35))
 	draw_circle(Vector2.ZERO, 95.0 + 6.0 * sin(_t * 3.0), Color(1.0, 0.3, 0.8, 0.12 * a / 0.6))
 	draw_set_transform(Vector2.UP * lift, 0.0, Vector2.ONE)
-	if not _opened:
+	if exit_only:
+		_draw_exit()
+	elif not _opened:
 		var w := 46.0
 		draw_rect(Rect2(-w / 2.0, -900, w, 900), Color(1.,.78,.12,.22+.08*sin(_t*5.)) if golden else Color(1.0, 0.35, 0.85, 0.07 + 0.03 * sin(_t * 5.0)))
 		draw_rect(Rect2(-w / 6.0, -900, w / 3.0, 900), Color(1.0, 0.7, 0.95, 0.08))
 	if _near:
 		var font := ThemeDB.fallback_font
 		var txt := "[E] GOLD + MICROCHIP" if golden else "[E] OPEN CHEST"
-		if director and director.get("resting"):
-			txt = "[E] CHOOSE NEXT AREA"
+		if exit_only:
+			txt = "[E] CONTINUE"
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var y := -height_px - 30.0
 		draw_string_outline(font, Vector2(-tw / 2.0, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.9))

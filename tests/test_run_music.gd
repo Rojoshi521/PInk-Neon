@@ -26,7 +26,7 @@ func _run():
 			assert(absf(v.get_playback_position()-time) < .04)
 			assert((v.volume_db > -30) == (j <= i))
 	_check(meter,"layers")
-	for id in run.Difficulty.BOSSES.values():
+	for id in ["rampage","prism","rgb01"]:
 		music.fight(id)
 		await create_timer(.68).timeout
 		assert(music.boss.stream == music.bank.clips[id])

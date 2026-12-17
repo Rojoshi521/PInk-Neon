@@ -25,6 +25,9 @@ const MapInk = preload("res://scripts/run/city_cartography.gd")
 const CityPath = preload("res://scripts/run/city_path.gd")
 const Atlas = preload("res://scripts/run/city_atlas.gd")
 const CLIP := Rect2(0,32,348,212)
+const Layout = preload("res://scripts/run/minimap_markers.gd")
+const DENSE_BLOCKS := 9
+const STREET_WIDTH := 126.
 var visited := {}
 var marks := []
 var pins := []
@@ -35,7 +38,10 @@ var reachable := false
 var trail_on := true
 var trail := Node2D.new()
 var factor := 1.
+var auto_zoom := true
+var street_zoom := 1.
 var focus := Vector2.ZERO
+var painted_focus := Vector2.ZERO
 var symbols := Node2D.new()
 var tooltip := Node2D.new()
 var pointer_position := Vector2.INF
@@ -55,7 +61,7 @@ func _ready():
 	for item in [terrain,symbols]:
 		item.position = -CLIP.position
 		clip.add_child(item)
-	terrain.draw.connect(func(): pen.draw(self,terrain,self))
+	terrain.draw.connect(_paint_ground)
 	symbols.draw.connect(_markers)
 	add_child(tooltip)
 	tooltip.draw.connect(_draw_tooltip)
@@ -87,7 +93,7 @@ func _unhandled_input(event: InputEvent):
 				visible = false
 				get_parent().add_child(expanded)
 		KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
-			set_zoom(factor*(2. if event.physical_keycode==KEY_BRACKETRIGHT else .5))
+			_step_zoom(event.physical_keycode==KEY_BRACKETRIGHT)
 		KEY_T:
 			trail_on = not trail_on
 			trail.queue_redraw()
@@ -96,12 +102,35 @@ func _unhandled_input(event: InputEvent):
 	get_viewport().set_input_as_handled()
 
 
-func set_zoom(value: float):
+func _step_zoom(closer: bool):
+	# The street view is always one step from the full-city view.
+	if closer:
+		if factor==1. and street_zoom>1.:
+			set_zoom(street_zoom,true)
+		elif factor<8.:
+			set_zoom(factor*2.)
+	elif factor<=street_zoom:
+		set_zoom(1.,street_zoom==1.)
+	elif factor*.5<=street_zoom:
+		set_zoom(street_zoom,true)
+	else:
+		set_zoom(factor*.5)
+
+
+func set_zoom(value: float, automatic := false):
+	auto_zoom = automatic
 	factor = clampf(value,1.,8.)
 	focus = actor.global_position-Vector2.DOWN*actor.height
 	terrain.queue_redraw()
 	symbols.queue_redraw()
 	queue_redraw()
+
+
+func _paint_ground():
+	painted_focus = focus
+	terrain.position = -CLIP.position
+	pen.details.region_offset = Vector2.ZERO
+	pen.draw(self,terrain,self)
 
 
 func _process(delta: float):
@@ -166,9 +195,12 @@ func refresh():
 		visited[here] = true
 		terrain.queue_redraw()
 	var center: Vector2 = actor.global_position-Vector2.DOWN*actor.height
-	if factor>1. and center.distance_to(focus)*zoom*factor>2.:
+	if factor>1.:
 		focus = center
-		terrain.queue_redraw()
+		# Pan the cached drawing and its hit regions together. Rebuilding all
+		# the city's terrain polygons on every step is costly in a long run.
+		pen.details.region_offset = (painted_focus-focus)*zoom*factor
+		terrain.position = -CLIP.position+pen.details.region_offset
 	marks = Art.collect(director)
 
 
@@ -216,7 +248,16 @@ func _rebuild() -> void:
 			for point in surface.get_node("Sprite").top:
 				bounds = bounds.expand(surface.get_node("Sprite").to_global(point))
 	zoom = minf((SIZE.x-36)/maxf(1,bounds.size.x), (SIZE.y-64)/maxf(1,bounds.size.y))
-	terrain.queue_redraw()
+	var block_width := CB.TILE_W*2.*CB.CellDB.Network.SIZE*zoom
+	street_zoom = 1.
+	if dense_city() and block_width<82.:
+		street_zoom = clampf(STREET_WIDTH/block_width,1.,8.)
+	set_zoom(street_zoom if auto_zoom else factor,auto_zoom)
+
+
+func dense_city() -> bool:
+	return not arena_id and piece_count>=DENSE_BLOCKS
+
 
 func _outline() -> PackedVector2Array:
 	return CB.outline(CB.CellDB.BossCells.SIZE if arena_id else CB.CellDB.Network.FULL)
@@ -243,7 +284,10 @@ func _draw():
 	draw_string(Metro.font(),Vector2(14,22),title,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 	var font := ThemeDB.fallback_font
 	draw_string(font,Vector2(109,22),"L%d" % roundi(actor.height/CB.Elevation.STEP),HORIZONTAL_ALIGNMENT_LEFT,-1,16,CYAN)
-	draw_string(font,Vector2(158,22),"[ ]  %dx" % int(factor),HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
+	var scale_label := ("%.1fx" if factor!=floorf(factor) else "%dx") % factor
+	if auto_zoom and factor>1.:
+		scale_label = "AUTO"
+	draw_string(font,Vector2(158,22),"[ ]  "+scale_label,HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
 	draw_string(font,Vector2(249,22),"[M]  MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("d3bfe8"))
 
 
@@ -251,48 +295,50 @@ func _markers():
 	if not is_instance_valid(actor):
 		return
 	var here := project(actor.global_position,actor.height)
-	var inset := CLIP.grow(-15.)
-	pen.features(symbols,self)
-	if not arena_id:
+	var dense := dense_city()
+	if dense:
+		symbols.draw_rect(CLIP,Color(INK,.22 if factor>1. else .36))
+	pen.features(symbols,self,-1,CLIP if dense else Rect2())
+	if not arena_id and not dense:
 		for block in blocks:
 			if visited.has(block.get_meta("grid")):
 				var v := project(block.global_position+CB.tile_pos(3,3),block.get_meta("piece").base_level*CB.Elevation.STEP)
 				symbols.draw_polyline([v+Vector2(-5,0),v+Vector2(-2,3),v+Vector2(5,-4)],CYAN,2,true)
 	draw_route(symbols,self,2.)
-	var near_count := 0
-	for m in marks:
-		var at := project(m.pos,m.lift)
+	for item in Layout.arrange(self):
+		var m: Dictionary = item.mark
+		var at: Vector2 = item.at
+		var tint := Color(Art.COLORS[m.kind])
 		var hostile := Art.hostile(m.kind)
 		var level := 0
 		if hostile and absf(m.lift-actor.height)>CB.Elevation.STEP*.5:
 			level = signi(roundi(m.lift-actor.height))
-		var outside := not inset.has_point(at)
-		var direction := here.direction_to(at)
-		if outside:
-			if not hostile and m.kind not in ["chest","objective","supply"]:
-				continue
-			at = edge(here,direction,inset)
-		if hostile:
+		if item.outside:
+			pointer(at,item.dir,tint)
+		elif hostile and not item.dot:
 			var onscreen := get_viewport_rect().has_point(actor.get_global_transform_with_canvas()*(m.pos-actor.global_position-Vector2.DOWN*(m.lift+65)))
-			if outside or not onscreen:
-				pointer(at,direction,Color(Art.COLORS[m.kind]))
-		if here.distance_to(at)<22. and m.kind in ["chest","supply","objective","secret","district","shop","subway"]:
-			var offset := Vector2(0,-25 if here.y>CENTER.y else 25).rotated(near_count*PI*.5)
-			near_count += 1
-			symbols.draw_line(at,at+offset,CYAN,1.5)
-			at += offset
+			if not onscreen:
+				pointer(at,item.dir,tint)
+		if item.pos!=at and not item.outside:
+			symbols.draw_line(item.pos,at,INK,4.,true)
+			symbols.draw_line(item.pos,at,tint,1.5,true)
 		if m.get("primary",false):
 			Art.objective(symbols,at,10.)
-		Art.icon(symbols,at,m.kind,false,level)
-		if not hostile and m.kind!="loot":
-			pen.details.marker(at,m,Color(Art.COLORS[m.kind]),8.)
-	for pin_data in pins:
-		var at := project(pin_data.pos,pin_data.lift)
-		if not inset.has_point(at):
-			var dir := here.direction_to(at)
-			at = edge(here,dir,inset)
-			pointer(at,dir,PINK)
-		Art.icon(symbols,at,"pin")
+		if item.dot and not level:
+			symbols.draw_circle(at,4.5 if hostile else 3.7,INK)
+			if m.kind=="hole":
+				symbols.draw_circle(at,2.7,tint,false,1.4,true)
+			elif m.kind=="station":
+				symbols.draw_rect(Rect2(at-Vector2.ONE*4.,Vector2.ONE*8.),INK)
+				symbols.draw_rect(Rect2(at-Vector2.ONE*3.,Vector2.ONE*6.),tint,false,1.5)
+			else:
+				if m.has("scrap"):
+					tint = GOLD
+				symbols.draw_circle(at,3.2 if hostile else 2.4,tint)
+		else:
+			Art.icon(symbols,at,m.kind,false,level)
+		if not hostile:
+			pen.details.marker(at,m,tint,5. if item.dot else 8.)
 	Art.player(symbols,here,actor.facing_vector())
 
 

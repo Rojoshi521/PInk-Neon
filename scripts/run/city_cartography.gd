@@ -105,6 +105,9 @@ func draw_floor(origin: Vector2, outline: PackedVector2Array, level: int, tiles:
 	if layer<0 or level==layer:
 		_deck(base,top,level)
 		details.area(top,"","",CYAN,level)
+		# Sub-tile grid lines merge into the terrain at overview scale.
+		if (top[1].x-top[3].x)/tiles<10.:
+			return top
 		for i in range(1,tiles):
 			var t := float(i)/tiles
 			for j in 2:
@@ -179,10 +182,13 @@ func _terrain_icon(tile: Dictionary, p: Vector2, r: float):
 
 
 # Draw moving or changing symbols independently of the cached ground layer.
-func features(c: CanvasItem, map, layer := -1):
+func features(c: CanvasItem, map, layer := -1, clip := Rect2()):
 	details.icons.clear()
 	var scale_px: float = view.project(Vector2(CB.TILE_W,0)).x-view.project(Vector2.ZERO).x
 	var r := clampf(scale_px*.33,2.2,5.)
+	var compact := clip.has_area() and scale_px<10.
+	if compact:
+		r = clampf(scale_px*.24,1.,2.)
 	if not map.arena_id:
 		var routes = map.director.routes
 		for link in routes.links:
@@ -190,8 +196,10 @@ func features(c: CanvasItem, map, layer := -1):
 				continue
 			var a: Vector2 = view.project(link.a.pos,link.a.lift)
 			var b: Vector2 = view.project(link.b.pos,link.b.lift)
+			if clip.has_area() and not clip.intersects(Rect2(a,b-a).abs().grow(r)):
+				continue
 			var tint := Color(routes.Colors[link.kind])
-			if layer<0 and link.kind in ["Zip line","Grind"] and a.distance_to(b)>r*3:
+			if not compact and layer<0 and link.kind in ["Zip line","Grind"] and a.distance_to(b)>r*3:
 				c.draw_dashed_line(a,b,Color(tint,.75),1.6,5.)
 			for stop in [link.a,link.b] if link.both else [link.a]:
 				if layer>=0 and roundi(stop.lift/CB.Elevation.STEP)!=layer:
@@ -204,9 +212,13 @@ func features(c: CanvasItem, map, layer := -1):
 		if not is_instance_valid(lamp):
 			continue
 		var p: Vector2 = view.project(lamp.global_position)
+		if clip.has_area() and not clip.has_point(p):
+			continue
 		var hue: String = lamp.colour if lamp.is_lit() else "offline"
 		var color: Color = Lamps.LIGHT.get(hue,Color("9586a5"))
-		c.draw_circle(p,r+1.5,INK)
+		if compact:
+			color.a = .6
+		c.draw_circle(p,r+(.65 if compact else 1.5),INK)
 		c.draw_circle(p,r,color,hue!="offline",1.3 if hue=="offline" else -1.,true)
 		var title: String = lamp.kind if lamp is CB.PatternLight else "Streetlight"
 		details.icon(p,r+2,title,hue.capitalize(),color,lamp.mount_lift)

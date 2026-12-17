@@ -10,6 +10,8 @@ const PINK := Color("ff78bd")
 const LEGEND = preload("res://scripts/run/map_details.gd").LEGEND
 var picker
 var index := 0
+var scroll := 0
+var max_scroll := 0
 const BACK := Rect2(35,710,245,62)
 const BUILD := Rect2(1450,710,315,62)
 
@@ -94,21 +96,32 @@ func _draw():
 	label(1234,153,"ON PLACEMENT",23,MINT)
 	label(1234,196,Rules.tier_text(piece),22,ink,500)
 	y = 235
-	for name in card.services:
-		label(1234,y,"Service   /   "+name,20,Metro.WHITE,501)
+	if card.services:
+		label(1234,y,"Services   /   "+" • ".join(card.services),20,Metro.WHITE,501)
 		y += 32
+	var compact: bool = piece.unlocks.size()>4
 	for key in piece.unlocks:
-		var pair: Array = Rules.PAIRS[key]
-		label(1234,y,"3 connected commercial cells" if key=="shops" else pair[0]+" + "+pair[1],18,DIM)
-		label(1234,y+26,pair[2],21,MINT,505)
-		y += 62
-	y = maxi(344,y+16)
+		var title := Rules.title(key)
+		if Rules.TRIOS.has(key):
+			title += "   /   "+" + ".join(Rules.TRIOS[key][1])
+		if compact:
+			label(1234,y,Rules.title(key)+"  /  "+Rules.reward(key),19,MINT,505)
+			y += 32
+		else:
+			label(1234,y,title,18,DIM,505)
+			label(1234,y+24,Rules.reward(key),21,MINT,505)
+			y += 54
+	y = maxi(344,y+12)
 	draw_line(Vector2(1234,y),Vector2(1740,y),Color("51405b"))
-	label(1234,y+41,"FUTURE CONNECTIONS",21,PINK)
-	y += 80
-	for hint in piece.potential:
+	var limit := maxi(1,(650-y-72)/31+1)
+	max_scroll = maxi(0,piece.potential.size()-limit)
+	label(1234,y+36,"FUTURE CONNECTIONS",21,PINK)
+	if max_scroll>0:
+		label(1512,y+36,"Wheel   %d–%d / %d" % [scroll+1,scroll+limit,piece.potential.size()],16,DIM,220)
+	y += 72
+	for hint in piece.potential.slice(scroll,scroll+limit):
 		label(1234,y,hint,20,Metro.WHITE,505)
-		y += 33
+		y += 31
 	if not piece.potential:
 		label(1234,y,"No additional pairings for this block",19,DIM)
 	draw_rect(BACK,Color("382344"))
@@ -120,7 +133,10 @@ func _draw():
 
 func _gui_input(event: InputEvent):
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_RIGHT or BACK.has_point(event.position):
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			scroll = clampi(scroll+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,max_scroll)
+			queue_redraw()
+		elif event.button_index==MOUSE_BUTTON_RIGHT or BACK.has_point(event.position):
 			picker.inspect(-1)
 		elif event.button_index==MOUSE_BUTTON_LEFT and BUILD.has_point(event.position):
 			picker.choose(index)

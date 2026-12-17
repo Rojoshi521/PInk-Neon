@@ -21,6 +21,8 @@ var director: Node
 var terrain: Node2D
 var machines := []
 var economy := false
+var _gain := 0
+var _gain_time := 0.
 var menu: Control
 var hud: Control
 var next_color := ""
@@ -28,6 +30,7 @@ var next_power := ""
 var next_bounty := ""
 var bounty := ""
 var elapsed := 0.0
+var combo_goals := []
 var baseline := []
 var danger_failed := false
 var extra_kills := 0
@@ -45,6 +48,7 @@ var time_left := 0.0
 func setup(actor: Node2D, world: Node2D, owner_director: Node = null) -> void:
 	layer = 15
 	player = actor
+	Run.scrap_collected.connect(_show_gain)
 	terrain = world
 	director = owner_director
 	hud = Control.new()
@@ -122,7 +126,7 @@ func _input(event: InputEvent) -> void:
 		if use:
 			get_viewport().set_input_as_handled()
 			MenuAudio.play("denied")
-			notice("Finish the encounter to open the chest.")
+			notice("Finish the encounter to continue.")
 		return
 	if use and _by_chest():
 		return
@@ -172,9 +176,15 @@ func notice(text: String) -> void:
 	time_left = 4.0
 
 
+func _show_gain(amount: int):
+	_gain = amount + (_gain if _gain_time>0. else 0)
+	_gain_time = 1.2
+
+
 func _process(delta: float) -> void:
+	_gain_time = maxf(0.,_gain_time-delta)
 	time_left -= delta
-	if bounty != "":
+	if bounty!="" or "wholesale" in combo_goals:
 		elapsed += delta
 		if bounty == "danger" and player.health >= player.max_health*.30:
 			danger_failed = true
@@ -210,7 +220,15 @@ func _draw_hud() -> void:
 		return
 	var viewport := hud.get_viewport_rect().size
 	var x := viewport.x * .5
-	_line("%d SCRAP" % Run.scrap, Vector2(viewport.x-(110 if director else 322),48), GOLD)
+	var balance := Vector2(viewport.x-(110 if director else 322),48)
+	_line("%d SCRAP" % Run.scrap,balance,GOLD)
+	if _gain_time>0.:
+		var font := ThemeDB.fallback_font
+		var text := "+%d" % _gain
+		var at := balance+Vector2(-190, -6.*(1.-_gain_time/1.2))
+		var alpha := minf(1.,_gain_time*3.)
+		hud.draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_RIGHT,76,20,6,Color(0,0,0,alpha))
+		hud.draw_string(font,at,text,HORIZONTAL_ALIGNMENT_RIGHT,76,20,Color(GOLD,alpha))
 	var event_active: bool = director != null and director.events.active != "" and director._banner_t < .4
 	if event_active:
 		var events = director.events
@@ -239,6 +257,10 @@ func _draw_hud() -> void:
 			info = "BOUNTY    /    No dashes" if Run.dashes == initial_dashes else "BOUNTY    /    Dash used"
 	elif next_bounty != "":
 		info = "NEXT BOUNTY    /    " + (Run.Gold.CONTRACTS[next_bounty][0] if next_bounty in Run.Gold.CONTRACTS else ("No dashes" if next_bounty == "steady" else "Clear in 40s"))
+	if "wholesale" in combo_goals and elapsed<=20.:
+		info += ("    •    " if info else "")+"Clear in %.1fs   +30 Scrap" % (20.-elapsed)
+	if "stakes" in combo_goals and Run.hits_taken==baseline[0]:
+		info += ("    •    " if info else "")+"Stay unhit   +40 Scrap"
 	if info != "":
 		_line(info, Vector2(x,194 if event_active else 148), PINK, 19)
 	if time_left > 0.0:
@@ -254,7 +276,8 @@ func start_round(new_piece: Node2D, blackout := false) -> void:
 	baseline = [Run.hits_taken,Run.augments_used,Run.light_buffs]
 	danger_failed = player.health >= player.max_health*.30
 	extra_kills = 0
-	chest_bonus = 1 if next_power == "bonus" else 0
+	if next_power == "bonus":
+		chest_bonus += 1
 	var lamps := []
 	for lamp in get_tree().get_nodes_in_group("light_fixture"):
 		if terrain.is_ancestor_of(lamp) and lamp.has_method("set_grid") and (blackout or not lamp.is_broken()):
@@ -275,6 +298,8 @@ func start_round(new_piece: Node2D, blackout := false) -> void:
 
 
 func end_round() -> void:
+	combo_goals.clear()
+	Pickup.bank(player)
 	for lamp in affected:
 		if is_instance_valid(lamp):
 			lamp.set_grid(false, "")
@@ -318,6 +343,7 @@ func on_enemy_down(npc: Node) -> void:
 
 
 func _finish_encounter() -> void:
+	Pickup.bank(player)
 	if zone:
 		zone.queue_free()
 		zone = null
