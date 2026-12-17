@@ -254,6 +254,7 @@ func use_transport(player) -> bool:
 	match tile.get("kind"):
 		"vent":
 			var deck = tile.deck
+			tile.activated_at = clock
 			player.slam_to(deck.global_position,0,0,null,.52,215.,deck)
 		"rail":
 			if ride!=Vector2.INF:
@@ -269,6 +270,8 @@ func use_transport(player) -> bool:
 			if holes.size()<2:
 				return false
 			var dest: Vector2i = holes[(holes.find(tile.key)+maxi(1,holes.size()/2))%holes.size()]
+			tile.activated_at = clock
+			tiles[dest].activated_at = clock
 			director._relocate(center(dest))
 			player._say("UNDERGROUND","pink")
 		_:
@@ -329,11 +332,15 @@ func _draw():
 
 func _draw_overlay():
 	for tile in tiles.values():
-		if tile.kind!="steam" and tile.burn<=clock and tile.charge<=clock:
+		var launching: bool = tile.kind=="vent" and clock-tile.get("activated_at",-10.)<.52
+		if not launching and tile.kind!="steam" and tile.burn<=clock and tile.charge<=clock:
 			continue
 		var pos: Vector2 = center(tile.key)-Vector2.DOWN*tile.lift
 		if get_viewport_rect().grow(300).has_point(get_global_transform_with_canvas()*pos):
-			Paint.plume(overlay,tile,pos,clock)
+			if launching:
+				Paint.Utilities.launch(overlay,pos,clock-tile.activated_at)
+			else:
+				Paint.plume(overlay,tile,pos,clock)
 	if prompt!="":
 		var font := ThemeDB.fallback_font
 		var p := caption_at-Vector2(190,0)

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="300" viewBox="-140 -70 280 150">
+  <defs>
+    <linearGradient id="steel" x2=".46" y2=".97">
+      <stop stop-color="#a3b6c7"/><stop offset=".27" stop-color="#576781"/>
+      <stop offset=".54" stop-color="#28344f"/><stop offset=".93" stop-color="#677f97"/>
+    </linearGradient>
+    <linearGradient id="well" x2="0" y2="1">
+      <stop stop-color="#04071b"/><stop offset=".7" stop-color="#113354"/>
+      <stop offset="1" stop-color="#20bbb9"/>
+    </linearGradient>
+  </defs>
+  <path d="M-136-6L-18-65H18L136-6V16L18 75H-18L-136 16Z" fill="#080b1c" stroke="#080b1c" stroke-width="4"/>
+  <path d="M-132 0V12L-18 69H18L132 12V0" fill="#223453"/>
+  <path d="M-132 0V12L-18 69V53M18 53V69L132 12V0" fill="#172037"/>
+  <path d="M-132-7L-18-64H18L132-7V7L18 64H-18L-132 7Z" stroke="#0a0e21" stroke-width="4" fill="url(#steel)"/>
+  <path d="M-129-6L-17-62H17L129-6M-129 6L-17 62H17L129 6" stroke="#adbed1" stroke-width="2" fill="none"/>
+  <path d="M-117-3L-15-54H15L117-3V3L15 54H-15L-117 3Z" fill="#151f35" stroke="#0b0e22" stroke-width="3"/>
+  <ellipse rx="94" ry="47" fill="#080e21" stroke="#607e99" stroke-width="3"/>
+  <ellipse rx="85" ry="42.5" fill="url(#well)" stroke="#48d4e7" stroke-width="3"/>
+  <path d="M-108 14L-48 44M108 14L48 44M-108-14L-48-44M108-14L48-44" stroke="#050d20" stroke-width="10"/>
+  <path d="M-107 14L-75 30M107 14L75 30M-107-14L-75-30M107-14L75-30" stroke="#69fcff" stroke-width="5"/>
+  <path d="M-70 34l6-3M-62 38l6-3M-54 42l6-3M70 34l-6-3M62 38l-6-3M54 42l-6-3M-70-34l6 3M-62-38l6 3M-54-42l6 3M70-34l-6 3M62-38l-6 3M54-42l-6 3" stroke="#ffbc38" stroke-width="4"/>
+  <path d="M-129 0h13M116 0h13M-14-57h28M-14 57h28" stroke="#0a1024" stroke-width="7"/>
+  <path d="M-126-1h6M120-1h6M-11-58h4M7-58h4M-11 56h4M7 56h4" stroke="#a5bbce" stroke-width="3"/>
+  <path d="M-115 18l24 12M115 18L91 30M-67 42l24 12M67 42L43 54" stroke="#3991ad" stroke-width="3"/>
+</svg>

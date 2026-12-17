@@ -1,5 +1,6 @@
 extends RefCounted
 const Grind = preload("res://scripts/map/grind_rail.gd")
+const Utilities = preload("res://scripts/map/street_utilities.gd")
 ## Pavement art uses the same 2:1 floor projection as the collision grid.
 const INK := Color("10132a")
 const COLORS := {"water":"27c8ff","oil":"bd8bff","ice":"b1faff","steam":"aacada",
@@ -11,6 +12,13 @@ const RIM := [Vector2(-150,0),Vector2(0,-75),Vector2(150,0),Vector2(0,75),Vector
 
 static func floor_tile(c: Node2D, t: Dictionary, p: Vector2, time: float, warn: bool):
 	var k: String = t.kind
+	if k=="hole" or k=="vent":
+		var age: float = time-t.get("activated_at",-10.)
+		if k=="hole":
+			Utilities.manhole(c,p,time,age)
+		else:
+			Utilities.vent(c,p,time,age)
+		return
 	var tint := Color(COLORS[k])
 	var live: bool = t.charge>time or t.burn>time
 	var pulse := .5+.5*sin(15*time)
@@ -77,20 +85,12 @@ static func floor_tile(c: Node2D, t: Dictionary, p: Vector2, time: float, warn: 
 				var angle := i*1.57+time*(i+1)
 				c.draw_arc(Vector2.ZERO,22+i*21,angle,angle+4.9,48,tint,5,true)
 			c.draw_circle(Vector2.ZERO,15,Color.WHITE)
-		"steam","vent","hole":
+		"steam":
 			c.draw_circle(Vector2.ZERO,88,INK)
 			c.draw_circle(Vector2.ZERO,87,tint,false,5,true)
 			for i in range(-4,5):
 				var half := sqrt(74.*74.-i*i*225.)
 				c.draw_line(Vector2(-half,i*15),Vector2(half,i*15),Color(tint,.55),6,true)
-			if k=="hole":
-				c.draw_circle(Vector2.ZERO,56,INK)
-				for i in 3:
-					c.draw_line(Vector2(-25,i*23-28),Vector2(25,i*23-28),tint,6,true)
-			elif k=="vent":
-				for i in 3:
-					var a := Vector2(0,65-i*45-fmod(time*85,45))
-					c.draw_polyline([a+Vector2(-42,19),a-Vector2(0,8),a+Vector2(42,19)],tint,9,true)
 		"heat","shock":
 			for i in range(-3,4):
 				var w := 113-absi(i)*25

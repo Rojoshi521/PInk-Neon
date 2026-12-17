@@ -122,6 +122,7 @@ func _run():
 	if landing_tile:
 		d._relocate(Terrain.center(landing_tile.key))
 		check(field.use_transport(p),"Air launch rejected")
+		check(landing_tile.get("activated_at")==field.clock,"Vent did not start its launch animation")
 		for i in 60:
 			await physics_frame
 		check(p.on_piece==landing_tile.deck and p.height>0,"Vent missed the roof")
@@ -137,6 +138,8 @@ func _run():
 	if field.holes.size()>=2:
 		d._relocate(Terrain.center(field.holes[0]))
 		check(field.use_transport(p) and Terrain.key_at(p.global_position)!=field.holes[0],"No manhole travel")
+		for key in [field.holes[0],Terrain.key_at(p.global_position)]:
+			check(field.tiles[key].get("activated_at")==field.clock,"Manhole failed to open at "+str(key))
 	var start := Vector2i(9,3)
 	var pos := Terrain.center(start)
 	d._relocate(pos)

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="248" viewBox="-120 -62 240 124">
+  <defs>
+    <linearGradient id="iron" x2=".32" y2="1">
+      <stop stop-color="#9e9bb0"/><stop offset=".26" stop-color="#4c526d"/>
+      <stop offset=".62" stop-color="#292939"/><stop offset="1" stop-color="#625568"/>
+    </linearGradient>
+    <linearGradient id="shaft" x2="0" y2="1">
+      <stop stop-color="#af4724"/><stop offset=".34" stop-color="#421b27"/><stop offset=".8" stop-color="#090b1a"/>
+    </linearGradient>
+  </defs>
+  <ellipse cy="3" rx="117" ry="58" fill="#080919" opacity=".7"/>
+  <ellipse rx="111" ry="55" fill="url(#iron)" stroke="#090a19" stroke-width="5"/>
+  <ellipse rx="101" ry="50" stroke="#121328" stroke-width="2" fill="none"/>
+  <ellipse rx="96" ry="48" fill="#090b18" stroke="#151326" stroke-width="3"/>
+  <ellipse rx="81" ry="40" fill="url(#shaft)" stroke="#e16a26" stroke-width="2"/>
+  <path d="M-74 11Q-81-28 0-28T74 11M-64 21Q-63-10 0-10T64 21" fill="none" stroke="#1a1123" stroke-width="5"/>
+  <ellipse cy="19" rx="53" ry="19" fill="#060818"/>
+  <path d="M18-36L17 12M54-27L47 18M18-27L53-19M18-14L51-6M18-1L49 7M17 11L47 18" stroke="#130f1d" stroke-width="8" fill="none"/>
+  <path d="M18-36L17 12M54-27L47 18" stroke="#875547" stroke-width="4"/>
+  <path d="M18-28L53-20M18-15L51-7M18-2L49 6M17 10L47 17" stroke="#f8a852" stroke-width="4"/>
+  <path d="M-100-17L-91-18M-55-46L-50-41M55-46L50-41M100-17L91-18M-100 17L-91 18M-55 46L-50 41M55 46L50 41M100 17L91 18" stroke="#131323" stroke-width="5"/>
+  <path d="M-96 15h4M-53 42h4M49 42h4M92 15h4M-96-19h4M-53-44h4M49-44h4M92-19h4" stroke="#dbbe98" stroke-width="2"/>
+</svg>
