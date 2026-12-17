@@ -5,6 +5,7 @@ shader_type canvas_item;
 uniform bool enamel = true;
 uniform bool paper = true;
 uniform bool fixture = false;
+uniform bool strip_light = false;
 uniform vec4 tube : source_color = vec4(1.0,0.12,0.55,1.0);
 uniform float power = 1.0;
 // A few diagonal objects on the strip sheet share their bounding boxes
@@ -65,7 +66,11 @@ vec3 finish(vec3 rgb) {
 }
 
 void fragment() {
-	if (paper) {
+	if (mirrored_sign && !paper) {
+		bool ink = false;
+		vec2 p = readable_sign(UV / TEXTURE_PIXEL_SIZE, sign_band, .5, ink);
+		COLOR = tint * texture(TEXTURE,p * TEXTURE_PIXEL_SIZE);
+	} else if (paper) {
 		vec2 dx = dFdx(UV)*0.25;
 		vec2 dy = dFdy(UV)*0.25;
 		vec2 px = UV / TEXTURE_PIXEL_SIZE;
@@ -103,6 +108,12 @@ void fragment() {
 		}
 		vec3 rgb = c.rgb / max(c.a,0.001);
 		COLOR = tint * vec4(enamel && !fixture && !ink ? finish(rgb) : rgb, c.a);
+	} else if (strip_light) {
+		// Only the pink phosphor and white core carry the current lamp hue.
+		vec3 c = texture(TEXTURE, UV).rgb;
+		float glass = smoothstep(.06,.45,c.r - c.g) + smoothstep(.65,.95,c.g);
+		vec3 light = tube.rgb * 1.2 + vec3(.52 * c.g * c.g);
+		COLOR.rgb = tint.rgb * mix(c, mix(vec3(.14,.13,.22),light,power), min(glass,1.));
 	} else if (fixture) {
 		vec3 c = texture(TEXTURE, UV).rgb;
 		vec2 px = UV / TEXTURE_PIXEL_SIZE;

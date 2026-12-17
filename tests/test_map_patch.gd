@@ -28,6 +28,14 @@ func _run():
 		var street := Builder.from_cell(Expansion.DB.get_cell(theme+"/0000"))
 		var plan := Builder.resolve_cell(street,street.cells[0].id)
 		for prop in plan.props:
+			# Pattern lights can span a lane. Their damage target is an Area2D
+			# and must never add a movement collider to the fixture itself.
+			if prop[0] in Builder.CellBuilder.Patterns.NAMES:
+				var fixture := Builder.CellBuilder.PatternLight.new()
+				fixture.setup(prop, 0)
+				check(fixture.get_shape_owners().is_empty(),"Solid light "+prop[0]+" in "+theme)
+				fixture.free()
+				continue
 			check(not Builder.in_lane(Vector2i(roundi(prop[1]),roundi(prop[2]))),"Blocked street "+theme)
 		terrain.plan(street,Vector2i.ZERO,4545)
 		for tile in street.terrain_plan:

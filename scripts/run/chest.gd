@@ -25,7 +25,10 @@ func _ready() -> void:
 	if exit_only:
 		_drop = 0.
 		return
-	_sprite = City.sprite("chip", height_px * .94, Vector2(.5,.9))
+	# Keep the collectible distinct from the workshop's chip cargo.
+	_sprite = Sprite2D.new()
+	_sprite.name = "Sprite"
+	City.atlas_skin(_sprite, "chip", height_px * .94, Vector2(.5,.9))
 	add_child(_sprite)
 	_light = PointLight2D.new()
 	var g := GradientTexture2D.new()

@@ -125,48 +125,11 @@ static func _sprite_base(sprite: Sprite2D, key: String) -> PackedVector2Array:
 		result.append(sprite.transform * (rect.position + rect.size * uv))
 	return result
 
-## Whole buildings (art pixels, from tools/build_alley.ps1): the walls' base (left, front,
-## right corners), the stairs (bottom edge on the floor, top edge as drawn), the landing as drawn
-## and how far up it is.
-const BUILDINGS := {
-	"bldg_fire_escape": {"body": [Vector2(125, 875), Vector2(455, 1040), Vector2(1075, 730)],
-		"bottom": [Vector2(650, 945), Vector2(770, 1000)], "top": [Vector2(845, 612), Vector2(945, 662)],
-		"landing": [Vector2(830, 600), Vector2(1025, 520), Vector2(1185, 595), Vector2(990, 680)], "height": 245.0},
-	"bldg_balcony": {"body": [Vector2(260, 974), Vector2(465, 1070), Vector2(1060, 838)],
-		"bottom": [Vector2(130, 1058), Vector2(262, 1092)], "top": [Vector2(345, 752), Vector2(455, 787)],
-		"landing": [Vector2(346, 751), Vector2(362, 726), Vector2(995, 612), Vector2(1005, 655), Vector2(462, 800), Vector2(456, 786)], "height": 205.0},
-	"bldg_rooftop_deck": {"body": [Vector2(45, 925), Vector2(520, 1055), Vector2(830, 895)],
-		"bottom": [Vector2(1062, 962), Vector2(1160, 930)], "top": [Vector2(925, 680), Vector2(995, 660)],
-		"landing": [Vector2(835, 570), Vector2(1010, 472), Vector2(1212, 537), Vector2(1000, 660), Vector2(925, 676), Vector2(835, 690)], "height": 202.0},
-	"bldg_garage": {"body": [Vector2(70, 965), Vector2(550, 1055), Vector2(1010, 830)],
-		"bottom": [Vector2(858, 1072), Vector2(972, 1084)], "top": [Vector2(999, 817), Vector2(1085, 827)],
-		"landing": [Vector2(602, 782), Vector2(1010, 692), Vector2(1210, 760), Vector2(880, 882)], "height": 193.0},
-}
-## Pieces you walk up (from tools/build_alley.ps1): ground outline and climb low/high points as
-## fractions of the art, height in screen pixels at the scale the Alley used.
-const CLIMBS := {
-	"loading_dock": {"scale": 0.6, "outline": [Vector2(0.01, 0.89), Vector2(0.2, 0.99), Vector2(0.68, 0.95), Vector2(0.97, 0.8), Vector2(0.55, 0.6), Vector2(0.25, 0.75)],
-		"low": Vector2(0.105, 0.94), "high": Vector2(0.37, 0.82), "height": 135.0},
-	"metal_stairs": {"scale": 0.42, "outline": [Vector2(0.02, 0.86), Vector2(0.3, 0.98), Vector2(0.52, 0.97), Vector2(0.92, 0.78), Vector2(0.78, 0.68), Vector2(0.2, 0.78)],
-		"low": Vector2(0.18, 0.9), "high": Vector2(0.48, 0.88), "height": 350.0},
-	"ramp": {"scale": 0.36, "outline": [Vector2(0.01, 0.78), Vector2(0.38, 0.97), Vector2(0.98, 0.65), Vector2(0.61, 0.46)],
-		"low": Vector2(0.195, 0.875), "high": Vector2(0.555, 0.683), "height": 110.0},
-	"concrete_stairs": {"scale": 0.36, "outline": [Vector2(0.0, 0.75), Vector2(0.4, 0.98), Vector2(0.99, 0.65), Vector2(0.59, 0.42)],
-		"low": Vector2(0.318, 0.799), "high": Vector2(0.613, 0.634), "height": 145.0},
-}
-## Overhead pieces you walk under: only these parts stand on the floor (art pixels).
-const OVERHEAD := {
-	"walkway_bridge": [
-		[Vector2(5, 1010), Vector2(150, 1080), Vector2(262, 1040), Vector2(110, 962)],        # the stairs
-		[Vector2(298, 1045), Vector2(385, 1105), Vector2(472, 1050), Vector2(385, 995)],      # left pillar
-		[Vector2(1008, 740), Vector2(1095, 805), Vector2(1182, 745), Vector2(1095, 690)],     # right pillar
-	],
-}
-## Gutted rooms: the floor's front, left and right corners (fractions of the art, as in
-## tools/build_alley.ps1) and how far back the walkable floor goes (the rest is furniture and walls).
-const ROOM_FRONT := Vector2(0.5, 0.935)
-const ROOM_LEFT := Vector2(0.06, 0.71)
-const ROOM_RIGHT := Vector2(0.94, 0.71)
+## The outline, pillar feet and climb endpoints come from the projected
+## sprite geometry. No second set of manually measured pixel positions.
+const BUILDINGS := ["bldg_fire_escape","bldg_balcony","bldg_rooftop_deck","bldg_garage"]
+const CLIMBS := ["loading_dock","metal_stairs","ramp","concrete_stairs"]
+const OVERHEAD := ["walkway_bridge"]
 const ROOM_FLOOR_DEPTH := 0.82
 
 static var _cache := {}
@@ -445,9 +408,19 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 		if COVER_PROPS.has(what):
 			if not LIGHT_PROPS.has(what):
 				City.cover(node, what, cell.id)
+				var cover := node.get_node("Sprite") as Sprite2D
+				if cover.has_meta("model") and what != "Barrel":
+					var base := _model_base(cover)
+					node.get_node("Footprint").polygon = base
+					node.get_node("Shadow").polygon = base
+					var hit := node.get_node("Hitbox/Shape") as CollisionPolygon2D
+					var points := base.duplicate()
+					for p in base:
+						points.append(p + Vector2(0, _sprite_top(cover) - base[0].y))
+					hit.polygon = Geometry2D.convex_hull(points)
 				if pr[4]:
-					var sprite := node.get_node("Sprite") as Sprite2D
-					sprite.flip_h = not sprite.flip_h
+					cover.flip_h = not cover.flip_h
+					cover.offset.x *= -1
 					node.get_node("Shadow").scale.x *= -1
 					for shape in node.find_children("*", "CollisionPolygon2D", true, false):
 						shape.polygon = _flip_x(shape.polygon)
@@ -487,7 +460,7 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 		info.errors.append("unknown prop " + what)
 		return
 	var tex: Texture2D
-	if not City.RESKINS.has(file):
+	if not City.MODELS.has_meta(City.model_key(file)) and not City.ALIASES.has(file):
 		tex = _load(path) as Texture2D
 		if tex == null:
 			info.errors.append("missing art " + path)
@@ -497,11 +470,11 @@ static func _place(cell: Dictionary, pr: Array, n: int, root: Node2D, decals: No
 		return
 	var art := Art.new(path, tex, ArtShapes.SHAPES[path], float(pr[3]), bool(pr[4]))
 	if BUILDINGS.has(file):
-		_building(cell, art, BUILDINGS[file], at, n, root, info)
+		_building(cell, art, at, n, root, info)
 	elif CLIMBS.has(file):
-		_climb(cell, art, CLIMBS[file], at, n, root, info)
+		_climb(cell, art, at, n, root, info)
 	elif OVERHEAD.has(file):
-		_overhead(cell, art, OVERHEAD[file], at, n, root, info)
+		_overhead(cell, art, at, n, root, info)
 	elif file.begins_with("room_"):
 		_room(cell, art, at, n, root, info)
 	elif _is_line(file):
@@ -540,14 +513,16 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	var foot := PackedVector2Array()
 	for p in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
 		foot.append(tile_pos(p.x * span.x, p.y * span.y))
-	# Variants keep the original building's base and hitbox height.
+	# Legacy atlas variants use the source height. Models scale uniformly.
 	var rect: Rect2 = City.Atlas.REGIONS[source][1]
 	var s := Sprite2D.new()
 	s.name = "Sprite"
 	s.flip_h = pr.size() > 6 and pr[6]
 	City.skin(s, key, pr[3], pr[5], pr[3] * rect.size.y / rect.size.x)
 	body.add_child(s)
-	if BASES.has(key):
+	if s.has_meta("model"):
+		foot = _model_base(s)
+	elif BASES.has(key):
 		foot = _sprite_base(s, key)
 	elif key.begins_with("station_"):
 		# The two deck edges span 240 of the 256 drawing units.
@@ -581,12 +556,51 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 			decal.flip_h = not decal.flip_h
 
 
+static func _layout(s: Sprite2D) -> Dictionary:
+	var shapes: Dictionary = City.MODELS.get_meta(s.get_meta("model")).layout
+	var transform := s.transform
+	if s.flip_h:
+		transform.x *= -1.
+	var result := {}
+	for name in shapes:
+		result[name] = transform*shapes[name]
+	return result
+
+
+static func city_span(prop: Array) -> Vector2:
+	var key: String = prop[0].trim_prefix("city:")
+	if City.MODELS.has_meta(key):
+		return City.base_size(key, prop[3], prop.size() > 6 and prop[6]) / TILE_W
+	return prop[4]
+
+
+static func _sprite_top(sprite: Sprite2D) -> float:
+	return sprite.get_rect().position.y * sprite.scale.y
+
+
+static func _model_base(s: Sprite2D) -> PackedVector2Array:
+	var key: String = s.get_meta("model")
+	var width: float = City.MODELS.get_meta(key).span*s.scale.x
+	var half := City.base_size(key,width,s.flip_h)*.5
+	var poly := PackedVector2Array()
+	for p in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		poly.append(tile_pos(p.x*half.x/TILE_W,p.y*half.y/TILE_W))
+	return poly
+
+
 # A solid piece: footprint from the art's base (left, front, right corners), pulled in a little.
 static func _solid(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary, file: String) -> void:
 	var body := _body(file.to_pascal_case() + str(n), at, art, root)
-	var key: String = City.RESKINS[file][0] if City.RESKINS.has(file) else file
+	var key := City.model_key(file)
 	var foot: PackedVector2Array
-	if BASES.has(key):
+	if key in ["walls_05", "junction", "corner_walk"]:
+		var arms := _layout(body.get_node("Sprite"))
+		_add_solid_shapes(cell,body,arms.values(),art.top_local(),at,file,info)
+		info.cover += 1
+		return
+	elif body.get_node("Sprite").has_meta("model"):
+		foot = _model_base(body.get_node("Sprite"))
+	elif BASES.has(key):
 		foot = _sprite_base(body.get_node("Sprite"), key)
 	else:
 		foot = art.lump_footprint()
@@ -602,17 +616,15 @@ static func _line(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D,
 	var file := art.path.get_file().get_basename()
 	var t := LINE_THICKNESS / 2.0
 	var polys := []
-	var here := tile_of(at)
 	var body := _body(file.to_pascal_case() + str(n), at, art, root)
-	var key: String = City.RESKINS[file][0] if City.RESKINS.has(file) else file
+	var key := City.model_key(file)
 	var local_polys := []
-	if BASES.has(key):
+	if file in CORNER_WALLS:
+		local_polys = _layout(body.get_node("Sprite")).values()
+	elif body.get_node("Sprite").has_meta("model"):
+		local_polys.append(_model_base(body.get_node("Sprite")))
+	elif BASES.has(key):
 		local_polys.append(_sprite_base(body.get_node("Sprite"), key))
-	elif CORNER_WALLS.has(file):
-		# an inside corner: two arms from the corner it's placed on, along both back edges
-		var arm := art.w * art.scale * 0.5 / TILE_W
-		polys.append(PackedVector2Array([here + Vector2(-t, -t), here + Vector2(t, -t), here + Vector2(t, arm), here + Vector2(-t, arm)]))
-		polys.append(PackedVector2Array([here + Vector2(-t, -t), here + Vector2(arm, -t), here + Vector2(arm, t), here + Vector2(-t, t)]))
 	else:
 		polys.append(_line_strip(art, at, t))
 	for poly in polys:
@@ -649,28 +661,20 @@ static func _line_strip(art: Art, at: Vector2, t: float) -> PackedVector2Array:
 
 
 # A whole building: solid walls, plus stairs and a landing you can walk up.
-static func _building(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
-	var b: Array = lay.body
-	var body_px := [b[0], b[1], b[2], b[0] + b[2] - b[1]]
-	var foot := PackedVector2Array()
-	for p in body_px:
-		foot.append(art.local(p))
+static func _building(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
 	var file := art.path.get_file().get_basename()
 	var node := _body(file.to_pascal_case() + str(n), at, art, root)
-	_add_solid_shapes(cell, node, [foot], art.top_local(), at, file, info)
+	var lay := _layout(node.get_node("Sprite"))
+	_add_solid_shapes(cell,node,[lay.body],art.top_local(),at,file,info)
 	info.cover += 1
-	var h: float = lay.height
-	var stairs := PackedVector2Array([art.local(lay.bottom[0]) + at, art.local(lay.bottom[1]) + at,
-		art.local(lay.top[1] + Vector2(0, h)) + at, art.local(lay.top[0] + Vector2(0, h)) + at])
-	var flat := PackedVector2Array()
-	for p in lay.landing:
-		flat.append(art.local(p + Vector2(0, h)) + at)
+	var stairs := PackedVector2Array([lay.bottom[0]+at,lay.bottom[1]+at,lay.top[1]+at,lay.top[0]+at])
+	var flat: PackedVector2Array = Transform2D(0,at)*lay.landing
 	var w = WalkableScript.new()
 	w.name = "Stairs%d" % n
 	w.supports.append(node)
 	w.stairs_outline = stairs
 	w.flat_outline = flat
-	w.height = h * art.scale
+	w.height = lay.rise[0].y-lay.rise[1].y
 	w.clip_to = outline(cell.size)
 	root.add_child(w)
 	info.walkables += 1
@@ -684,7 +688,7 @@ static func _building(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, 
 	# themselves)
 	var imax := -INF
 	var jmax := -INF
-	for p in foot:
+	for p in lay.body:
 		var t := tile_of(at + p)
 		imax = maxf(imax, t.x)
 		jmax = maxf(jmax, t.y)
@@ -711,12 +715,12 @@ static func _building(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, 
 
 
 # A ramp, dock or stairs: henchmen bump into it, the player walks up it.
-static func _climb(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
-	var outline_local := PackedVector2Array()
-	for f in lay.outline:
-		outline_local.append(art.local(art.frac(f)))
+static func _climb(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
 	var file := art.path.get_file().get_basename()
 	var body := _body(file.to_pascal_case() + str(n), at, art, root)
+	var sprite := body.get_node("Sprite") as Sprite2D
+	var outline_local := _model_base(sprite)
+	var path: PackedVector2Array = _layout(sprite).path
 	body.collision_layer = 4
 	var c := _centroid(outline_local)
 	var shrunk := PackedVector2Array()
@@ -734,9 +738,9 @@ static func _climb(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: 
 	var w = WalkableScript.new()
 	w.name = "Walkable"
 	w.outline = outline_local
-	w.low_point = art.local(art.frac(lay.low))
-	w.high_point = art.local(art.frac(lay.high))
-	w.height = float(lay.height) * art.scale / float(lay.scale)
+	w.low_point = path[0]
+	w.high_point = path[1]
+	w.height = path[1].y-path[2].y
 	var clip := PackedVector2Array()
 	for p in outline(cell.size):
 		clip.append(p - at)
@@ -747,28 +751,22 @@ static func _climb(cell: Dictionary, art: Art, lay: Dictionary, at: Vector2, n: 
 
 
 # Something you walk under: only its feet are solid.
-static func _overhead(cell: Dictionary, art: Art, feet: Array, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
+static func _overhead(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
 	var file := art.path.get_file().get_basename()
 	var body := _body(file.to_pascal_case() + str(n), at, art, root)
-	var polys := []
-	for f in feet:
-		var poly := PackedVector2Array()
-		for p in f:
-			poly.append(art.local(p))
-		polys.append(poly)
+	var lay := _layout(body.get_node("Sprite"))
+	lay.erase("path")
+	var polys := lay.values()
 	_add_solid_shapes(cell, body, polys, art.top_local(), at, file, info, false)
 	info.cover += 1
 
 
 # A gutted room in the back corner: its back walls and furniture block the cell's two back sides.
 static func _room(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary) -> void:
-	var front := art.local(art.frac(ROOM_FRONT)) + at
-	var left := art.local(art.frac(ROOM_LEFT)) + at
-	var right := art.local(art.frac(ROOM_RIGHT)) + at
-	if art.flip:
-		var swap := left
-		left = right
-		right = swap
+	var half := art.w*art.scale*.5
+	var front := at+Vector2(0,half*.5)
+	var left := at+Vector2(-half,0)
+	var right := at+Vector2(half,0)
 	# where the furniture starts along each back wall, in tiles
 	var a_line := tile_of(front + (left - front) * ROOM_FLOOR_DEPTH)
 	var b_line := tile_of(front + (right - front) * ROOM_FLOOR_DEPTH)
@@ -824,7 +822,7 @@ static func _body(name: String, at: Vector2, art: Art, root: Node2D) -> StaticBo
 	var s := art.sprite()
 	s.name = "Sprite"
 	body.add_child(s)
-	City.structure(body, s, art.path.get_file().get_basename(), art.w * art.scale, art.flip)
+	City.structure(body, s, art.path.get_file().get_basename(), art.w * art.scale)
 	root.add_child(body)
 	return body
 
@@ -833,6 +831,9 @@ static func _body(name: String, at: Vector2, art: Art, root: Node2D) -> StaticBo
 # up to the top of the art.
 static func _add_solid_shapes(cell: Dictionary, body: StaticBody2D, polys: Array, top: float, at: Vector2,
 		label: String, info: Dictionary, raise := true) -> void:
+	var sprite := body.get_node_or_null("Sprite") as Sprite2D
+	if sprite and sprite.has_meta("model"):
+		top = _sprite_top(sprite)
 	var made := 0
 	for poly in polys:
 		_note_overhang(cell, poly, at, label, info)

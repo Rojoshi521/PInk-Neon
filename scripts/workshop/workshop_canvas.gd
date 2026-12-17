@@ -260,7 +260,7 @@ func _point(t: Vector2) -> Vector2:
 	# Keep the visible base and the unclipped collision together at the rim.
 	if key.begins_with("city:"):
 		var pr: Array = cell.props[selected] if selected >= 0 else _brush_prop()
-		var half: Vector2 = pr[4] * .5
+		var half := CB.city_span(pr) * .5
 		return t.clamp(half-Vector2(.5,.5), Vector2(cell.size)-Vector2(.5,.5)-half)
 	return t.clamp(Vector2(-.5,-.5), Vector2(cell.size) - Vector2(.5,.5))
 

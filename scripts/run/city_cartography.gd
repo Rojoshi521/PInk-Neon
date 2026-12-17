@@ -233,7 +233,7 @@ func preview_cover(cell: Dictionary, origin: Vector2, level: int):
 			span = CB.Kit.footprint(key,prop[4])
 			title = CB.Kit.PARTS[key.trim_prefix("kit:")][0]
 		elif key.begins_with("city:") and not details.Stations.kind(key):
-			span = prop[4]
+			span = CB.city_span(prop)
 			title = key.trim_prefix("city:").capitalize()
 		else:
 			continue

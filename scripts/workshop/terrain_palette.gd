@@ -17,8 +17,7 @@ const FAVORITES := ["floor:paving", "floor:lane", "floor:pink", "Streetlamp", "B
 	"kit:stall", "kit:case", "kit:divider", "kit:cooler", "rise:ramp2", "rise:plaza2",
 	"city:coupe", "city:dumpster", "city:vending", "detail:grass", "detail:petals", "detail:cone"]
 const LIGHT_ART := {"Streetlamp":"lamp", "Betty":"beacon", "HalfWall":"jersey", "FloorLight":"strip",
-	"LampOff":"lamp", "Dumpster":"dumpster", "Barrel":"drum", "Boxes":"boxes",
-	"ElectricalBox":"cabinet", "Barrier":"jersey"}
+	"LampOff":"lamp"}
 const LABELS := {"Halo":"Halo lamp","Flood":"Floodlight","Twin":"Twin lamps","Pylon":"Neon pylon","Arc":"Arc lamp","Spot":"Spotlight","Betty":"Beacon", "HalfWall":"Light wall", "LampOff":"Broken lamp",
 	"city:noodles":"Noodle shop", "city:striped":"Striped curb", "city:sakura":"Cherry tree",
 	"city:lamp":"Lamp prop", "city:beacon":"Beacon prop", "city:strip":"Strip prop"}
@@ -139,11 +138,13 @@ static func thumbnail(key: String) -> Node2D:
 		t.scale = Vector2.ONE * .35
 		t.self_modulate = Color(1.65, 1.65, 1.65)
 		return t
-	var art: String = LIGHT_ART.get(key, key.get_slice(":", 1))
+	var art: String = LIGHT_ART.get(key, City.COVER.get(key, key.get_slice(":", 1)))
 	if City.FIXTURES.has(key):
 		art = City.FIXTURES[key][0]
 	if key.begins_with("t:") or key.begins_with("p:"):
-		art = City.RESKINS.get(key.substr(2).get_file(), [""])[0]
+		art = City.model_key(key.substr(2).get_file())
+		if not City.MODELS.has_meta(art) and not City.Atlas.REGIONS.has(art):
+			art = ""
 	var s: Sprite2D
 	if art.is_empty():
 		var folder := "res://art/tiles/" if key.begins_with("t:") else "res://art/props/"
@@ -152,6 +153,7 @@ static func thumbnail(key: String) -> Node2D:
 		s.texture = load(folder + key.substr(2) + ".png")
 	else:
 		s = City.sprite(art, 90, Vector2(.5,.5))
+		s.offset = Vector2.ZERO
 	var bounds := s.get_rect().size
 	s.scale = Vector2.ONE * minf(90.0 / bounds.x, 75.0 / bounds.y)
 	return s
