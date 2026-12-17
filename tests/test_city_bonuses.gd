@@ -196,6 +196,8 @@ func _run():
 	await d._on_chips_picked([],0)
 	var pp = d.picker
 	var at: Vector2i = pp.selected
+	check(pp.sites.values().all(func(cards): return cards.size()==1),"One offer per site")
+	check(pp.sites.values().any(func(cards): return cards[0].unlocks.size()>0),"Starting street should offer a combo")
 	var plan: Array = pp.choices[0].terrain_plan.duplicate(true)
 	pp.select_site(pp.sites.keys().back())
 	pp.select_site(at)
@@ -205,7 +207,9 @@ func _run():
 	press(KEY_I)
 	check(pp.detail.visible and paused,"Inspect should pause")
 	press(KEY_RIGHT)
-	check(pp.detail.index==1 and pp.selected==at,"Compare should keep the selected site")
+	check(pp.detail.visible and pp.selected!=at and pp.choices.size()==1,"Compare sites in detail view")
+	press(KEY_LEFT)
+	check(pp.selected==at and pp.choices[0].terrain_plan==plan,"Returning to a site keeps its offer")
 	press(KEY_1)
 	check(pp.detail.index==0 and paused,"Number key should inspect without placing")
 	if preview:

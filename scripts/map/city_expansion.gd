@@ -23,19 +23,27 @@ static func offer_specials(layout, sites: Dictionary, rng: RandomNumberGenerator
 			arcade = true
 	var rest := allow_rest and rng.randf() < .1
 	var offset := rng.randi_range(0,TYPES.size()-1)
-	for at in sites:
-		var cards: Array = sites[at]
-		if cards.size() < 2:
-			continue
+	# Reserve about one site in three for special footprints. Leave a standard
+	# route available even when the city has only a single compatible exit.
+	var remaining := mini(ceili(sites.size()/3.),sites.size()-1)
+	var candidates := sites.keys()
+	Builder._shuffle(candidates,rng)
+	for at in candidates:
+		if remaining<=0:
+			break
+		var base: Dictionary = sites[at][0]
 		var kind: String = "Sanctuary" if rest else TYPES[offset % TYPES.size()]
 		if kind == "Landmark" and arcade:
 			kind = "Corridor"
-		var card := make(layout,at,kind,cards[1].seed)
+		var card := make(layout,at,kind,base.seed)
 		if card.is_empty() and kind in ["Mega","Corridor","Intersection"]:
-			card = make(layout,at,"Risk and reward",cards[1].seed)
+			card = make(layout,at,"Risk and reward",base.seed)
 		if card.is_empty():
 			continue
-		cards[1] = card
+		if base.has("station") and kind!="Sanctuary" and DB.get_cell(card.cells[0].id).has("station_slot"):
+			card.station = base.station
+		sites[at][0] = card
+		remaining -= 1
 		arcade = arcade or kind == "Landmark"
 		if not rest:
 			offset += 1

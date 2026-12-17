@@ -1,6 +1,6 @@
 extends CanvasLayer
 const Metro = preload("res://scripts/metro_ui.gd")
-## Pick an open edge on the map, then one of the compatible cells.
+## Preview the fixed offer at an open edge, then confirm the build.
 signal picked(index: int)
 
 const Inspector = preload("res://scripts/run/cell_inspector.gd")
@@ -9,13 +9,20 @@ const CellDB = preload("res://scripts/map/cell_db.gd")
 const CellBuilder = preload("res://scripts/map/cell_builder.gd")
 const Expansion = preload("res://scripts/map/city_expansion.gd")
 const PieceBuilder = preload("res://scripts/map/piece_builder.gd")
-const THEME_COLORS := {
-	"district": Color(1.0, 0.49, 0.74),
-	"alley": Color(1.0, 0.45, 0.35), "street": Color(1.0, 0.3, 0.8), "yard": Color(1.0, 0.75, 0.3),
-	"roof": Color(0.5, 0.75, 1.0), "concrete": Color(0.8, 0.8, 0.85), "catwalk": Color(0.95, 0.55, 0.2),
-	"rooms": Color(0.75, 0.5, 1.0), "landmarks": Color(0.4, 1.0, 0.7),
-}
-const CARD := Vector2(380, 560)
+const Symbols = preload("res://scripts/run/city_symbols.gd")
+const MAP_AREA := Rect2(30,75,1026,498)
+var mini
+var _pen := preload("res://scripts/run/city_cartography.gd").new()
+var _blocks := {}
+var _patches := {}
+var _surfaces := {}
+var _levels := {}
+var _order := []
+var _world_center := Vector2.ZERO
+var _zoom := 1.
+const GOLD := Color("ffda60")
+const DIM := Color("c6c3e4")
+const CARD := Vector2(625,672)
 const PICTURE := Vector2i(352, 300)
 ## The part of a piece the picture shows (piece-local pixels): the 7 x 7 tiles and the tall art
 ## standing at the back.
@@ -33,7 +40,8 @@ var _map_panel := Control.new()
 var _centers := {}
 var _unit := 0.0
 var _hover = null
-const BASE := Vector2(1800,800)
+var _hover_terrain := ""
+const BASE := Vector2(1800,870)
 const MINT := Color("60efdb")
 const PINK := Color("ff67b3")
 var existing := {}  # Occupied grid coordinates and their four edge levels.
@@ -81,129 +89,87 @@ static func tags(piece: Dictionary) -> Array:
 
 
 class Card extends Control:
-	var piece: Dictionary = {}
-	var index := 0
+	const DETAILS := Rect2(24,586,212,62)
+	const BUILD := Rect2(252,586,349,62)
+	var piece: Dictionary
 	var picker: Node
-	var hover := false
-	var appear := 0.0
-	var picture: SubViewport = null
-	var tag_list: Array = []
-	var services: Array = []
+	var picture: SubViewport
+	var tag_list: Array
+	var services: Array
 	var terrain_names := ""
+	var hover := 0
 
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_STOP
-		mouse_entered.connect(MenuAudio.hover)
-		mouse_entered.connect(func(): hover = true)
-		mouse_exited.connect(func(): hover = false)
+	func _ready():
+		mouse_exited.connect(func(): _focus(0))
 
-	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			if event.button_index==MOUSE_BUTTON_RIGHT:
-				picker.inspect(index)
-			elif event.button_index==MOUSE_BUTTON_LEFT:
-				picker.choose(index)
-
-	func _process(delta: float) -> void:
-		appear = minf(1.0, appear + delta * 3.0)
+	func _focus(button: int):
+		if button==hover:
+			return
+		hover = button
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if hover else CURSOR_ARROW
+		if hover:
+			MenuAudio.hover()
 		queue_redraw()
 
-	func _draw() -> void:
+	func _gui_input(event: InputEvent):
+		if event is InputEventMouseMotion:
+			_focus(1 if DETAILS.has_point(event.position) else (2 if BUILD.has_point(event.position) else 0))
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_RIGHT:
+				picker.inspect(0)
+			elif event.button_index==MOUSE_BUTTON_LEFT:
+				if DETAILS.has_point(event.position):
+					picker.inspect(0)
+				elif BUILD.has_point(event.position):
+					picker.choose(0)
+
+	func _text(x: float, y: float, copy: String, px: int, color: Color, width := 573., align := HORIZONTAL_ALIGNMENT_LEFT):
 		var font := ThemeDB.fallback_font
-		var col: Color = picker.THEME_COLORS.get(piece.theme, Color.WHITE)
-		match piece.get("kind"):
-			"Risk and reward": col = Color("ff765e")
-			"Sanctuary": col = MINT
-			"Landmark": col = Color("ffda60")
-		if piece.has("rarity"):
-			col = Color(Rules.TIERS[piece.rarity][0])
-		var lift := -12.0 if hover else 0.0
-		var r := Rect2(Vector2(0, lift + (1.0 - appear) * 60.0), size)
-		var a := clampf(appear, 0.0, 1.0)
-		Metro.frame(self,r,8)
-		Metro.stop(self,r.position+Vector2(24,43),Metro.ROUTE[index%6],9)
-		draw_rect(r, Color(col, (1.0 if hover else 0.6) * a), false, 3.0)
-		var x0 := r.position.x
-		var y := r.position.y + 24.0
-		draw_string(font, Vector2(x0 + 14, y), "[%d]" % (index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.5 * a))
-		y += 22.0
+		var length := font.get_string_size(copy,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+		var fs := mini(px,floori(px*width/maxf(1.,length)))
+		draw_string(font,Vector2(x,y),copy,align,width,fs,color)
+
+	func _draw():
+		Metro.frame(self,Rect2(Vector2.ZERO,size),10)
+		var rarity: String = piece.get("rarity","Common")
+		var tint := Color(Rules.TIERS[rarity][0])
+		var location: String = piece.get("location",CellDB.THEMES[piece.theme][0])
 		var kind: String = piece.get("kind","Standard")
-		var title: String = CellDB.THEMES[piece.theme][0] if kind == "Standard" else kind.to_upper()
-		var subtitle := String(piece.layout).to_upper()
-		if piece.has("rarity"):
-			title = piece.location.to_upper() if kind=="Standard" else kind.to_upper()
-			subtitle = piece.rarity.to_upper() + "    /    " + (CellDB.THEMES[piece.theme][0] if kind=="Standard" else piece.location.to_upper())
-		_center(font,title,y,27,Color(col,a))
-		y += 24.0
-		_center(font,subtitle,y,16,Color(.92,.89,1,a))
-		y += 12.0
-		# the picture
-		var pr := Rect2(Vector2(x0 + (size.x - picker.PICTURE.x) / 2.0, y), Vector2(picker.PICTURE))
-		draw_rect(pr, Color(0.0, 0.0, 0.0, 0.6 * a))
+		var title := location if kind=="Standard" else kind+"  /  "+location
+		_text(26,52,title.to_upper(),33,Metro.WHITE,410)
+		_text(440,49,rarity.to_upper(),20,tint,160,HORIZONTAL_ALIGNMENT_RIGHT)
+		var picture_area := Rect2(24,73,577,260)
+		draw_rect(picture_area,Color("0b0919"))
+		draw_rect(picture_area,Color(tint,.38),false,2)
 		if picture:
-			draw_texture_rect(picture.get_texture(), pr, false, Color(1, 1, 1, a))
-		draw_rect(pr, Color(col, 0.35 * a), false, 1.0)
-		y = pr.end.y + 30.0
-		var message := " + ".join(services)
-		var effect: String = piece.layout
-		if piece.has("rarity"):
-			effect = Rules.tier_text(piece)
-			if piece.unlocks:
-				message = Rules.PAIRS[piece.unlocks[0]][2]
-				if piece.unlocks.size()>1:
-					message += "  (+%d)" % (piece.unlocks.size()-1)
-		if not message:
-			message = "   /   ".join(tag_list.map(func(t): return t[0]))
-		_center(font,terrain_names,y,18,Color(.94,.9,1,a))
-		_center(font,effect,y+28,18,Color(col,a))
-		_center(font,message,y+56,17,Color(MINT,a))
-		if not piece.has("site"):
-			return
-		var code := PieceBuilder.levels(piece)
-		_map(Vector2(96,y+111),code,a)
-		for row in 2:
-			var baseline := y+104+row*26
-			draw_string(font,Vector2(187,baseline),["BACK","FRONT"][row],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color(.82,.81,.94,a))
-			for side in 2:
-				var edge := 2-row*2+side
-				var level := int(code[edge])
-				var tint: Color = CellBuilder.Elevation.LIGHTS[level-1] if level else Color("aea7c6")
-				draw_string(font,Vector2(264+side*51,baseline),Inspector.entrance(piece,edge),HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color(tint,a))
-
-	func _map(center: Vector2, code: String, alpha: float) -> void:
-		var cells: Dictionary = picker.existing.duplicate()
-		cells[piece.site] = code
-		for part in piece.get("extensions",[]):
-			cells[part.site] = PieceBuilder.levels(part)
-		var positions := {}
-		var bounds := Rect2()
-		for spot in cells:
-			var v := Vector2(spot.x - spot.y, (spot.x + spot.y)*.5)
-			positions[spot] = v
-			bounds = bounds.expand(v)
-		var unit := minf(150.0 / (bounds.size.x + 2), 69.0 / (bounds.size.y + 1))
-		for spot in cells:
-			var p: Vector2 = center + (positions[spot] - bounds.get_center())*unit
-			var u := Vector2(unit,0)
-			var v := Vector2(0,unit*.5)
-			var ring := PackedVector2Array([p-u,p-v,p+u,p+v,p-u])
-			var fresh: bool = not picker.existing.has(spot)
-			draw_colored_polygon(ring.slice(0,4),Color("804166" if fresh else "272b44",alpha))
-			draw_polyline(ring,Color("ff69ad" if fresh else "686889",alpha),2 if fresh else 1,true)
-			for i in 4:
-				var level := int(cells[spot][i])
-				if level:
-					var dir: Vector2 = CellDB.Network.AXES[i]
-					var end := p + Vector2(dir.x-dir.y,(dir.x+dir.y)*.5)*unit*.5
-					draw_line(p,end,Color(CellBuilder.Elevation.LIGHTS[level-1],alpha),2,true)
-			if fresh:
-				draw_circle(p,3,Color(1,1,1,alpha))
-
-	func _center(font: Font, text: String, y: float, fs: int, c: Color) -> void:
-		var original := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
-		fs = mini(fs,floori(fs*348./maxf(1.,original)))
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2((size.x - w) / 2.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+			draw_texture_rect(picture.get_texture(),Rect2(136,53,352,300),false)
+		var blocks := Expansion.blocks(piece).size()
+		_text(39,105,"%d BLOCK%s" % [blocks,"S" if blocks>1 else ""],16,DIM)
+		_text(39,315,"L%d" % piece.base_level,17,DIM)
+		var effect := Rules.tier_text(piece) if piece.has("rarity") else String(piece.layout)
+		_text(26,373,effect,23,tint)
+		_text(26,407,"  /  ".join(services) if services else terrain_names,20,DIM)
+		draw_line(Vector2(25,428),Vector2(600,428),Color("49354f"),2)
+		var perks: Array = piece.get("unlocks",[])
+		if perks:
+			var step := mini(58,134/perks.size())
+			var y := 454
+			for key in perks:
+				var pair: Array = Rules.PAIRS[key]
+				var name := "Commercial chain" if key=="shops" else "%s + %s" % [pair[0],pair[1]]
+				if step>=54:
+					_text(26,y,"COMBO   /   "+name.to_upper(),18,PINK)
+					_text(26,y+26,pair[2],21,Metro.WHITE)
+				else:
+					_text(26,y,name+"   /   "+pair[2],19,PINK)
+				y += step
+		else:
+			_text(26,464,"TERRAIN" if services else "CELL FEATURES",18,MINT)
+			_text(26,499,terrain_names if services else "   /   ".join(tag_list.map(func(t): return t[0])),20,Metro.WHITE)
+		draw_rect(DETAILS,Color("583459") if hover==1 else Color("30243f"))
+		draw_rect(BUILD,Metro.WHITE if hover==2 else MINT)
+		_text(DETAILS.position.x,625,"I    DETAILS",21,Metro.WHITE,DETAILS.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(BUILD.position.x,625,"ENTER    BUILD",23,Metro.INK,BUILD.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _ready() -> void:
@@ -217,8 +183,8 @@ func _ready() -> void:
 	_board.size = BASE
 	_root.add_child(_board)
 	_board.draw.connect(_headings)
-	_map_panel.position = Vector2(22,153)
-	_map_panel.size = Vector2(495,560)
+	_map_panel.position = Vector2(24,109)
+	_map_panel.size = Vector2(1086,672)
 	_board.add_child(_map_panel)
 	detail.picker = self
 	detail.size = BASE
@@ -226,13 +192,11 @@ func _ready() -> void:
 	_board.add_child(detail)
 	_map_panel.draw.connect(_draw_map)
 	_map_panel.gui_input.connect(_map_input)
-	_map_panel.mouse_exited.connect(func(): _hover = null; _map_panel.queue_redraw())
+	_map_panel.mouse_exited.connect(func(): _hover = null; _hover_terrain = ""; _map_panel.queue_redraw())
 	_root.resized.connect(_fit)
 	_fit()
 	_layout_map()
-	if sites.is_empty():
-		_show_cards()
-	else:
+	if not sites.is_empty():
 		select_site(sites.keys()[0])
 
 
@@ -264,36 +228,28 @@ func _clear_cards() -> void:
 
 
 func _show_cards() -> void:
-	var n := choices.size()
-	var gap := 30.0
-	var total := n * CARD.x + (n - 1) * gap
-	# (no pictures without a screen: the simulated runs pick straight away)
-	var pictures := DisplayServer.get_name() != "headless"
-	for i in n:
-		var card := Card.new()
-		card.piece = choices[i]
-		card.index = i
-		card.picker = self
-		card.tag_list = tags(choices[i])
-		card.services = Inspector.machines(card.piece)
-		card.terrain_names = CellDB.get_cell(card.piece.cells[0].id).name
-		if generator and card.piece.has("rarity"):
-			generator.preview(card.piece,map_seed)
-			var types := Inspector.terrain(card.piece)
-			card.terrain_names = "  •  ".join(types.slice(0,3).map(func(k): return Inspector.LEGEND[k][0]))
-			if types.size()>3:
-				card.terrain_names += "  +%d" % (types.size()-3)
-			elif not types:
-				card.terrain_names = "Clear floor"
-		card.position = Vector2(1165 - total * .5 + i * (CARD.x + gap),153)
-		card.size = CARD
-		card.appear = -0.15 * i
-		_board.add_child(card)
-		_cards.append(card)
-		if pictures:
-			card.picture = _picture(choices[i],existing)
-			card.add_child(card.picture)     # (in the tree now, so the lamps have joined their groups)
-			_quiet(card.picture)
+	var card := Card.new()
+	card.piece = choices[0]
+	card.picker = self
+	card.tag_list = tags(card.piece)
+	card.services = Inspector.machines(card.piece)
+	card.terrain_names = CellDB.get_cell(card.piece.cells[0].id).name
+	if generator and card.piece.has("rarity"):
+		generator.preview(card.piece,map_seed)
+		var types := Inspector.terrain(card.piece)
+		card.terrain_names = "  •  ".join(types.slice(0,3).map(func(k): return Inspector.LEGEND[k][0]))
+		if types.size()>3:
+			card.terrain_names += "  +%d" % (types.size()-3)
+		elif not types:
+			card.terrain_names = "Clear floor"
+	card.position = Vector2(1150,109)
+	card.size = CARD
+	_board.add_child(card)
+	_cards.append(card)
+	if DisplayServer.get_name() != "headless":
+		card.picture = _picture(card.piece,existing)
+		card.add_child(card.picture)
+		_quiet(card.picture)
 
 
 # The piece, built off screen in its own little world, framed to fit the card.
@@ -365,20 +321,23 @@ func _input(event: InputEvent):
 	if not event is InputEventKey or not event.pressed or event.echo or not _cards:
 		return
 	var key: int = event.physical_keycode
-	if detail.visible:
-		match key:
-			KEY_ESCAPE,KEY_I: inspect(-1)
-			KEY_ENTER,KEY_KP_ENTER: choose(detail.index)
-			KEY_LEFT,KEY_RIGHT: inspect(posmod(detail.index+(1 if key==KEY_RIGHT else -1),_cards.size()))
-			KEY_1,KEY_2,KEY_3:
-				if key-KEY_1<_cards.size():
-					inspect(key-KEY_1)
-			_: return
-	elif key==KEY_I:
-		var hovered := _cards.filter(func(c): return c.hover)
-		inspect(hovered[0].index if hovered else 0)
-	else:
-		return
+	match key:
+		KEY_ESCAPE:
+			if not detail.visible:
+				return
+			inspect(-1)
+		KEY_I:
+			inspect(-1 if detail.visible else 0)
+		KEY_ENTER,KEY_KP_ENTER:
+			choose(0)
+		KEY_LEFT,KEY_RIGHT:
+			var inspecting := detail.visible
+			var keys := sites.keys()
+			var step := 1 if key==KEY_RIGHT else -1
+			select_site(keys[posmod(keys.find(selected)+step,keys.size())])
+			if inspecting:
+				inspect(0)
+		_: return
 	get_viewport().set_input_as_handled()
 
 
@@ -392,21 +351,9 @@ func _quiet(n: Node) -> void:
 		_quiet(c)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode in [KEY_LEFT, KEY_RIGHT] and not sites.is_empty():
-			var keys := sites.keys()
-			var step := 1 if event.physical_keycode == KEY_RIGHT else -1
-			select_site(keys[posmod(keys.find(selected) + step, keys.size())])
-			get_viewport().set_input_as_handled()
-			return
-		var k: int = event.physical_keycode - KEY_1
-		if k >= 0 and k < _cards.size():
-			choose(k)
-			get_viewport().set_input_as_handled()
-
-
 func choose(i: int) -> void:
+	if i!=0 or _cards.is_empty():
+		return
 	detail.hide()
 	_clear_cards()
 	get_tree().paused = false
@@ -421,92 +368,231 @@ func _draw_back() -> void:
 
 
 func _headings() -> void:
-	var font := ThemeDB.fallback_font
-	_board.draw_string(Metro.font(), Vector2(22,64), "EXPAND THE CITY", HORIZONTAL_ALIGNMENT_LEFT,-1,46,PINK)
-	_board.draw_string(font, Vector2(22,122), "01    CHOOSE A LOCATION", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
-	_board.draw_string(font, Vector2(568,122), "02    PICK A MATCHING CELL", HORIZONTAL_ALIGNMENT_LEFT,-1,23,MINT)
-	_board.draw_string(font, Vector2(568,759), "Right-click or I to inspect    •    Click or press 1 – 3 to build    •    L0 is street level", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
-	_board.draw_string(font, Vector2(22,759), "Click a + or use the left and right arrows", HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("c6c3e4"))
+	_board.draw_string(Metro.font(),Vector2(24,67),"EXPAND THE CITY",HORIZONTAL_ALIGNMENT_LEFT,-1,46,PINK)
+	_board.draw_string(ThemeDB.fallback_font,Vector2(24,837),"Click a site to preview it    /    ←  →   Browse sites    /    I   Details    /    Enter   Build",HORIZONTAL_ALIGNMENT_LEFT,-1,21,DIM)
 
 
 func _map_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
 	var previous = _hover
+	var previous_terrain := _hover_terrain
 	_hover = null
-	for spot in sites:
-		if not _centers.has(spot):
-			continue
+	_hover_terrain = ""
+	# Hit the foremost floor when two elevations overlap.
+	for i in range(_order.size()-1,-1,-1):
+		var spot: Vector2i = _order[i]
 		var d: Vector2 = (event.position - _centers[spot]).abs()
 		if d.x + d.y * 2 <= _unit:
 			_hover = spot
+			for tile in _patches[spot]:
+				var point := project(CellBuilder.tile_pos(tile.key.x,tile.key.y),tile.lift)
+				var delta: Vector2 = (event.position-point).abs()
+				if delta.x+delta.y*2 <= _unit/PieceBuilder.SIZE:
+					_hover_terrain = Inspector.LEGEND[tile.kind][0]
+					break
 			break
-	if _hover != null and _hover != previous:
+	var selectable := _hover!=null and sites.has(_hover)
+	_map_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if selectable else Control.CURSOR_ARROW
+	if selectable and _hover != previous:
 		MenuAudio.hover()
-	if _hover != null and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if selectable and _hover!=selected and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		select_site(_hover)
-	_map_panel.queue_redraw()
+	if previous!=_hover or previous_terrain!=_hover_terrain:
+		_map_panel.queue_redraw()
 
 
 func _draw_map() -> void:
 	var m := _map_panel
-	var rect := Rect2(Vector2.ZERO,m.size)
-	Metro.frame(m,rect,11)
-	m.draw_rect(rect,Color("393a58"),false,2)
+	Metro.frame(m,Rect2(Vector2.ZERO,m.size),10)
 	var font := ThemeDB.fallback_font
-	m.draw_string(Metro.font(),Vector2(22,41),"CITY MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("e6e6fe"))
-	m.draw_string(font,Vector2(22,41),"%d OPEN" % sites.size(),HORIZONTAL_ALIGNMENT_RIGHT,450,18,MINT)
-	for at in _centers:
-		if at != selected:
-			_diamond(at,_centers[at])
-	if _centers.has(selected):
-		_diamond(selected,_centers[selected])
-	var neighbors := []
-	for j in Rules.Layout.JOINS:
-		if locations.has(selected+j[0]):
-			neighbors.append(j[1].to_upper()+"  "+locations[selected+j[0]])
-	if neighbors:
-		var line := "    •    ".join(neighbors)
-		var fs := mini(18,floori(18.*456./font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x))
-		m.draw_string(font,Vector2(17,485),line,HORIZONTAL_ALIGNMENT_CENTER,461,fs,MINT)
-	m.draw_circle(Vector2(32,519),7,Color.WHITE)
-	m.draw_string(font,Vector2(49,526),"You",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
-	m.draw_string(font,Vector2(131,526),"+  Open",HORIZONTAL_ALIGNMENT_LEFT,-1,18,MINT)
-	m.draw_string(font,Vector2(282,526),"◆  Selected",HORIZONTAL_ALIGNMENT_LEFT,-1,18,PINK)
+	m.draw_rect(Rect2(0,0,m.size.x,62),Color("261a3a"))
+	m.draw_rect(Rect2(0,0,6,62),PINK)
+	m.draw_rect(Rect2(0,62,m.size.x,528),Color("100e20"))
+	for x in 23:
+		for y in 11:
+			m.draw_circle(Vector2(16+x*48,86+y*48),1.3,Color("342948"))
+	m.draw_string(Metro.font(),Vector2(28,41),"CITY MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,24,Metro.WHITE)
+	m.draw_string(font,Vector2(28,39),"%d OPEN SITES" % sites.size(),HORIZONTAL_ALIGNMENT_RIGHT,1030,20,MINT)
+	if _hover!=null:
+		var caption: String = locations.get(_hover,"")
+		if sites.has(_hover):
+			var piece: Dictionary = sites[_hover][0]
+			caption = "%s    /    %s" % [piece.get("location",piece.theme),piece.get("rarity",piece.kind)]
+		caption += "    /    L%d" % _levels[_hover]
+		if _hover_terrain:
+			caption += "    /    "+_hover_terrain
+		m.draw_string(font,Vector2(218,39),caption.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,650,19,Metro.WHITE)
+	_draw_city()
+	m.draw_line(Vector2(27,591),Vector2(1058,591),Color("49354f"),2)
+	var x := 40
+	for item in [["You",Color.WHITE],["Open",MINT],["Combo",PINK],["Legendary",GOLD],["Selected",Color.WHITE]]:
+		var pos := Vector2(x,630)
+		if item[0]=="You":
+			Symbols.player(m,pos,Vector2(.8,-.6))
+		elif item[0]=="Selected":
+			m.draw_polyline(_ring(pos,19),Color.WHITE,3,true)
+		else:
+			_symbol(pos,item[0],item[1],11.)
+		m.draw_string(font,pos+Vector2(25,7),item[0],HORIZONTAL_ALIGNMENT_LEFT,-1,20,item[1])
+		x += 177 if x<420 else 238
 
 
-func _diamond(at: Vector2i, p: Vector2) -> void:
+func _ring(p: Vector2, radius: float) -> PackedVector2Array:
+	var u := Vector2(radius,0)
+	var v := Vector2(0,radius*.5)
+	return PackedVector2Array([p-u,p-v,p+u,p+v,p-u])
+
+
+func _symbol(p: Vector2, kind: String, color: Color, r: float):
 	var m := _map_panel
-	var u := Vector2(_unit-2,0)
-	var v := Vector2(0,(_unit-2)*.5)
-	var ring := PackedVector2Array([p-u,p-v,p+u,p+v,p-u])
-	var occupied := existing.has(at)
-	var col := Color("717799") if occupied else (PINK if at == selected else MINT)
-	var fill := Color("303451") if occupied else (Color("73335e") if at == selected else Color("12333e"))
-	m.draw_colored_polygon(ring.slice(0,4),fill.lightened(.18) if at == _hover else fill)
-	m.draw_polyline(ring,col,3 if at == selected else 1.5,true)
-	if occupied:
-		for i in 4:
-			var level := int(existing[at][i])
-			if level:
-				var d: Vector2 = CellDB.Network.AXES[i]
-				m.draw_line(p,p+Vector2(d.x-d.y,(d.x+d.y)*.5)*_unit*.5,CellBuilder.Elevation.LIGHTS[level-1],4,true)
-		if at == player_site:
-			m.draw_circle(p,10,Color("101122"))
-			m.draw_circle(p,7,Color.WHITE)
+	var width := clampf(r*.32,1.6,4.)
+	match kind:
+		"Legendary":
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(p+Vector2.UP.rotated(i*PI/5.)*r*(1.22 if i%2==0 else .55))
+			m.draw_colored_polygon(star,color)
+		"Combo":
+			for sign in [-1,1]:
+				m.draw_arc(p+Vector2(sign*r*.52,0),r*.72,0,TAU,24,color,width,true)
+		_:
+			for axis in [Vector2.RIGHT,Vector2.DOWN]:
+				m.draw_line(p-axis*r,p+axis*r,color,width,true)
+
+
+func _draw_city():
+	var m := _map_panel
+	_pen.terrain = m
+	_pen.view = self
+	for at in _order:
+		if _blocks.has(at):
+			_pen.draw_block(mini,_blocks[at],-1,_patches[at])
+			continue
+		var origin := _origin(at)
+		_pen.draw_floor(origin,PieceBuilder.outline(),_levels[at],PieceBuilder.SIZE)
+		_pen.draw_patches(_patches[at])
+		for surface in _surfaces[at]:
+			_pen.draw_surface(surface.transform,surface.base,surface.top,surface.level,surface.ramp)
+		if sites.has(at):
+			var col := _offer_color(sites[at][0])
+			m.draw_colored_polygon(_ring(_centers[at],_unit-2).slice(0,4),Color(col,.27 if at==_hover or at==selected else .14))
+	for at in sites:
+		if at!=selected:
+			_draw_offer(at)
+	if sites.has(selected):
+		_draw_offer(selected)
+	if mini:
+		for mark in mini.marks:
+			if mark.kind in ["shop","landmark","station","subway","hole","hazard","supply","district","secret"]:
+				Symbols.icon(m,project(mark.pos,mark.lift),mark.kind,_unit>130)
+		Symbols.player(m,project(mini.actor.global_position,mini.actor.height),mini.actor.facing_vector())
+	elif _centers.has(player_site):
+		Symbols.player(m,_centers[player_site],Vector2(.8,-.6))
+
+
+func _offer_color(offer: Dictionary) -> Color:
+	if offer.get("rarity")=="Legendary":
+		return GOLD
+	return MINT if offer.get("unlocks",[]).is_empty() else PINK
+
+
+func _draw_offer(at: Vector2i):
+	var m := _map_panel
+	var offer: Dictionary = sites[at][0]
+	var combo: bool = not offer.get("unlocks",[]).is_empty()
+	var legendary: bool = offer.get("rarity")=="Legendary"
+	var p: Vector2 = _centers[at]
+	var col := _offer_color(offer)
+	var ring := _ring(p,_unit-4)
+	m.draw_polyline(ring,col,3 if combo or legendary else 1.8,true)
+	if at==selected:
+		m.draw_polyline(_ring(p,_unit+1),Color.WHITE,3,true)
+	var r := minf(14,_unit*.18)
+	var show_name := _unit>=105 and offer.has("location")
+	var center := p-Vector2(0,10 if show_name else 0)
+	if legendary and combo:
+		var arm := Vector2(r,0.)
+		m.draw_line(center-arm,center+arm,Metro.INK,r*2.9,true)
+		for end in [center-arm,center+arm]:
+			m.draw_circle(end,r*1.45,Metro.INK,true,-1,true)
+		_symbol(center-arm,"Legendary",GOLD,r*.74)
+		_symbol(center+arm,"Combo",PINK,r*.74)
 	else:
-		for axis in [Vector2.RIGHT,Vector2.DOWN]:
-			var arm: Vector2 = axis * minf(11,_unit*.22)
-			m.draw_line(p-arm,p+arm,col,4,true)
+		m.draw_circle(center,r*1.5,Metro.INK,true,-1,true)
+		_symbol(center,"Legendary" if legendary else ("Combo" if combo else "Open"),col,r)
+	if show_name:
+		var font := ThemeDB.fallback_font
+		var caption: String = offer.location
+		var w := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+		var fs := mini(19,floori(19.*_unit*.85/w))
+		var pos := p+Vector2(-_unit*.5,29)
+		m.draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,5,Metro.INK)
+		m.draw_string(font,pos,caption,HORIZONTAL_ALIGNMENT_CENTER,_unit,fs,Metro.WHITE)
 
 
-func _layout_map() -> void:
-	var bounds := Rect2()
-	for at in existing.keys() + sites.keys():
-		var v := Vector2(at.x-at.y, (at.x+at.y)*.5)
-		_centers[at] = v
-		bounds = bounds.expand(v)
-	_unit = minf(453.0/(bounds.size.x+2),360.0/(bounds.size.y+1))
-	for at in _centers:
-		var pos: Vector2 = Vector2(247,253) + (_centers[at] - bounds.get_center()) * _unit
-		_centers[at] = pos
+func project(point: Vector2, lift := 0.) -> Vector2:
+	return MAP_AREA.get_center()+(point-Vector2.DOWN*lift-_world_center)*_zoom
+
+
+func _origin(at: Vector2i) -> Vector2:
+	return CellBuilder.tile_pos(at.x*PieceBuilder.SIZE,at.y*PieceBuilder.SIZE)
+
+
+func _layout_map():
+	_order = existing.keys()+sites.keys()
+	_order.sort_custom(func(a,b): return a.x+a.y<b.x+b.y)
+	for at in _order:
+		_patches[at] = []
+		_surfaces[at] = []
+		_levels[at] = 0
+	if mini:
+		# The HUD may still have the boss arena cached when the picker opens.
+		mini.refresh()
+		for block in mini.blocks:
+			var at: Vector2i = block.get_meta("grid")
+			_blocks[at] = block
+			_levels[at] = block.get_meta("piece").base_level
+		for tile in mini.director.terrain.tiles.values():
+			var at := Vector2i((Vector2(tile.key)/PieceBuilder.SIZE).floor())
+			if _blocks.has(at):
+				_patches[at].append(tile)
+	var bounds: Rect2 = mini.bounds if mini else Rect2()
+	for at in _order:
+		var origin := _origin(at)
+		if sites.has(at):
+			bounds = _plan_offer(at,origin,bounds)
+		for corner in PieceBuilder.outline():
+			bounds = bounds.expand(origin+corner)
+			bounds = bounds.expand(origin+corner-Vector2.DOWN*_levels[at]*CellBuilder.Elevation.STEP)
+	_world_center = bounds.get_center()
+	_zoom = minf(MAP_AREA.size.x/bounds.size.x,MAP_AREA.size.y/bounds.size.y)
+	_unit = CellBuilder.TILE_W*PieceBuilder.SIZE*_zoom
+	for at in _order:
+		_centers[at] = project(_origin(at)+CellBuilder.tile_pos(3,3),_levels[at]*CellBuilder.Elevation.STEP)
+
+
+# Project only the offer's anchor on the map. The right preview shows all
+# extension blocks, which may overlap other selectable sites.
+func _plan_offer(at: Vector2i, origin: Vector2, bounds: Rect2) -> Rect2:
+	var piece: Dictionary = sites[at][0]
+	_levels[at] = piece.base_level
+	if generator and piece.has("rarity"):
+		generator.preview(piece,map_seed)
+	for tile in piece.get("terrain_plan",[]):
+		if Vector2i((Vector2(tile.key)/PieceBuilder.SIZE).floor())==at:
+			_patches[at].append(tile)
+	var cell := PieceBuilder.resolve_cell(piece,piece.cells[0].id)
+	for prop in cell.props:
+		if not prop[0].begins_with(CellBuilder.Elevation.PREFIX):
+			continue
+		var art := CellBuilder.Elevation.new()
+		art.setup(prop[0],prop[4])
+		var pos: Vector2 = origin+CellBuilder.tile_pos(prop[1],prop[2])-Vector2.DOWN*piece.base_level*CellBuilder.Elevation.STEP
+		for point in art.top:
+			bounds = bounds.expand(pos+point)
+		_surfaces[at].append({"transform":Transform2D(0.,pos),"base":art.base,"top":art.top,
+			"level":piece.base_level+art.level,"ramp":art.start_level!=art.level})
+		art.free()
+	_surfaces[at].sort_custom(func(a,b): return a.transform.origin.y<b.transform.origin.y)
+	return bounds

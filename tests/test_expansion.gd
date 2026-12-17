@@ -24,6 +24,7 @@ func capture(file: String):
 
 
 func _run():
+	root.get_node("MenuAudio").silent_simulation = true
 	var layout := Layout.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 725
@@ -34,6 +35,7 @@ func _run():
 		if i == 0:
 			check(branches.size() == 4,"All four starting locations")
 		for at in branches:
+			check(branches[at].size()==1,"Expected one fixed cell per open site")
 			for card in branches[at]:
 				check(card.site == at and layout.can_attach(card,at),"Bad branch")
 		near = branches.keys()[i % branches.size()]
@@ -46,14 +48,7 @@ func _run():
 	for i in 6:
 		await process_frame
 	var site: Vector2i = picker.sites.keys().back()
-	var event := InputEventMouseButton.new()
-	event.position = picker._map_panel.get_global_transform() * picker._centers[site]
-	event.button_index = MOUSE_BUTTON_LEFT
-	event.pressed = true
-	root.push_input(event,true)
-	event = event.duplicate()
-	event.pressed = false
-	root.push_input(event,true)
+	_click(picker._map_panel,picker._centers[site])
 	for i in 52:
 		await process_frame
 	check(picker.selected == site and picker.choices[0].site == site,"Map click")
@@ -81,10 +76,61 @@ func _run():
 	await capture("salvage")
 	world.queue_free()
 	await process_frame
+	await _check_site_preview()
 	if DisplayServer.get_name() == "headless":
 		await _test_run()
 	print("Expansion checks finished with ",failed," failures")
 	quit(1 if failed else 0)
+
+
+func _check_site_preview():
+	var rules = load("res://scripts/map/cell_bonuses.gd")
+	var picker = load("res://scripts/run/piece_picker.gd").new()
+	var layout := Layout.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 494
+	var grid := {Vector2i.ZERO:"Market",Vector2i.UP:"Casino",Vector2i.LEFT:"Street",
+		Vector2i.RIGHT:"Factory",Vector2i.DOWN:"Park",Vector2i(1,1):"Hospital"}
+	for site in grid:
+		var piece := Pieces.from_cell(DB.get_cell("street/0000"))
+		piece.location = grid[site]
+		layout.place(piece,site)
+		picker.existing[site] = Pieces.levels(piece)
+	picker.locations = grid
+	picker.generator = load("res://scripts/map/terrain_layout.gd").new()
+	picker.sites = layout.site_offers(rng,Vector2i.ZERO)
+	var star := Vector2i(0,-2)
+	picker.sites[star] = [rules.Expansion.make(layout,star,"Landmark",177)]
+	for site in picker.sites:
+		var card: Dictionary = picker.sites[site][0]
+		rules.roll(layout.pieces,card,false)
+		if site==Vector2i(2,0):
+			card.location = "Warehouse"
+		rules.resolve(layout.pieces,card,{})
+	root.add_child(picker)
+	await process_frame
+	var built := []
+	picker.picked.connect(func(i): built.append(picker.choices[i].site))
+	_click(picker._map_panel,picker._centers[star])
+	check(paused and built.is_empty() and picker.selected==star,"Click only previews the selected site")
+	var offer: Dictionary = picker.choices[0]
+	check(offer.rarity=="Legendary" and "jackpot" in offer.unlocks and "shops" in offer.unlocks,"Legendary with both combos")
+	await capture("expansion_rewards")
+	var panel = picker._cards[0]
+	_click(panel,panel.BUILD.get_center())
+	check(built==[star] and not paused,"Build confirms exactly the previewed site")
+	await process_frame
+
+
+func _click(control: Control, point: Vector2):
+	var event := InputEventMouseButton.new()
+	event.position = control.get_global_transform()*point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	root.push_input(event,true)
+	event = event.duplicate()
+	event.pressed = false
+	root.push_input(event,true)
 
 
 # Skip combat and rewards but use the live director, picker, navigation and hub.

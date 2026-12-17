@@ -63,9 +63,9 @@ func _draw():
 	var piece: Dictionary = card.piece
 	var ink := Color(Rules.TIERS[piece.rarity][0])
 	draw_rect(Rect2(Vector2.ZERO,size),Color("10091b"))
-	label(36,68,"%02d    /    %s" % [index+1,piece.location.to_upper()],43,ink)
+	label(36,68,piece.location.to_upper(),43,ink)
 	label(624,63,"%s    •    %s" % [piece.rarity.to_upper(),piece.kind.to_upper()],26,ink)
-	label(1240,62,"CELL PREVIEW    /    %d OF %d" % [index+1,picker.choices.size()],21,DIM)
+	label(1240,62,"SITE    /    %d OF %d" % [picker.sites.keys().find(piece.site)+1,picker.sites.size()],21,DIM)
 	for x in [35,622,1209]:
 		Metro.frame(self,Rect2(x,108,556,559),9)
 	if card.picture:
@@ -124,7 +124,7 @@ func _draw():
 	draw_rect(BUILD,ink)
 	label(70,749,"ESC    /    BACK",22)
 	label(1493,749,"ENTER    /    BUILD",23,Metro.INK)
-	label(653,749,"←   →     Compare cards     •     1 – 3     Select",21,DIM)
+	label(653,749,"←   →     Browse adjacent sites",21,DIM)
 
 
 func _gui_input(event: InputEvent):

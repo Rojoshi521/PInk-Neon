@@ -19,6 +19,7 @@ func capture(label: String):
 		root.get_texture().get_image().save_png("res://tests/results/map_"+label+".png")
 
 func _run():
+	root.get_node("MenuAudio").silent_simulation = true
 	var run = root.get_node("Run")
 	run.new_run()
 	run.loadout_done = true
@@ -86,6 +87,25 @@ func _run():
 	await capture("return")
 	check(map.blocks.size() == 3 and map.arena_id == 0, "City restored")
 	check(stopped == run.combat_seconds and is_instance_valid(d.chest), "Clock stops for chest")
+	d.phase = d.Phase.PICKING
+	d._offer_map(false)
+	var picker = d.picker
+	var high := Vector2i(2,0)
+	check(picker._blocks[high]==map.blocks[2],"Picker uses the live elevated city")
+	check(picker._centers[high].is_equal_approx(picker.project(origin+PB.CellBuilder.tile_pos(3,3),216)),"Picker projects the raised floor")
+	for tile in d.terrain.tiles.values():
+		var site := Vector2i((Vector2(tile.key)/PB.SIZE).floor())
+		check(tile in picker._patches[site],"Map includes live terrain")
+	for site in picker.sites:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.pressed = true
+		mouse.position = picker._centers[site]
+		picker._map_input(mouse)
+		check(picker.selected==site and paused,"Each projected offer stays clickable")
+	await capture("expansion")
+	paused = false
+	picker.queue_free()
 	print("Map and clock: %d failures" % failed)
 	# Release the run's static scene cache before the renderer shuts down.
 	d._scenes.clear()

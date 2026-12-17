@@ -121,7 +121,8 @@ func site_offers(rng: RandomNumberGenerator, near: Vector2i, station := "") -> D
 	var ordered := boundary.keys()
 	ordered.sort_custom(func(a,b): return a.distance_squared_to(near) < b.distance_squared_to(near))
 	for spot in ordered:
-		var cards := offer(rng, 3, near, spot)
+		# Spread the former flat, climbing and street layouts across sites.
+		var cards := offer(rng, 1, near, spot, rng.randi_range(0,2))
 		if cards.is_empty():
 			continue
 		for card in cards:
@@ -132,7 +133,7 @@ func site_offers(rng: RandomNumberGenerator, near: Vector2i, station := "") -> D
 	return sites
 
 
-func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only = null) -> Array:
+func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only = null, first_style := 0) -> Array:
 	var raised := []
 	var street := []
 	var seen := {}
@@ -167,11 +168,12 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 	var used := {}
 	var pool := CellDB.all_cells().duplicate()
 	PieceBuilder._shuffle(pool, rng)
-	for k in count:
+	for index in count:
+		var k := (index+first_style)%3
 		var chosen := {}
 		var best := INF
 		# Save dense junctions for sites that actually need multiple links.
-		var target: int = [rng.randi_range(2,3), 1, rng.randi_range(0,1)][k % 3]
+		var target: int = [rng.randi_range(2,3), 1, rng.randi_range(0,1)][k]
 		for offset in spots.size():
 			var first := k if k != 2 or street.is_empty() else raised.size()
 			var spot: Vector2i = spots[(first + offset) % spots.size()]

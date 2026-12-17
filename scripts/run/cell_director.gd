@@ -818,12 +818,17 @@ func _offer_map(allow_rest: bool) -> void:
 		_start_round()
 		return
 	var pp := PiecePicker.new()
+	pp.mini = get_parent().get_node("HUD/Minimap")
 	pp.generator = terrain.generator
 	pp.map_seed = rng.seed
+	# Favor a match until one is available, then let other sites roll freely.
+	var favor_match := true
 	for cards in sites.values():
-		for i in cards.size():
-			Bonuses.roll(layout.pieces,cards[i],i==0)
-			Bonuses.resolve(layout.pieces,cards[i],city_perks)
+		var card: Dictionary = cards[0]
+		Bonuses.roll(layout.pieces,card,favor_match)
+		Bonuses.resolve(layout.pieces,card,city_perks)
+		if card.unlocks:
+			favor_match = false
 	for at in layout.pieces:
 		pp.existing[at] = PieceBuilder.levels(layout.pieces[at])
 		pp.locations[at] = layout.pieces[at].get("location","Street")
