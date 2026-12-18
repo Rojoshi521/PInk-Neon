@@ -47,41 +47,7 @@ var return_piece: Node
 const AUGMENT_EVERY := 5
 ## Enemies warp in at least this far from the player (pixels) when the map allows it.
 const MIN_SPAWN_DISTANCE := 650.0
-const ENEMY_SCENES := {
-	"h1": "res://scenes/characters/guard_h1.tscn",
-	"h2": "res://scenes/characters/guard_h2.tscn",
-	"h3": "res://scenes/characters/guard_h3.tscn",
-	"hacker": "res://scenes/characters/hacker.tscn",
-	"techie": "res://scenes/characters/techie.tscn",
-	"mercenary": "res://scenes/characters/mercenary.tscn",
-	"celebrity": "res://scenes/characters/celebrity.tscn",
-	"billionaire": "res://scenes/characters/billionaire.tscn",
-	"hermit": "res://scenes/characters/hermit.tscn",
-	"ruffian": "res://scenes/characters/ruffian.tscn",
-	"shinobi": "res://scenes/characters/shinobi.tscn",
-	"gearhead": "res://scenes/characters/gearhead.tscn",
-	"contractor": "res://scenes/characters/contractor.tscn",
-	"surge": "res://scenes/characters/surge.tscn",
-	"brute": "res://scenes/characters/brute.tscn",
-	"wretch": "res://scenes/characters/wretch.tscn",
-	"rat": "res://scenes/characters/rat.tscn",
-	"ferret": "res://scenes/characters/ferret.tscn",
-	"cat": "res://scenes/characters/cat.tscn",
-	"pigeon": "res://scenes/characters/pigeon.tscn",
-	"toad": "res://scenes/characters/toad.tscn",
-	"crab": "res://scenes/characters/crab.tscn",
-	"moth": "res://scenes/characters/moth.tscn",
-	"h4": "res://scenes/characters/guard_h4.tscn",
-	"addict": "res://scenes/characters/light_addict.tscn",
-	"overseer": "res://scenes/characters/overseer.tscn",
-	"mirror": "res://scenes/characters/mirror.tscn",
-	"lamplighter": "res://scenes/characters/lamplighter.tscn",
-	"chemist": "res://scenes/characters/chemist.tscn",
-	"rusher": "res://scenes/characters/rusher.tscn",
-	"blind_seer": "res://scenes/characters/blind_seer.tscn",
-	"clipper": "res://scenes/characters/clipper.tscn",
-	"inventor": "res://scenes/characters/inventor.tscn",
-}
+const ENEMY_SCENES = Difficulty.ENEMY_SCENES
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
 enum Phase { STARTING, FIGHT, CHEST, PICKING, WON, LOST }
@@ -540,13 +506,14 @@ func _start_round() -> void:
 		roster.push_front("h1")
 		roster.push_front("convoy")
 	if piece.get("kind") == "Risk and reward":
+		var elites := Difficulty.elite_pool(Run.round_num)
 		for i in 2:
-			roster.push_front(Difficulty.ENDLESS_ELITES[rng.randi() % Difficulty.ENDLESS_ELITES.size()])
+			roster.push_front(elites[rng.randi() % elites.size()])
 	if event!="":
 		_banner(events.EVENTS[event][0],events.status())
 	if stations.bounty == "elite":
 		for i in 3:
-			roster.push_front(Difficulty.ENDLESS_ELITES.pick_random())
+			roster.push_front(Difficulty.elite_pool(Run.round_num).pick_random())
 	_spawn_wave(roster)
 	# Retry the same wave after a late bake. Never pay out for an empty map.
 	if alive.is_empty():

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/wild.png" id="2"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 117)
+
+[node name="Armadillo" instance=ExtResource("1")]
+kind = "armadillo"
+display_name = "Armadillo"
+max_health = 150.0
+nameplate_height = 147.0
+chase_speed = 237.0
+aim_range = 480.0
+shoot_damage = 18.0
+windup = 0.64
+duration = 1.04
+cooldown = 2.1
+
+[node name="Sprite" parent="." index="1"]
+atlas = ExtResource("2")
+pixel_height = 117.0
+poses = Array[Rect2]([Rect2(35, 23, 248, 252), Rect2(322, 28, 306, 247), Rect2(660, 41, 295, 230), Rect2(1015, 35, 228, 237), Rect2(1338, 50, 231, 227)])
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -58.5)
+shape = SubResource("body")

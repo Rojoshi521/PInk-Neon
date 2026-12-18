@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/marionettist.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 197)
+
+[node name="Marionettist" instance=ExtResource("1")]
+kind = "marionettist"
+display_name = "The Marionettist"
+max_health = 309.0
+nameplate_height = 227.0
+chase_speed = 209.0
+aim_range = 485.0
+shoot_damage = 10.0
+windup = 0.68
+duration = 1.59
+cooldown = 2.75
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 197.0
+heads = Array[Rect2]([Rect2(33, 5, 286, 255), Rect2(341, 9, 279, 250), Rect2(637, 13, 276, 245), Rect2(947, 9, 261, 247), Rect2(1238, 12, 267, 248)])
+torsos = Array[Rect2]([Rect2(66, 297, 242, 269), Rect2(380, 295, 223, 269), Rect2(686, 296, 174, 268), Rect2(950, 295, 205, 271), Rect2(1233, 294, 245, 271)])
+arm = Rect2(101, 613, 183, 405)
+legs = Rect2(410, 617, 280, 385)
+profile_leg = Rect2(833, 615, 186, 388)
+gear = Rect2(1128, 682, 314, 202)
+head_size = Vector2(87, 81)
+coat_size = Vector2(58, 61)
+arm_x = Vector3(125, 77, 67)
+build_width = 0.96
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -98.5)
+shape = SubResource("body")

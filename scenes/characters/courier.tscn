@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/courier.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 161)
+
+[node name="Courier" instance=ExtResource("1")]
+kind = "courier"
+display_name = "Courier"
+max_health = 102.0
+nameplate_height = 191.0
+chase_speed = 338.0
+aim_range = 465.0
+shoot_damage = 16.0
+windup = 0.45
+duration = 1.25
+cooldown = 2.2
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 161.0
+heads = Array[Rect2]([Rect2(50, 9, 261, 251), Rect2(339, 9, 284, 247), Rect2(631, 11, 289, 243), Rect2(940, 11, 272, 240), Rect2(1243, 10, 223, 245)])
+torsos = Array[Rect2]([Rect2(51, 301, 265, 253), Rect2(367, 301, 245, 255), Rect2(671, 303, 210, 253), Rect2(950, 302, 223, 251), Rect2(1234, 302, 260, 254)])
+arm = Rect2(117, 615, 171, 396)
+legs = Rect2(391, 614, 299, 399)
+profile_leg = Rect2(834, 615, 183, 398)
+gear = Rect2(1171, 705, 283, 244)
+head_size = Vector2(81, 77)
+coat_size = Vector2(63, 62)
+arm_x = Vector3(115, 70, 57)
+build_width = 1.00
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -80.5)
+shape = SubResource("body")

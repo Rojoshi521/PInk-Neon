@@ -25,7 +25,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _ready() -> void:
-	rebake()
+	# CellDirector builds the real streets. A temporary default floor can
+	# survive in the navigation server and route actors outside the map.
+	if not get_node_or_null("../CellDirector"):
+		rebake()
 
 
 func rebake() -> void:

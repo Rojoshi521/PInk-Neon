@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/spikes.png" id="2"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 111)
+
+[node name="Spider" instance=ExtResource("1")]
+kind = "spider"
+display_name = "Spider"
+max_health = 108.0
+nameplate_height = 141.0
+chase_speed = 292.0
+aim_range = 360.0
+shoot_damage = 12.0
+windup = 0.51
+duration = 0.92
+cooldown = 2
+
+[node name="Sprite" parent="." index="1"]
+atlas = ExtResource("2")
+pixel_height = 111.0
+poses = Array[Rect2]([Rect2(51, 52, 255, 232), Rect2(356, 65, 268, 211), Rect2(662, 62, 275, 219), Rect2(978, 42, 275, 228), Rect2(1276, 66, 321, 212)])
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -55.5)
+shape = SubResource("body")

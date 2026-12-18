@@ -11,6 +11,7 @@ var dirty := {}
 var regions := {}
 var enabled := true
 var in_arena := false
+var arena_region: NavigationRegion2D
 var last_count := 0
 var last_usec := 0
 
@@ -40,6 +41,7 @@ func invalidate(prop: Node = null):
 
 func sync_enabled(value: bool):
 	enabled = value
+	if arena_region: arena_region.enabled = value and in_arena
 	for region in regions.values():
 		region.enabled = enabled and not in_arena
 
@@ -114,12 +116,14 @@ func rebuild(nav) -> bool:
 	var switched := in_arena != (arena != null)
 	if nav.city == null or switched:
 		nav.city = self
-		nav.navigation_polygon = null
+		if arena_region:
+			arena_region.queue_free()
+			arena_region = null
 		in_arena = arena != null
 		sync_enabled(nav.enabled)
 	if in_arena:
-		# Temporary arenas use the original single region. Keep the city
-		# meshes intact so returning does not require another full bake.
+		# Unregister the whole temporary region on exit. Clearing a mesh
+		# resource alone can leave the old floor available to path queries.
 		var outline: PackedVector2Array = director.CellBuilder.outline(director.CellDB.BossCells.SIZE)
 		for i in outline.size():
 			outline[i] += director.ARENA_ORIGIN
@@ -130,7 +134,11 @@ func rebuild(nav) -> bool:
 		var mesh := NavigationPolygon.new()
 		mesh.agent_radius = nav.keep_away
 		NavigationServer2D.bake_from_source_geometry_data(mesh, source)
-		nav._finish_bake(mesh)
+		if not arena_region:
+			arena_region = NavigationRegion2D.new()
+			arena_region.enabled = enabled
+			nav.add_child(arena_region)
+		arena_region.navigation_polygon = mesh
 		last_count = 1
 	else:
 		var affected := {}

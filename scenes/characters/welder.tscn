@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/welder.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 162)
+
+[node name="Welder" instance=ExtResource("1")]
+kind = "welder"
+display_name = "Welder"
+max_health = 164.0
+nameplate_height = 192.0
+chase_speed = 216.0
+aim_range = 255.0
+shoot_damage = 11.0
+windup = 0.6
+duration = 2.2
+cooldown = 2
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 162.0
+heads = Array[Rect2]([Rect2(67, 28, 235, 217), Rect2(365, 30, 243, 217), Rect2(665, 30, 233, 215), Rect2(963, 30, 236, 215), Rect2(1255, 33, 236, 210)])
+torsos = Array[Rect2]([Rect2(67, 295, 233, 286), Rect2(375, 296, 236, 284), Rect2(680, 296, 196, 283), Rect2(942, 295, 222, 285), Rect2(1233, 296, 265, 277)])
+arm = Rect2(109, 619, 177, 393)
+legs = Rect2(416, 622, 268, 385)
+profile_leg = Rect2(816, 622, 195, 386)
+gear = Rect2(1206, 629, 225, 359)
+head_size = Vector2(71, 65)
+coat_size = Vector2(67, 65)
+arm_x = Vector3(112, 65, 62)
+build_width = 1.16
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -81)
+shape = SubResource("body")

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/ring.png" id="2"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 145)
+
+[node name="Kangaroo" instance=ExtResource("1")]
+kind = "kangaroo"
+display_name = "Kangaroo"
+max_health = 168.0
+nameplate_height = 175.0
+chase_speed = 296.0
+aim_range = 261.0
+shoot_damage = 15.0
+windup = 0.5
+duration = 0.69
+cooldown = 1.55
+
+[node name="Sprite" parent="." index="1"]
+atlas = ExtResource("2")
+pixel_height = 145.0
+poses = Array[Rect2]([Rect2(61, 407, 273, 372), Rect2(443, 410, 305, 347), Rect2(846, 418, 295, 348), Rect2(1215, 468, 287, 311), Rect2(1627, 398, 308, 381)])
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -72.5)
+shape = SubResource("body")

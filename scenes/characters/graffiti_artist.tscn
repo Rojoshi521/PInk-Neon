@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/graffiti_artist.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 167)
+
+[node name="GraffitiArtist" instance=ExtResource("1")]
+kind = "graffiti_artist"
+display_name = "Graffiti Artist"
+max_health = 127.0
+nameplate_height = 197.0
+chase_speed = 269.0
+aim_range = 340.0
+shoot_damage = 13.0
+windup = 0.48
+duration = 2.15
+cooldown = 2.2
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 167.0
+heads = Array[Rect2]([Rect2(41, 10, 273, 249), Rect2(347, 8, 281, 247), Rect2(645, 14, 274, 240), Rect2(941, 9, 271, 243), Rect2(1241, 12, 263, 244)])
+torsos = Array[Rect2]([Rect2(70, 295, 236, 289), Rect2(386, 293, 223, 291), Rect2(692, 294, 201, 290), Rect2(962, 295, 211, 289), Rect2(1246, 296, 232, 272)])
+arm = Rect2(118, 615, 172, 392)
+legs = Rect2(422, 618, 275, 388)
+profile_leg = Rect2(831, 615, 209, 390)
+gear = Rect2(1224, 636, 154, 355)
+head_size = Vector2(78, 72)
+coat_size = Vector2(56, 64)
+arm_x = Vector3(119, 58, 59)
+build_width = 0.97
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -83.5)
+shape = SubResource("body")

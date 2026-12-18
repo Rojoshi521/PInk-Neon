@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/undertaker.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 200)
+
+[node name="Undertaker" instance=ExtResource("1")]
+kind = "undertaker"
+display_name = "The Undertaker"
+max_health = 341.0
+nameplate_height = 230.0
+chase_speed = 180.0
+aim_range = 510.0
+shoot_damage = 14.0
+windup = 0.9
+duration = 0.77
+cooldown = 3.15
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 200.0
+heads = Array[Rect2]([Rect2(21, 11, 313, 257), Rect2(337, 11, 302, 250), Rect2(640, 11, 292, 250), Rect2(938, 16, 291, 238), Rect2(1234, 19, 289, 232)])
+torsos = Array[Rect2]([Rect2(51, 288, 271, 285), Rect2(379, 287, 228, 285), Rect2(681, 287, 202, 285), Rect2(953, 290, 228, 279), Rect2(1244, 294, 249, 275)])
+arm = Rect2(122, 616, 176, 386)
+legs = Rect2(423, 616, 254, 386)
+profile_leg = Rect2(833, 616, 188, 386)
+gear = Rect2(1170, 607, 248, 395)
+head_size = Vector2(107, 87)
+coat_size = Vector2(72, 65)
+arm_x = Vector3(114, 65, 61)
+build_width = 1.03
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -100)
+shape = SubResource("body")

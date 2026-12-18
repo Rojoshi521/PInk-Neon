@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/conductor.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 195)
+
+[node name="Conductor" instance=ExtResource("1")]
+kind = "conductor"
+display_name = "The Conductor"
+max_health = 313.0
+nameplate_height = 225.0
+chase_speed = 206.0
+aim_range = 545.0
+shoot_damage = 9.0
+windup = 0.78
+duration = 1.36
+cooldown = 2.5
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 195.0
+heads = Array[Rect2]([Rect2(31, 4, 285, 270), Rect2(331, 3, 283, 268), Rect2(642, 3, 275, 269), Rect2(940, 5, 267, 267), Rect2(1229, 5, 248, 267)])
+torsos = Array[Rect2]([Rect2(73, 307, 236, 284), Rect2(385, 307, 220, 284), Rect2(687, 310, 183, 281), Rect2(951, 311, 216, 280), Rect2(1239, 309, 235, 283)])
+arm = Rect2(110, 623, 171, 395)
+legs = Rect2(418, 625, 256, 393)
+profile_leg = Rect2(828, 623, 184, 395)
+gear = Rect2(1249, 629, 70, 389)
+head_size = Vector2(98, 95)
+coat_size = Vector2(68, 79)
+arm_x = Vector3(115, 66, 64)
+build_width = 1.00
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -97.5)
+shape = SubResource("body")

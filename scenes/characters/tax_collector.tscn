@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/tax_collector.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 190)
+
+[node name="TaxCollector" instance=ExtResource("1")]
+kind = "tax_collector"
+display_name = "The Tax Collector"
+max_health = 372.0
+nameplate_height = 220.0
+chase_speed = 192.0
+aim_range = 425.0
+shoot_damage = 14.0
+windup = 0.64
+duration = 0.77
+cooldown = 2.3
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 190.0
+heads = Array[Rect2]([Rect2(51, 42, 255, 214), Rect2(362, 41, 242, 213), Rect2(647, 43, 254, 210), Rect2(952, 39, 258, 215), Rect2(1251, 42, 257, 212)])
+torsos = Array[Rect2]([Rect2(47, 297, 263, 275), Rect2(360, 297, 253, 275), Rect2(670, 297, 218, 276), Rect2(939, 297, 245, 275), Rect2(1234, 300, 258, 273)])
+arm = Rect2(80, 620, 203, 384)
+legs = Rect2(371, 624, 330, 377)
+profile_leg = Rect2(806, 623, 218, 379)
+gear = Rect2(1131, 662, 318, 307)
+head_size = Vector2(83, 68)
+coat_size = Vector2(92, 67)
+arm_x = Vector3(120, 75, 83)
+build_width = 1.45
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -95)
+shape = SubResource("body")

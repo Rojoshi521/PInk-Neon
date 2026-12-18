@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/traffic_controller.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 202)
+
+[node name="TrafficController" instance=ExtResource("1")]
+kind = "traffic_controller"
+display_name = "The Traffic Controller"
+max_health = 377.0
+nameplate_height = 232.0
+chase_speed = 199.0
+aim_range = 565.0
+shoot_damage = 22.0
+windup = 0.88
+duration = 1.27
+cooldown = 2.9
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 202.0
+heads = Array[Rect2]([Rect2(52, 9, 247, 276), Rect2(345, 9, 265, 276), Rect2(646, 12, 247, 271), Rect2(938, 11, 253, 268), Rect2(1241, 11, 240, 269)])
+torsos = Array[Rect2]([Rect2(58, 313, 250, 284), Rect2(366, 313, 239, 283), Rect2(670, 314, 203, 283), Rect2(936, 313, 234, 284), Rect2(1228, 314, 255, 285)])
+arm = Rect2(106, 626, 180, 388)
+legs = Rect2(420, 626, 263, 387)
+profile_leg = Rect2(823, 625, 196, 388)
+gear = Rect2(1240, 643, 110, 370)
+head_size = Vector2(90, 102)
+coat_size = Vector2(76, 66)
+arm_x = Vector3(114, 65, 65)
+build_width = 1.23
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -101)
+shape = SubResource("body")

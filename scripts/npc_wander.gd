@@ -1167,6 +1167,10 @@ func _can_aim_walk() -> bool:
 ## He's down for good: tell the player (kill chips), the round director, and maybe drop a
 ## health pack or blow up (Chain Reaction).
 func _on_eliminated() -> void:
+	# Briefly summoned units never count toward wave completion or drop loot.
+	if has_meta("borrowed"):
+		return
+	get_tree().call_group("undertakers", "remember_fallen", self)
 	var info := _death_info
 	_death_info = {}
 	var p := get_tree().get_first_node_in_group("player")

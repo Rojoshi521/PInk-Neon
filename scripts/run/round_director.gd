@@ -18,41 +18,7 @@ const ZONES := [
 	{"name": "BALCONY ROW", "rect": [-3.0, 11.0, 17.0, 31.0]},
 	{"name": "ROOFTOP DECK", "rect": [11.0, 31.0, 17.0, 31.0]},
 ]
-const ENEMY_SCENES := {
-	"h1": "res://scenes/characters/guard_h1.tscn",
-	"h2": "res://scenes/characters/guard_h2.tscn",
-	"h3": "res://scenes/characters/guard_h3.tscn",
-	"hacker": "res://scenes/characters/hacker.tscn",
-	"techie": "res://scenes/characters/techie.tscn",
-	"mercenary": "res://scenes/characters/mercenary.tscn",
-	"celebrity": "res://scenes/characters/celebrity.tscn",
-	"billionaire": "res://scenes/characters/billionaire.tscn",
-	"hermit": "res://scenes/characters/hermit.tscn",
-	"ruffian": "res://scenes/characters/ruffian.tscn",
-	"shinobi": "res://scenes/characters/shinobi.tscn",
-	"gearhead": "res://scenes/characters/gearhead.tscn",
-	"contractor": "res://scenes/characters/contractor.tscn",
-	"surge": "res://scenes/characters/surge.tscn",
-	"brute": "res://scenes/characters/brute.tscn",
-	"wretch": "res://scenes/characters/wretch.tscn",
-	"rat": "res://scenes/characters/rat.tscn",
-	"ferret": "res://scenes/characters/ferret.tscn",
-	"cat": "res://scenes/characters/cat.tscn",
-	"pigeon": "res://scenes/characters/pigeon.tscn",
-	"toad": "res://scenes/characters/toad.tscn",
-	"crab": "res://scenes/characters/crab.tscn",
-	"moth": "res://scenes/characters/moth.tscn",
-	"h4": "res://scenes/characters/guard_h4.tscn",
-	"addict": "res://scenes/characters/light_addict.tscn",
-	"overseer": "res://scenes/characters/overseer.tscn",
-	"mirror": "res://scenes/characters/mirror.tscn",
-	"lamplighter": "res://scenes/characters/lamplighter.tscn",
-	"chemist": "res://scenes/characters/chemist.tscn",
-	"rusher": "res://scenes/characters/rusher.tscn",
-	"blind_seer": "res://scenes/characters/blind_seer.tscn",
-	"clipper": "res://scenes/characters/clipper.tscn",
-	"inventor": "res://scenes/characters/inventor.tscn",
-}
+const ENEMY_SCENES = preload("res://scripts/run/difficulty.gd").ENEMY_SCENES
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
 enum Phase { STARTING, FIGHT, CHEST, PICKING }

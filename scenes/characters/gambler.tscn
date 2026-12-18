@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/gambler.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 172)
+
+[node name="Gambler" instance=ExtResource("1")]
+kind = "gambler"
+display_name = "Gambler"
+max_health = 122.0
+nameplate_height = 202.0
+chase_speed = 218.0
+aim_range = 535.0
+shoot_damage = 8.0
+windup = 0.56
+duration = 0.43
+cooldown = 2
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 172.0
+heads = Array[Rect2]([Rect2(41, 10, 265, 259), Rect2(344, 11, 257, 254), Rect2(637, 12, 268, 252), Rect2(940, 10, 261, 249), Rect2(1248, 21, 261, 240)])
+torsos = Array[Rect2]([Rect2(70, 302, 240, 263), Rect2(377, 301, 222, 263), Rect2(691, 300, 185, 263), Rect2(960, 300, 205, 264), Rect2(1237, 299, 250, 265)])
+arm = Rect2(122, 612, 157, 395)
+legs = Rect2(402, 616, 295, 392)
+profile_leg = Rect2(825, 615, 211, 394)
+gear = Rect2(1120, 698, 328, 211)
+head_size = Vector2(72, 71)
+coat_size = Vector2(61, 62)
+arm_x = Vector3(86, 63, 62)
+build_width = 1.00
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -86)
+shape = SubResource("body")

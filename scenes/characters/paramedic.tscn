@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/paramedic.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 165)
+
+[node name="Paramedic" instance=ExtResource("1")]
+kind = "paramedic"
+display_name = "Paramedic"
+max_health = 107.0
+nameplate_height = 195.0
+chase_speed = 245.0
+aim_range = 435.0
+shoot_damage = 9.0
+windup = 0.55
+duration = 2.2
+cooldown = 2.3
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 165.0
+heads = Array[Rect2]([Rect2(33, 10, 269, 252), Rect2(342, 11, 274, 248), Rect2(648, 15, 265, 243), Rect2(941, 16, 269, 241), Rect2(1251, 16, 257, 239)])
+torsos = Array[Rect2]([Rect2(57, 297, 253, 277), Rect2(383, 296, 232, 278), Rect2(690, 297, 191, 277), Rect2(945, 299, 227, 276), Rect2(1234, 299, 256, 275)])
+arm = Rect2(117, 616, 160, 393)
+legs = Rect2(412, 615, 272, 393)
+profile_leg = Rect2(823, 615, 197, 393)
+gear = Rect2(1170, 699, 283, 242)
+head_size = Vector2(73, 68)
+coat_size = Vector2(63, 71)
+arm_x = Vector3(98, 49, 57)
+build_width = 0.96
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -82.5)
+shape = SubResource("body")

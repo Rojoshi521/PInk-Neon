@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/magician.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 179)
+
+[node name="Magician" instance=ExtResource("1")]
+kind = "magician"
+display_name = "Magician"
+max_health = 127.0
+nameplate_height = 209.0
+chase_speed = 212.0
+aim_range = 495.0
+shoot_damage = 21.0
+windup = 0.68
+duration = 1.83
+cooldown = 2.55
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 179.0
+heads = Array[Rect2]([Rect2(45, 13, 278, 257), Rect2(356, 13, 270, 254), Rect2(658, 13, 267, 251), Rect2(956, 11, 259, 257), Rect2(1255, 15, 263, 259)])
+torsos = Array[Rect2]([Rect2(72, 300, 234, 262), Rect2(390, 301, 217, 261), Rect2(700, 305, 181, 257), Rect2(966, 306, 201, 258), Rect2(1253, 301, 229, 263)])
+arm = Rect2(117, 615, 174, 388)
+legs = Rect2(404, 616, 310, 385)
+profile_leg = Rect2(829, 616, 232, 385)
+gear = Rect2(1193, 727, 226, 233)
+head_size = Vector2(83, 79)
+coat_size = Vector2(57, 61)
+arm_x = Vector3(116, 64, 55)
+build_width = 0.93
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -89.5)
+shape = SubResource("body")

@@ -687,7 +687,7 @@ func wave_roster() -> Array:
 	var wave := Difficulty.roster(round_num)
 	if drawback("wanted"):
 		# Reserve a spawn for the extra elite even on crowded maps.
-		wave.push_front(Difficulty.ENDLESS_ELITES.pick_random())
+		wave.push_front(Difficulty.elite_pool(round_num).pick_random())
 	return wave
 
 

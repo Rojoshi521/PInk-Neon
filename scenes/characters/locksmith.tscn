@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/locksmith.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(99, 182)
+
+[node name="Locksmith" instance=ExtResource("1")]
+kind = "locksmith"
+display_name = "The Locksmith"
+max_health = 288.0
+nameplate_height = 212.0
+chase_speed = 253.0
+aim_range = 480.0
+shoot_damage = 13.0
+windup = 0.87
+duration = 0.93
+cooldown = 3
+is_elite = true
+drop_chance = 0.35
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 182.0
+heads = Array[Rect2]([Rect2(32, 8, 286, 256), Rect2(341, 8, 283, 254), Rect2(644, 10, 274, 252), Rect2(933, 9, 276, 251), Rect2(1223, 8, 282, 251)])
+torsos = Array[Rect2]([Rect2(66, 295, 222, 296), Rect2(380, 295, 222, 294), Rect2(691, 298, 185, 294), Rect2(950, 297, 206, 293), Rect2(1233, 295, 231, 274)])
+arm = Rect2(113, 616, 176, 393)
+legs = Rect2(408, 621, 281, 386)
+profile_leg = Rect2(824, 617, 204, 390)
+gear = Rect2(1181, 608, 223, 401)
+head_size = Vector2(88, 80)
+coat_size = Vector2(58, 66)
+arm_x = Vector3(120, 65, 60)
+build_width = 1.01
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -91)
+shape = SubResource("body")

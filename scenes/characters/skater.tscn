@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/street_foe.tscn" id="1"]
+[ext_resource type="Texture2D" path="res://art/streets/skater.png" id="2"]
+[ext_resource type="Script" path="res://scripts/streets/human_rig.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(82, 164)
+
+[node name="Skater" instance=ExtResource("1")]
+kind = "skater"
+display_name = "Skater"
+max_health = 116.0
+nameplate_height = 194.0
+chase_speed = 348.0
+aim_range = 335.0
+shoot_damage = 17.0
+windup = 0.47
+duration = 0.55
+cooldown = 1.65
+
+[node name="Sprite" parent="." index="1"]
+texture_filter = 4
+script = ExtResource("3")
+atlas = ExtResource("2")
+pixel_height = 164.0
+heads = Array[Rect2]([Rect2(20, 6, 292, 259), Rect2(314, 6, 298, 259), Rect2(614, 6, 302, 257), Rect2(921, 6, 275, 253), Rect2(1229, 6, 286, 255)])
+torsos = Array[Rect2]([Rect2(64, 300, 229, 272), Rect2(374, 299, 220, 275), Rect2(683, 299, 190, 273), Rect2(949, 299, 198, 273), Rect2(1236, 300, 225, 272)])
+arm = Rect2(81, 618, 160, 398)
+legs = Rect2(356, 622, 292, 393)
+profile_leg = Rect2(751, 622, 205, 392)
+gear = Rect2(999, 735, 504, 109)
+head_size = Vector2(88, 79)
+coat_size = Vector2(59, 64)
+arm_x = Vector3(104, 64, 60)
+build_width = 1.00
+
+[node name="Shape" parent="Hitbox" index="0"]
+position = Vector2(0, -82)
+shape = SubResource("body")
