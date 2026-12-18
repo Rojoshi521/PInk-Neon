@@ -597,7 +597,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p._say("VELOCITY", "orange")
 		# ---- red
 		"rupture":
-			var b := Bullet.new()
+			var b := Bullet.take(Bullet) as Bullet
 			var from: Vector2 = p.global_position + p.muzzle_position()
 			b.direction = (mouse_floor() - p.global_position).normalized()
 			b.speed = 2400.0

@@ -120,6 +120,11 @@ func _run():
 			landing_tile = tile
 	check(not landing_tile.is_empty(),"No vent below the elevated platform")
 	if landing_tile:
+		# A guard below the canopy must not intercept a roof launch.
+		foe.global_position = landing_tile.deck.global_position
+		foe.on_piece = null
+		foe._update_height()
+		await physics_frame
 		d._relocate(Terrain.center(landing_tile.key))
 		check(field.use_transport(p),"Air launch rejected")
 		check(landing_tile.get("activated_at")==field.clock,"Vent did not start its launch animation")

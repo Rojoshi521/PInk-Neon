@@ -56,8 +56,8 @@ func _layer(deck):
 func _length(a: Vector2, b: Vector2, layer) -> float:
 	if layer is Node:
 		return a.distance_to(b)
-	var path := NavigationServer2D.map_get_path(nav,a,b,true)
-	if path.is_empty() or path[0].distance_to(a)>65. or path[-1].distance_to(b)>65.:
+	var path := street_path(a,b)
+	if path.is_empty():
 		return INF
 	var length := 0.
 	for i in range(1,path.size()):

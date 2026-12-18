@@ -87,12 +87,12 @@ static func make(id: String) -> Dictionary:
 		"prism":
 			# Twin balconies step down to the unobstructed dance floor.
 			cell.props = [
-				["rise:market1",.6,4,1,0], ["rise:steps1",2.1,4,1,3],
-				["rise:market1",4,.6,1,1], ["rise:steps1",4,2.1,1,0],
-				["kit:booth",.38,.38,1,0], ["kit:bass",.15,1.65,1,0], ["kit:bass",1.65,.15,1,1],
+				["rise:dock1",.6,2.35,1,1,true], ["rise:ramp1",2.1,2.35,1,3],
+				["rise:dock1",5.95,.6,1,0,true], ["rise:ramp1",5.95,2.1,1,0],
+				["kit:booth",.38,.38,1,0], ["kit:bass",.15,1.32,1,0], ["kit:bass",1.65,.15,1,1],
 				["kit:booth",.7,7.3,1,0], ["kit:booth",7.3,.7,1,1],
-				["kit:bass",3.5,7.85,1,0], ["kit:bass",7.85,3.5,1,1],
-				Locations.prop("frost",4.55,7.85,90), Locations.prop("frost",7.85,4.55,90)]
+				["kit:bass",2.55,7.85,1,0], ["kit:bass",7.85,2.55,1,1],
+				Locations.prop("frost",5.4,7.85,90), Locations.prop("frost",7.85,5.4,90)]
 		"rgb01":
 			# Raised maintenance crossing along the back with two ways up.
 			cell.props = [
@@ -101,7 +101,7 @@ static func make(id: String) -> Dictionary:
 				["rise:stairs2",6,2.75,1,0],
 				["kit:capacitor",.55,5.35,1,1], ["kit:solar",2.15,7.7,1,0],
 				Locations.prop("dish",7.75,2.1,210), ["kit:capacitor",7.7,6.05,1,0],
-				Locations.prop("fire",.55,4.3,94), Locations.prop("fire",3.25,7.75,94)]
+				Locations.prop("fire",.3,4.82,94), Locations.prop("fire",3.25,7.75,94)]
 	cell.props.append_array(Terrain.lamps(id))
 	return cell
 

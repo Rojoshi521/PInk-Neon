@@ -71,7 +71,7 @@ func _explode() -> void:
 		if inside and level_ok:
 			player.hit(damage * Run.enemy_damage_mult(), player.global_position - Vector2(0, 100.0 + to_height), d.normalized(), {"kind": "explosive", "attacker": thrower if is_instance_valid(thrower) else null, "source_name": source_name, "knockback": 280.0})
 	for i in 4:
-		var s := Sparks.new()
+		var s := Sparks.take(Sparks) as Sparks
 		s.global_position = centre - Vector2(0, to_height + 10.0)
 		s.direction = Vector2.UP.rotated(i * PI / 2.0 + 0.4)
 		s.color = [Color(1, 0.55, 0.15), Color(1, 0.85, 0.3), Color(1, 0.3, 0.5), Color(1, 0.7, 0.2)][i]

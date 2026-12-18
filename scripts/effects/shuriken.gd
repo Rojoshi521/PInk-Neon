@@ -4,8 +4,7 @@ const PINK := Color("ff349a")
 
 func _ready() -> void:
 	super._ready()
-	material.blend_mode = CanvasItemMaterial.BLEND_MODE_MIX
-	material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = shared_material(true)
 
 
 static func star(canvas: Node2D, at: Vector2, angle: float) -> void:

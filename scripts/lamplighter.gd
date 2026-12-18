@@ -145,7 +145,7 @@ func _go_down() -> void:
 		if is_instance_valid(beam):
 			beam.queue_free()
 	for i in HUES.size():
-		var flash := Sparks.new()
+		var flash := Sparks.take(Sparks) as Sparks
 		flash.position = position+Vector2(0,-height-85)
 		flash.color = Field.COLS[HUES[i]]
 		flash.direction = Vector2.from_angle(i*TAU/HUES.size())

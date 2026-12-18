@@ -1303,7 +1303,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if soaked > 0.0:
 		shield_absorbed.emit(soaked, origin)
 		shield_flash = 1.0
-		var blue := DamageNumber.new()
+		var blue := DamageNumber.take(DamageNumber) as DamageNumber
 		blue.amount = int(round(soaked))
 		blue.color = Color(0.4, 0.75, 1.0)
 		get_parent().add_child(blue)
@@ -1345,7 +1345,7 @@ func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attack
 			var cam := get_viewport().get_camera_2d()
 			if cam != null and cam.has_method("shake"):
 				cam.shake(3.0)
-	var number := DamageNumber.new()
+	var number := DamageNumber.take(DamageNumber) as DamageNumber
 	number.amount = int(round(damage))
 	number.color = Color(1.0, 0.3, 0.3) if big else Color(1.0, 0.55, 0.4)
 	if not big:
@@ -1429,7 +1429,7 @@ func _deflect(attacker, reflected := 0.) -> void:
 	_say("DEFLECTED", "blue")
 	if attacker == null or not is_instance_valid(attacker):
 		return
-	var b := Bullet.new()
+	var b := Bullet.take(Bullet) as Bullet
 	b.direction = (attacker.global_position - global_position).normalized()
 	b.speed = 2400.0
 	b.damage = reflected if reflected > 0 else 20.0 * Run.mult("dmg")
@@ -1792,7 +1792,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	if trio.hero == "hotwire":
 		trio.sweep(dir, dmg, hit_info)
 		return
-	var bullet := Bullet.new()
+	var bullet := Bullet.take(Bullet) as Bullet
 	bullet.color = aim_cone_color
 	bullet.direction = dir
 	bullet.speed = stats.bullet_speed
@@ -2166,7 +2166,7 @@ func on_crit(npc: Node = null) -> void:
 					best_d = d
 					best = n
 		if best:
-			var b := Bullet.new()
+			var b := Bullet.take(Bullet) as Bullet
 			b.direction = (best.global_position - npc.global_position).normalized()
 			b.speed = 2800.0
 			b.max_distance = best_d + 80.0

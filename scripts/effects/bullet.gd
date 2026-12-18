@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/effect_pool.gd"
 ## A fast bullet drawn as a glowing tracer streak, flying at chest height.
 ##
 ## What it can hit is worked out ON THE FLOOR, the same way line of sight works: the bullet's
@@ -31,17 +31,37 @@ var _traveled := 0.0
 var _tail := 0.0                      ## Tracer length grows from 0 so it starts at the muzzle.
 
 
+var _ray := PhysicsRayQueryParameters2D.new()
+
+
+func _reset_effect():
+	direction = Vector2.RIGHT
+	speed = 2600.
+	max_distance = 1800.
+	damage = 10.
+	color = Color(1.,.5,.85)
+	exclude = []
+	height = 0.
+	height_rate = 0.
+	light_target = null
+	hit_layers = 1 | 8
+	info = {}
+	pierce = 0
+	ricochet = 0.
+	width = 1.
+	storm = false
+	seeking = null
+	_traveled = 0.
+	_tail = 0.
+	_ray.exclude = []
+
+
 func _ready() -> void:
+	reset_physics_interpolation()
 	var source = info.get("attacker")
 	if is_instance_valid(source) and source.has_method("terrain_attack"):
 		source.terrain_attack()
-	var mat := CanvasItemMaterial.new()
-	if info.has("weapon"):
-		# Keep the character's hue on bright pavement and in colored light.
-		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	else:
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	material = mat
+	material = shared_material(info.has("weapon"))
 	rotation = (direction - Vector2(0.0, height_rate)).angle()   # as drawn: climbing/dropping tilts it
 	if not info.get("player", false):
 		add_to_group("enemy_bullet")
@@ -78,7 +98,7 @@ func _physics_process(delta: float) -> void:
 	# Keep both teams' range independent of the length of the final tick.
 	var distance := minf(speed * delta, max_distance - _traveled)
 	if distance<=0.:
-		if _traveled>=max_distance: queue_free()
+		if _traveled>=max_distance: _retire()
 		return
 	var ground := global_position + Vector2(0.0, height)
 	var terrain = get_tree().get_first_node_in_group("street_terrain")
@@ -89,14 +109,18 @@ func _physics_process(delta: float) -> void:
 	if enemy:
 		for dome in get_tree().get_nodes_in_group("hardlight_dome"):
 			if dome.contains(ground + step) and not dome.contains(ground):
-				var sp := Sparks.new()
+				var sp := Sparks.take(Sparks) as Sparks
 				sp.global_position = global_position
 				sp.direction = -direction
 				sp.color = Color(0.4, 0.8, 1.0)
 				get_parent().add_child(sp)
-				queue_free()
+				_retire()
 				return
-	var query := PhysicsRayQueryParameters2D.create(ground, ground + step, hit_layers, exclude)
+	var query := _ray
+	query.from = ground
+	query.to = ground + step
+	query.collision_mask = hit_layers
+	query.exclude = exclude
 	query.collide_with_areas = true
 	# A point-blank player shot can start inside an enlarged target.
 	query.hit_from_inside = not enemy
@@ -126,12 +150,12 @@ func _physics_process(delta: float) -> void:
 			target = target.get_parent()
 		var is_npc: bool = target != null and target.is_in_group("npc")
 		if not enemy and is_npc and target.has_method("reflect_shot") and target.reflect_shot(self, h_hit):
-			queue_free()
+			_retire()
 			return
 		if hit.collider is StaticBody2D and not hit.collider.is_in_group("breakable_barrel") and _bounce_wall(hit.normal, hit_distance, h_hit):
 			return
 		_impact(target, at, h_hit)
-		var sparks := Sparks.new()
+		var sparks := Sparks.take(Sparks) as Sparks
 		sparks.global_position = at
 		sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
 		sparks.color = color
@@ -148,7 +172,7 @@ func _physics_process(delta: float) -> void:
 			_traveled += hit_distance
 			height = h_hit
 			if _traveled >= max_distance:
-				queue_free()
+				_retire()
 				return
 			pierce -= 1
 			exclude.append(target.get_rid())
@@ -157,25 +181,26 @@ func _physics_process(delta: float) -> void:
 				if a:
 					exclude.append(a.get_rid())
 			return
-		queue_free()
+		_retire()
 		return
 	height += height_rate * distance
 	if height_rate < 0.0 and height <= 3.0:
 		# dropped all the way to the floor (shot down from up high and missed)
 		if terrain and terrain.director:
 			terrain.director.life.blast(ground+step,32.,0.)
-		var sp := Sparks.new()
+		var sp := Sparks.take(Sparks) as Sparks
 		sp.global_position = ground + step
 		sp.direction = Vector2(-direction.x, -1.0).normalized()
 		sp.color = color
 		get_parent().add_child(sp)
-		queue_free()
+		_retire()
 		return
 	global_position = ground + step - Vector2(0.0, height)
 	_traveled += distance
 	_tail = minf(_tail + distance, 90.0)
 	if _traveled >= max_distance:
-		queue_free()
+		_retire()
+		return
 	queue_redraw()
 
 
@@ -210,9 +235,13 @@ func _draw() -> void:
 			Vector2(0, r), Vector2(tail, r * 1.6), Vector2(tail * 0.5, 0)], tint)
 		draw_line(Vector2(tail * 0.8, 0), Vector2.ZERO, Color.WHITE, r * 0.7, true)
 		return
+	if Graphics.effects == 0:
+		draw_line(Vector2(-_tail,0),Vector2.ZERO,color,5.*width)
+		return
 	if info.has("weapon"):
 		var start := Vector2(-_tail, 0)
-		draw_line(start, Vector2.ZERO, Color(color, 0.22), 12.0 * width, true)
+		if Graphics.effects == 2:
+			draw_line(start, Vector2.ZERO, Color(color, 0.22), 12.0 * width, true)
 		draw_line(start * 0.9, Vector2.ZERO, color, 6.0 * width, true)
 		draw_line(start * 0.6, Vector2.ZERO, color.lerp(Color.WHITE, 0.65), 2.5 * width, true)
 		return
@@ -237,7 +266,7 @@ func _ricochet(from_npc: Node, at: Vector2, factor := .6) -> void:
 			best = n
 	if best == null:
 		return
-	var b = get_script().new()
+	var b = take(get_script()) if _reserve else get_script().new()
 	var ground: Vector2 = from_npc.global_position
 	b.direction = (best.global_position - ground).normalized()
 	b.speed = speed

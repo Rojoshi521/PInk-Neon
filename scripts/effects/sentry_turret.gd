@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 		if _shot <= 0.0:
 			_shot = fire_every
 			_recoil = 1.0
-			var b := Bullet.new()
+			var b := Bullet.take(Bullet) as Bullet
 			b.direction = _aim
 			b.speed = 2600.0
 			b.max_distance = reach + 100.0

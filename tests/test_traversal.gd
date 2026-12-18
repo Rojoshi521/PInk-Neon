@@ -378,6 +378,11 @@ func _run():
 	d._attach(arcade,Vector2i(4,0))
 	var factory := PB.from_cell(DB.get_cell("concrete/0000"))
 	d._attach(factory,Vector2i(5,0))
+	var bench := Vector2.INF
+	for prop in d.last_piece.find_children("*","StaticBody2D",true,false):
+		if prop.get_meta("street_kit","")=="kit:bench":
+			bench = prop.global_position
+	check(bench.is_finite(),"Missing concrete bench")
 	d._attach(PB.from_cell(DB.get_cell("street/0000")),Vector2i(6,0))
 	await d._rebake_nav()
 	var args := OS.get_cmdline_user_args()
@@ -455,7 +460,6 @@ func _run():
 			await physics_frame
 		check(space.intersect_point(probe).is_empty(),"Panel still blocks passage")
 		check(NavigationServer2D.map_get_iteration_id(nav_map)>before,"Navigation not refreshed")
-	var bench: Vector2 = CB.tile_pos(5*7+1,5.25)
 	var across := CB.tile_pos(0,1).normalized()
 	d._relocate(bench-across*78)
 	Input.action_press("move_left",absf(across.x))

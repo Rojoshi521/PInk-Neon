@@ -27,6 +27,7 @@ var lamps := []
 var fans := []
 var machines := []
 var lane := []
+var rain_layers: Array[MultiMeshInstance2D] = []
 var window: Rect2
 var back := Node2D.new()
 var cars := Node2D.new()
@@ -82,6 +83,12 @@ func _rain(canvas: Node2D, rain: ShaderMaterial, drops: Array, airborne: bool):
 	rain_layer.material = rain
 	rain_layer.show_behind_parent = not airborne
 	canvas.add_child(rain_layer)
+	rain_layers.append(rain_layer)
+
+
+func rain_density(level: int):
+	for layer in rain_layers:
+		layer.multimesh.visible_instance_count = [0,37,74][level]
 
 
 func setup(block: Node2D, terrain, key: int, number: int, rain: ShaderMaterial):
@@ -142,9 +149,11 @@ func setup(block: Node2D, terrain, key: int, number: int, rain: ShaderMaterial):
 	cars.position = back.position
 	tunnels.position = back.position
 	# Keep the center of each edge free for the four traversal lanes.
-	shop.position = CB.tile_pos(1.52,.03)
-	signboard.position = CB.tile_pos(.02,4.62)
-	signal_lamp.position = CB.tile_pos(4.1,6.23)
+	var levels: String = cell.get("levels","0000")
+	var base := str(piece.base_level)
+	shop.position = CB.tile_pos(1.52 if levels[3]==base else 4.55,.03)
+	signboard.position = CB.tile_pos(.02,4.62 if levels[2]==base else 1.4)
+	signal_lamp.position = CB.tile_pos(4.1 if levels[0]==base else 1.9,6.23)
 	if has_shop:
 		fixture(shop,_shop)
 	else:

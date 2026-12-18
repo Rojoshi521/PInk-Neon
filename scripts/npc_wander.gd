@@ -176,6 +176,8 @@ var dead := false
 var nameplate: Node2D
 var hit_material: ShaderMaterial
 var agent: NavigationAgent2D
+var _path_started := false
+var _path_deck: Node
 var player: Node2D
 var fire_timer := 0.0
 var _burst_n := 0                # shots fired so far in this burst
@@ -320,7 +322,7 @@ func _wander(delta: float) -> void:
 		velocity = Vector2.ZERO
 		anim_action = "idle"
 		pause_timer -= delta
-		if pause_timer <= 0.0:
+		if pause_timer <= 0.0 and (not patrol or patrol.due(4)):
 			_pick_new_spot()
 
 
@@ -349,8 +351,8 @@ func _chase(delta: float) -> void:
 		else:
 			if not anim_action.begins_with("aim"):
 				fire_timer = draw_time   # just pulled the pistol
-			# he's up on stairs/a landing they're not on: keep coming (up the stairs) while shooting
-			var elevated: bool = last_seen_piece != null and (on_piece != last_seen_piece or absf(height - float(player.get("height"))) > 40.0)
+			# Finish descending a curb even when the rider is directly below.
+			var elevated: bool = on_piece != last_seen_piece or absf(height - float(player.get("height"))) > 40.0
 			if (dist > keep_distance or elevated) and not _can_aim_walk():
 				# no walking-while-aiming pose: run in, gun down, then stand and fire
 				_move_to(last_seen, chase_speed, delta, last_seen_piece)
@@ -440,7 +442,7 @@ func _muzzle_offset() -> Vector2:
 
 
 func _new_bullet() -> Bullet:
-	return Bullet.new()
+	return Bullet.take(Bullet) as Bullet
 
 
 func _shot_directions(dir: Vector2) -> Array[Vector2]:
@@ -587,7 +589,11 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 		if route.size() > 1:
 			var edge: Vector2 = on_piece.connections[route[1]]
 			goal = edge.move_toward(route[1].global_position, 24.0)
-			if on_piece.district and patrol:
+			# A perimeter stair can descend away from the district center.
+			# Walk through its low edge before turning onto the street.
+			if route[1].district and route[1].get_parent()==on_piece.get_parent():
+				goal = on_piece.entry_point()
+			elif on_piece.district and patrol:
 				# The navigation mesh excludes ramps. Approach the centre of
 				# the low edge from the flat side before stepping onto it.
 				var approach: Vector2 = edge.move_toward(on_piece.global_position,78.)
@@ -596,6 +602,15 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 				if global_position.distance_to(edge) > 85. and global_position.distance_to(approach) > 25.:
 					goal = approach
 					straight = false
+					# At a newly crossed seam the nearest nav polygon can still
+					# be across the gap. Step inside before querying the agent.
+					for incoming in on_piece.connections:
+						if incoming.get_parent()==on_piece.get_parent(): continue
+						var seam: Vector2 = on_piece.connections[incoming]
+						if global_position.distance_to(seam)<55.:
+							goal = seam.move_toward(on_piece.global_position,78.)
+							straight = true
+							break
 			elif on_piece.district and global_position.distance_to(edge) > 120.:
 				straight = false
 		else:
@@ -629,8 +644,10 @@ func _move_to(point: Vector2, speed: float, delta: float, piece: Node = null) ->
 			goal = on_piece.high_global()       # up the stairs first, then across the landing
 	var dir := goal - global_position
 	if not straight and not (state == State.WANDER and patrol and patrol.stepping_clear):
-		if agent.target_position != goal:
+		if agent.target_position != goal and (not patrol or not _path_started or _path_deck != on_piece or patrol.retarget(agent.target_position,goal,global_position)):
 			agent.target_position = goal
+			_path_started = true
+			_path_deck = on_piece
 		var next := agent.get_next_path_position()
 		dir = next - global_position
 		if dir.length() < 1.0:
@@ -977,7 +994,7 @@ func _absorb_damage(damage: float, point: Vector2) -> float:
 		var soaked := minf(shield, damage)
 		shield -= soaked
 		damage = maxf(damage - soaked, 0.0)
-		var blue := DamageNumber.new()
+		var blue := DamageNumber.take(DamageNumber) as DamageNumber
 		blue.amount = int(round(soaked))
 		blue.color = Color(0.4, 0.75, 1.0)
 		get_parent().add_child(blue)
@@ -1026,7 +1043,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	if frozen_time <= 0 and String(sprite.animation).begins_with("hurt_"):
 		sprite.play()
 		sprite.frame = 0
-	var number := DamageNumber.new()
+	var number := DamageNumber.take(DamageNumber) as DamageNumber
 	number.amount = int(round(damage))
 	if info.get("crit", false):
 		number.critical = true

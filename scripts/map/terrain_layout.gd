@@ -64,9 +64,9 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 	for pr in cell.props:
 		var key: String = pr[0]
 		if key.begins_with("rise:") and CB.Elevation.PARTS[key.substr(5,key.length()-6)][3]<2:
-			var size := CB.Elevation.footprint(key,pr[4])
-			if CB.Elevation.is_span(pr) and minf(size.x,size.y)==1: continue
+			# Launch to the first landing, the same one used by the route planner.
 			landing = CB.tile_pos(origin.x+pr[1],origin.y+pr[2])
+			break
 	for i in Builder.SIZE:
 		for j in Builder.SIZE:
 			var local := Vector2i(i,j)
@@ -76,6 +76,13 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 				continue
 			if clear_tile(local,cell):
 				free[origin+local] = true
+	# Leave stair mouths dry and keep boarding points off their approach.
+	for pr in cell.props:
+		if not pr[0].begins_with("rise:") or CB.Elevation.is_span(pr): continue
+		var along: Vector2 = CB.Elevation.AXES[pr[4]]
+		var reach := CB.Elevation.footprint(pr[0],pr[4]).dot(along.abs())*.5
+		var approach := Vector2(pr[1],pr[2])-along*(reach+.5)
+		free.erase(origin+Vector2i(approach.round()))
 	if free.is_empty():
 		return
 	# Reserve an actual entrance on Subway cards, ahead of surface effects.

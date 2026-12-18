@@ -55,7 +55,7 @@ func _fire() -> void:
 			best = n
 	if best == null:
 		return
-	var b := Bullet.new()
+	var b := Bullet.take(Bullet) as Bullet
 	b.direction = (best.global_position - global_position).normalized()
 	b.speed = 2600.0
 	b.max_distance = reach + 100.0

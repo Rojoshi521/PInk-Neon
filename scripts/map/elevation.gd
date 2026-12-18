@@ -26,6 +26,7 @@ const PARTS := {
 	"hangar": ["Hangar", 3, 2, 1, "shutter"],
 	"tower": ["Tower", 1, 2, 1, "glass"],
 	"ramp": ["Steel stairs", 1, 1, 2, "slope"],
+	"stairwell": ["Compact stairs", 2, .78, 2, "stairs"],
 	"wide": ["Wide steel", 1, 2, 2, "slope"],
 	"stairs": ["City stairs", 1, 1, 2, "stairs"],
 	"steps": ["Wide steps", 1, 2, 2, "stairs"],
@@ -45,7 +46,7 @@ var style: String
 var level: int
 var start_level: int
 var length_tiles: int
-var width_tiles: int
+var width_tiles: float
 var along: Vector2
 var across: Vector2
 var light: Color
@@ -75,7 +76,7 @@ static func caption(key: String) -> String:
 static func label(key: String) -> String:
 	var part: Array = PARTS[key.substr(5, key.length() - 6)]
 	var tier := int(key.right(1))
-	return "%s   %d×%d" % [caption(key), tier if part[3] == 2 else part[1], part[2]]
+	return "%s   %d×%s" % [caption(key), footprint(key,1).x, str(part[2])]
 
 
 static func can_suspend(key: String) -> bool:
@@ -107,7 +108,7 @@ static func deck_at(props: Array, tile: Vector2, projected := false) -> int:
 
 static func footprint(key: String, turns: int) -> Vector2:
 	var part: Array = PARTS[key.substr(5, key.length() - 6)]
-	var depth: int = int(key.right(1)) if part[3] == 2 else part[1]
+	var depth: int = int(key.right(1)) if part[3] == 2 and part[1] == 1 else part[1]
 	return Vector2(depth, part[2]) if turns % 2 else Vector2(part[2], depth)
 
 
@@ -120,7 +121,7 @@ func setup(key: String, turns: int) -> void:
 	elif part[3] == 3:
 		start_level = level - 1
 	style = part[4]
-	length_tiles = level if part[3] == 2 else part[1]
+	length_tiles = int(footprint(key,1).x)
 	width_tiles = part[2]
 	light = LIGHTS[level - 1]
 	along = AXES[turns]
@@ -241,7 +242,7 @@ func _surface_tiles() -> void:
 	if suspended or style == "truss":
 		tint = Color(.48,.52,.68)
 	for i in length_tiles:
-		for j in width_tiles:
+		for j in int(width_tiles):
 			var u := float(i) / length_tiles
 			var v := float(j) / width_tiles
 			var end := float(i+1) / length_tiles

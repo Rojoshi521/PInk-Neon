@@ -45,8 +45,8 @@ static func lamps(id: String) -> Array:
 				lamp("Step Sequence",6.75,2.75,"pink",true),lamp("Night Watch",.35,4.6,"orange"),
 				lamp("Fireflies",4.5,.25,"red")]
 		"prism":
-			return [lamp("Turntable",.6,4,"purple",true),lamp("Turntable",4,.6,"blue",true),
-				lamp("Step Sequence",2.1,4,"pink",true),lamp("Dance Floor",1.95,6.9,"pink"),
+			return [lamp("Turntable",.6,2.35,"purple",true),lamp("Turntable",5.95,.6,"blue",true),
+				lamp("Step Sequence",2.1,2.35,"pink",true),lamp("Dance Floor",1.95,6.9,"pink"),
 				lamp("Switchback",7,1.8,"purple"),lamp("Fireflies",4.15,6.95,"blue")]
 		"rgb01":
 			return [lamp("Relay Bridge",3.5,.75,"green",true),lamp("Underpass",4.35,.75,"blue"),

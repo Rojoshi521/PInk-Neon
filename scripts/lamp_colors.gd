@@ -383,7 +383,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	_hp -= damage
 	if _hp > 0.0:
 		return
-	var s := Sparks.new()
+	var s := Sparks.take(Sparks) as Sparks
 	s.position = get_parent().to_local(point)
 	s.direction = -direction if direction != Vector2.ZERO else Vector2.UP
 	s.color = LIGHT.get(colour, Color.WHITE)

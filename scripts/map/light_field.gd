@@ -2,6 +2,11 @@ extends Node2D
 ## Polygons live in tile coordinates. The combat query uses the unlifted
 ## transform and the drawing uses the same polygons projected onto the deck.
 const Grid = preload("res://scripts/map/cell_grid.gd")
+const Graphics = preload("res://scripts/graphics.gd")
+const FIXED := ["Sunburst","Tollgate","Eclipse","Crossroads","Light Fins","Horizon","Corner Pocket","Glasshouse","Skyrail","Underpass"]
+var fill: Node2D
+var rim: Node2D
+var _detail := -1
 var kind: String
 var ground: Transform2D
 var screen: Transform2D
@@ -12,13 +17,27 @@ var route_start := 0.0
 var route_length := 1.0
 var zones: Array[PackedVector2Array] = []
 var samples := PackedVector2Array()
-var tint: Color
+var tint: Color:
+	set(value):
+		if tint == value: return
+		tint = value
+		if fill:
+			fill.queue_redraw()
+			rim.queue_redraw()
 var time := 0.0
 var bounds: Rect2
 
 
 func setup(key: String, origin: Vector2, along: Vector2, across: Vector2, height: float, grade := 0.) -> void:
 	kind = key
+	if kind in FIXED:
+		fill = Node2D.new()
+		rim = Node2D.new()
+		for layer in [fill,rim]:
+			layer.show_behind_parent = true
+			add_child(layer)
+		fill.draw.connect(_fixed_fill)
+		rim.draw.connect(_fixed_rim)
 	ground = Transform2D(Grid.project(along.x,along.y),Grid.project(across.x,across.y),origin)
 	lift = height
 	slope = grade
@@ -66,8 +85,14 @@ func _fan(angle: float, radius: float, arc: float) -> void:
 
 func update_pattern(t: float, paint := true) -> void:
 	time = t
-	if paint: queue_redraw()
-	if zones and kind in ["Sunburst","Tollgate","Eclipse","Crossroads","Light Fins","Horizon","Corner Pocket","Glasshouse","Skyrail","Underpass"]:
+	if paint:
+		queue_redraw()
+		if fill:
+			fill.self_modulate.a = .29+.07*sin(time*3.4)
+			if _detail != Graphics.lighting:
+				_detail = Graphics.lighting
+				rim.queue_redraw()
+	if zones and fill:
 		return
 	zones.clear()
 	samples.clear()
@@ -147,16 +172,37 @@ func _edge(a: Vector2, b: Vector2, alpha := .9) -> void:
 	draw_line(screen*a,screen*b,Color(tint.lightened(.35),alpha),3.2,true)
 
 
+# Fixed fields pulse by changing alpha. Their shape and outlines only
+# need tessellation when first drawn or when the lamp changes color.
+func _fixed_fill():
+	for zone in zones:
+		fill.draw_colored_polygon(screen*zone,tint)
+
+
+func _fixed_rim():
+	for zone in zones:
+		_outline(rim,screen*zone)
+
+
+func _outline(canvas: Node2D, poly: PackedVector2Array):
+	poly.append(poly[0])
+	if Graphics.lighting == 2:
+		canvas.draw_polyline(poly,Color(tint,.14),14.,true)
+	canvas.draw_polyline(poly,Color(tint.lightened(.23),.77),3.,Graphics.lighting>0)
+
+
 func _draw() -> void:
 	if tint.a <= 0.:
 		return
-	var pulse := .5+.5*sin(time*3.4)
-	for zone in zones:
-		var poly := screen*zone
-		draw_colored_polygon(poly,Color(tint,.29+.07*pulse))
-		poly.append(poly[0])
-		draw_polyline(poly,Color(tint,.14),14.,true)
-		draw_polyline(poly,Color(tint.lightened(.23),.77),3.,true)
+	if not fill:
+		var alpha := .29+.07*sin(time*3.4)
+		for zone in zones:
+			var poly := screen*zone
+			draw_colored_polygon(poly,Color(tint,alpha))
+			_outline(self,poly)
+	# Preserve alternating-floor telegraphs at every detail level.
+	if Graphics.lighting == 0 and kind != "Dance Floor":
+		return
 	match kind:
 		"Sunburst","Eclipse":
 			var r := lerpf(1.22 if kind=="Eclipse" else .12,2. if kind=="Sunburst" else 2.18,fmod(time*.65,1.))
@@ -179,6 +225,7 @@ func _draw() -> void:
 				var i := 1 if zone[0].distance_to(zone[1])<zone[1].distance_to(zone[2]) else 0
 				_edge(zone[i].lerp(zone[i+1],k),zone[(i+3)%4].lerp(zone[i+2],k),.6)
 		"Glasshouse":
+			if Graphics.lighting < 2: return
 			for i in 6:
 				for j in 6:
 					var c := (Vector2(i,j)-Vector2.ONE*2.5)*half/3.

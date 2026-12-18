@@ -4,6 +4,8 @@ extends "res://scripts/lamp_colors.gd"
 const Catalog = preload("res://scripts/map/light_patterns.gd")
 const Grid = preload("res://scripts/map/cell_grid.gd")
 const Elevation = Catalog.Elevation
+const Graphics = preload("res://scripts/graphics.gd")
+static var glow: GradientTexture2D
 const Field = preload("res://scripts/map/light_field.gd")
 const UNIT := 2.55
 var _coverage: Rect2
@@ -16,6 +18,8 @@ var _elapsed := 0.0
 var _power := 0.
 var _fx := Node2D.new()
 var _parts: Array[Sprite2D] = []
+const WALLS := ["Light Fins","Horizon","Equalizer","Corner Pocket"]
+var recessed := false
 var _deck := false
 var _stale := false
 
@@ -64,7 +68,7 @@ func _add_target() -> void:
 	var posts := [Vector2.ZERO]
 	if kind=="Tollgate":
 		posts = [Grid.project(0,1.22),Grid.project(0,-1.22)]
-	if kind in ["Light Fins","Horizon","Equalizer","Corner Pocket"]:
+	if kind in WALLS:
 		posts.clear()
 		for k in 9:
 			var d := k*.57
@@ -82,6 +86,33 @@ func _add_target() -> void:
 		if mirrored:
 			shape.position.x *= -1.
 		hitbox.add_child(shape)
+
+
+## The facade disappears when its neighbor is built. Recess its lights
+## into two curb strips, keeping the color cycle and exposure field intact.
+func open_street(north: bool, west: bool):
+	var lower := (north and kind in ["Horizon","Corner Pocket"]) or (west and kind in ["Light Fins","Equalizer","Corner Pocket"])
+	if lower==recessed or destroyed: return
+	recessed = lower
+	$Sprite.visible = not lower
+	var h := 46. if lower else 205.
+	for shape in $Hitbox.get_children():
+		shape.position.y += (shape.shape.size.y-h)*.5
+		shape.shape.size.y = h
+	_fx.queue_redraw()
+
+
+func _curb_strips(c: Color):
+	for i in $Hitbox.get_child_count():
+		var pos: Vector2 = $Hitbox.get_child(i).position + Vector2.DOWN*23.
+		var axis := Grid.project(.24,0) if kind=="Horizon" or (kind=="Corner Pocket" and i%2==0) else Grid.project(0,.24)
+		var a := pos-axis
+		var b := pos+axis
+		var pulse := .5+.5*sin(_time*4.-i*.7)
+		_fx.draw_line(a,b,Color("080c1c"),23.,true)
+		_fx.draw_line(a,b,Color("525973"),16.,true)
+		_fx.draw_line(a,b,c.darkened(.45-.4*pulse),10.,true)
+		_fx.draw_line(a,b,c.lightened(pulse*.65),4.,true)
 
 
 ## Called after every walkable is built, including those placed later in the editor.
@@ -272,8 +303,17 @@ func _animate(paint := true) -> void:
 
 
 func _halo(p: Vector2, r: float, c: Color) -> void:
-	for k in range(5,0,-1):
-		_fx.draw_circle(p,r*k*.2,Color(c,.105))
+	if not glow:
+		glow = GradientTexture2D.new()
+		glow.width = 128
+		glow.height = 128
+		glow.fill = GradientTexture2D.FILL_RADIAL
+		glow.fill_from = Vector2(.5,.5)
+		glow.fill_to = Vector2(1.,.5)
+		glow.gradient = Gradient.new()
+		glow.gradient.offsets = PackedFloat32Array([0.,.2,.4,.6,.8,1.])
+		glow.gradient.colors = PackedColorArray([Color(1,1,1,.426),Color(1,1,1,.358),Color(1,1,1,.283),Color(1,1,1,.199),Color(1,1,1,.105),Color(1,1,1,0.)])
+	_fx.draw_texture_rect(glow,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),false,c)
 	_fx.draw_circle(p,r*.13,c.lightened(.75))
 
 
@@ -281,6 +321,10 @@ func _draw_motion() -> void:
 	if not colour or _power<=0. or fields.is_empty():
 		return
 	var c: Color = LIGHT[colour]
+	if recessed:
+		_curb_strips(c)
+		return
+	if Graphics.lighting == 0: return
 	var t := _time
 	var src := Vector2.UP*125.*UNIT
 	var field := fields[0]
@@ -310,6 +354,7 @@ func _draw_motion() -> void:
 			_fx.draw_polygon(PackedVector2Array([a-Vector2.RIGHT*12.,a+Vector2.RIGHT*12.,target+spread,target-spread]),
 				PackedColorArray([Color(c,.24),Color(c,.24),Color(c,.012),Color(c,.012)]))
 			_halo(a,55.+8.*sin(t*3.+k),c)
+	if Graphics.lighting < 2: return
 	match kind:
 		"Sunburst":
 			for k in 4:

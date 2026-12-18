@@ -20,12 +20,16 @@ const STREET_FRONT := {
 static func generate(theme: String, rng: RandomNumberGenerator, opening := false) -> Dictionary:
 	var pool := CellDB.cells_of(theme).filter(func(c): return c.get("base_level",0) == 0)
 	if opening:
-		# Keep the front approach to the first landing open. Multi-way
-		# bridge junctions are still available through expansion.
+		# One roll keeps seeded shops and rewards independent of the layout.
 		var starts := pool.filter(func(c):
 			if c.get("handmade",false): return true
 			return not c.has("base_level") and c.signature[0]=="0" and c.signature.count("1") in [1,2])
-		if starts: pool = starts
+		var roll := rng.randi()
+		var courts := pool.filter(func(c): return c.get("levels","0000")=="0000")
+		if starts and (not courts or roll % 10 < 4):
+			return from_cell(starts[roll % starts.size()])
+		if courts: pool = courts
+		return {} if pool.is_empty() else from_cell(pool[roll % pool.size()])
 	return {} if pool.is_empty() else from_cell(pool[rng.randi() % pool.size()])
 
 
@@ -252,9 +256,6 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 		cell.props[cell.station_slot] = Stations.prop(piece.station, Vector2(bay[1],bay[2]))
 	if piece.get("kind","Standard") != "Standard":
 		cell = cell.duplicate(true)
-		if not piece.base_level:
-			cell.props.remove_at(0) # Elevated districts already have clear lanes.
-			cell.station_slot -= 1
 		var building := ""
 		match piece.kind:
 			"Mega":
@@ -286,17 +287,9 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 		# Otherwise furnish just one corner, leaving the opposite flank open.
 		cell = cell.duplicate()
 		cell.props = cell.props.duplicate()
-		var bench: Array = []
-		if cell.props[0][0]=="kit:bench":
-			bench = cell.props.pop_front()
-			cell.station_slot -= 1
 		if not perks.has("shops"):
 			var bay: int = cell.station_slot+1
-			if bench:
-				cell.props[bay] = [bench[0],1,5.25,1,0]
-				cell.props.remove_at(bay+1)
-			else:
-				cell.props.remove_at(bay+posmod(hash(id),2))
+			cell.props.remove_at(bay+posmod(hash([id,piece.get("seed",0)]),2))
 			# Use an existing corner cover slot so the preview and live city
 			# agree, and the four approaches and station bay stay clear.
 			var roll := absi(hash([piece.get("seed",0),id,"barrel"]))
@@ -327,9 +320,39 @@ static func resolve_cell(piece: Dictionary, id: String) -> Dictionary:
 				cell.props[slot] = Stations.prop(shops[i],Vector2(bay[1],bay[2]))
 		if perks.has("power") or perks.has("pink") or perks.has("greenway"):
 			var hue := "green" if perks.has("greenway") else ("pink" if perks.has("pink") else "blue")
-			cell.props.append(["Streetlamp",.35,4.1,0,false,0,{"hue":hue}])
-			cell.props.append(["Streetlamp",5.85,2.05,0,true,0,{"hue":hue}])
+			cell.props.append(["Streetlamp",1.35,4.03,0,false,0,{"hue":hue}])
+			cell.props.append(["Streetlamp",4.5,2.15,0,true,0,{"hue":hue}])
+	if not cell.get("handmade",false) and cell.has("station_slot"):
+		_clear_stairs(cell)
 	return CellBuilder.Patterns.furnish(cell,piece)
+
+
+## Keep the approach at the bottom open, including after substituting
+## storefronts, barrels, shops and bonus fixtures into the corner bays.
+static func _clear_stairs(cell: Dictionary):
+	for step in cell.props:
+		if not step[0].begins_with("rise:") or CellBuilder.Elevation.is_span(step):
+			continue
+		var forward: Vector2 = CellBuilder.Elevation.AXES[step[4]]
+		var at := Vector2(step[1],step[2])
+		var outward := forward.orthogonal()
+		if outward.dot(at-Vector2(3,3)) < 0: outward = -outward
+		for i in range(cell.station_slot,cell.props.size()):
+			var prop: Array = cell.props[i]
+			var pos := Vector2(prop[1],prop[2])
+			if (pos-Vector2(3,3)).dot(forward)>0.: continue
+			var gap := (at-pos).dot(outward)
+			if gap >= 1.25: continue
+			pos -= (1.25-gap)*outward
+			var moved := prop.duplicate()
+			# Full-size two-tile buildings would project into the lane once
+			# pulled off the curb. Fit both art and collision to the smaller bay.
+			if prop[0] in ["city:hq","city:club","city:factory","city:flats"]:
+				moved[3] = roundi(prop[3]*.75)
+				moved[4] = prop[4]*.75
+			moved[1] = pos.x
+			moved[2] = pos.y
+			cell.props[i] = moved
 
 
 static func build(piece: Dictionary, seed := 0) -> Node2D:
@@ -352,6 +375,10 @@ static func build(piece: Dictionary, seed := 0) -> Node2D:
 		k += 1
 		var cell := resolve_cell(piece, c.id)
 		var node := CellBuilder.build(cell, seed + k * 101)
+		if not cell.get("handmade",false):
+			for lamp in node.get_children():
+				if lamp is CellBuilder.PatternLight and lamp.kind in CellBuilder.PatternLight.WALLS:
+					rim.wall_lights.append(lamp)
 		node.position = CellBuilder.tile_pos(c.at.x, c.at.y)
 		root.add_child(node)
 	return root

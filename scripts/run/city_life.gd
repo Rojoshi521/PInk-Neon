@@ -7,7 +7,9 @@ const CB = preload("res://scripts/map/cell_builder.gd")
 var blocks := {}
 var director
 var clock := 0.
+const Graphics = preload("res://scripts/graphics.gd")
 var rain := ShaderMaterial.new()
+var _particles := -1
 var active := {}
 var _camera := Rect2()
 var _focus := Vector2i.ZERO
@@ -31,6 +33,7 @@ func register(node: Node2D):
 	blocks[grid] = block
 	_changed = true
 	block.setup(node,director.terrain,hash(grid)^director.rng.seed,blocks.size()-1,rain)
+	block.rain_density(Graphics.particles)
 	# Rebuild the tunnel ends when adjoining blocks extend the rail.
 	for at in [grid,grid+Vector2i.DOWN]:
 		for pos in [at,at+Vector2i.LEFT,at+Vector2i.RIGHT]:
@@ -80,16 +83,23 @@ func _process(delta: float):
 	update_active(player, bounds)
 	if _arena:
 		return
-	rain.set_shader_parameter("elapsed",clock)
+	if _particles != Graphics.particles:
+		_particles = Graphics.particles
+		for block in blocks.values():
+			block.rain_density(_particles)
+	if _particles>0:
+		rain.set_shader_parameter("elapsed",clock)
+	var rate := 1. if Graphics.ambient==2 else (.65 if Graphics.ambient==1 else .33)
 	var combat: bool = director.phase==director.Phase.FIGHT and director.districts.active==""
 	for grid in active:
 		var block = active[grid]
 		if not bounds.intersects(block.window):
 			continue
 		# Carriages crossing a seam must use the same frame on both blocks.
-		block.update_train(clock,bounds)
+		if Graphics.ambient==2 or floori(clock*30.*rate)!=floori((clock-delta)*30.*rate):
+			block.update_train(clock,bounds)
 		var distance: int = (grid - _focus).length_squared()
-		var hz := 30. if distance == 0 else (15. if distance <= 2 else 8.)
+		var hz := rate*(30. if distance == 0 else (15. if distance <= 2 else 8.))
 		# Offset the animation ticks so entering a new street doesn't force
 		# the entire viewport to redraw on the same frame.
 		if floori((clock+block.phase)*hz) != floori((block.clock+block.phase)*hz):

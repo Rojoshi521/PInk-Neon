@@ -134,11 +134,24 @@ func _test_cell(cell: Dictionary) -> void:
 		world.remove_child(nav)
 		nav.free()
 		await physics_frame
+	# The goals are outside the cell. Give an elevated district the same
+	# neighboring floor as the nav test so the rider can cross the seam.
+	var neighbors := Node2D.new()
+	world.add_child(neighbors)
+	if cell.get("base_level",0)>0:
+		var neighbor := cell.duplicate()
+		neighbor.props = []
+		for axis in CellDB.Network.AXES:
+			var deck := CellBuilder.build(neighbor)
+			deck.position = CellBuilder.tile_pos(axis.x*cell.size.x,axis.y*cell.size.y)
+			neighbors.add_child(deck)
 	# ---- walk
 	for t in targets:
 		var res := await _walk(g, start, t[1], t[2], survey)
 		if not res.ok:
 			fails.append(["walk", "the player got stuck walking to %s at tile (%.2f, %.2f), %d px short" % [t[0], res.at.x, res.at.y, int(res.left)]])
+	player.on_piece = null
+	neighbors.free()
 	# ---- climb
 	for w in get_nodes_in_group("walkable"):
 		if not node.is_ancestor_of(w):
@@ -169,6 +182,7 @@ func _finish(cell: Dictionary, node: Node, fails: Array, notes: Array, space: fl
 	details.append_array(notes)
 	report.append("| %s | %s | %s | %d%% | %s | %s |" % [cell.id, cell.shape, "PASS" if ok else "FAIL", int(space * 100), open_text, "; ".join(details)])
 	print("%s  %s%s" % ["PASS" if ok else "FAIL", cell.id, "" if ok else "  " + str(fails)])
+	player.on_piece = null
 	world.remove_child(node)
 	node.free()
 

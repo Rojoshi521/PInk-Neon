@@ -5,8 +5,7 @@ const SHEET := preload("res://art/gearhead/gearhead.png")
 
 func _ready() -> void:
 	super._ready()
-	material.blend_mode = CanvasItemMaterial.BLEND_MODE_MIX
-	material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = shared_material(true)
 
 
 func _draw() -> void:

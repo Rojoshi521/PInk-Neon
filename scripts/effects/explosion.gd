@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/effect_pool.gd"
 ## A burst of energy on the floor that hurts everyone of one side inside it (enemies for the
 ## player's blasts, the player for enemy ones). Used by Chain Reaction, Spectral Pulse and the Arc Mine.
 ##
@@ -19,7 +19,7 @@ var _t := 0.0
 
 
 static func blast(parent: Node, where: Vector2, r: float, dmg: float, col: Color, hit_info := {}, against_player := false) -> Node2D:
-	var e = load("res://scripts/effects/explosion.gd").new()
+	var e = take(load("res://scripts/effects/explosion.gd"))
 	e.radius = r
 	e.damage = dmg
 	e.color = col
@@ -34,15 +34,20 @@ static func blast(parent: Node, where: Vector2, r: float, dmg: float, col: Color
 	return e
 
 
+func _reset_effect():
+	_t = 0.
+	info = {}
+	exclude = null
+
+
 func _ready() -> void:
+	reset_physics_interpolation()
 	z_index = 24
 	z_as_relative = false
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	material = mat
+	material = shared_material()
 	call_deferred("_hurt")
 	for i in 4:
-		var s := Sparks.new()
+		var s := Sparks.take(Sparks) as Sparks
 		s.position = position - Vector2(0, 20)
 		s.direction = Vector2.UP.rotated(i * PI / 2.0 + 0.4)
 		s.color = color
@@ -91,7 +96,8 @@ func _inside(p: Vector2) -> bool:
 func _process(delta: float) -> void:
 	_t += delta
 	if _t >= 0.45:
-		queue_free()
+		_retire()
+		return
 	queue_redraw()
 
 
@@ -100,6 +106,7 @@ func _draw() -> void:
 	var r := radius * (0.35 + 0.75 * k)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, r, Color(color, 0.35 * (1.0 - k)))
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(color.lightened(0.4), 0.9 * (1.0 - k)), 6.0 * (1.0 - k) + 1.0)
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 16*(1+Graphics.effects), Color(color.lightened(0.4), 0.9 * (1.0 - k)), 6.0 * (1.0 - k) + 1.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if Graphics.effects==0: return
 	draw_circle(Vector2(0, -30.0 * k), 40.0 * (1.0 - k) + 6.0, Color(color.lightened(0.6), 0.6 * (1.0 - k)))

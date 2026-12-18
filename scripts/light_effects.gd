@@ -38,14 +38,35 @@ func _physics_process(delta: float) -> void:
 	for i in range(people.size()-1,-1,-1):
 		if people[i].get("dead")==true or not people[i].has_method("light_hit"):
 			people.remove_at(i)
+	if people.is_empty():
+		return
+	# Index actors once, including distant enemies. Recompute current bounds
+	# for moving or pulsing lamps. Keep fixture order for simultaneous hits.
+	var xs := PackedFloat64Array()
+	var actors := []
+	var positions := PackedVector2Array()
+	for actor in people:
+		var p: Vector2 = actor.global_position
+		var index := xs.bsearch(p.x,false)
+		xs.insert(index,p.x)
+		actors.insert(index,actor)
+		positions.insert(index,p)
 	for light in get_tree().get_nodes_in_group("light_fixture"):
-		if not light.is_lit(): continue
+		var start := 0
+		var end := actors.size()
+		var bounds := Rect2()
 		var fixture := light is Lamp
-		var bounds: Rect2 = light.contact_bounds() if fixture else Rect2()
+		if fixture:
+			bounds = light.contact_bounds()
+			start = xs.bsearch(bounds.position.x)
+			end = xs.bsearch(bounds.end.x)
+			if start == end: continue
+		if not light.is_lit(): continue
 		var key := light.get_instance_id()
-		for who in people:
-			var pos: Vector2 = who.global_position
+		for i in range(start,end):
+			var pos := positions[i]
 			if fixture and not bounds.has_point(pos): continue
+			var who: Node = actors[i]
 			if not light.covers(pos,who.height): continue
 			var contacts: Dictionary = _last.get_or_add(who.get_instance_id(),{})
 			var rec = contacts.get(key)

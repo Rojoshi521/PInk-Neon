@@ -43,13 +43,13 @@ static func cell(key: String, data: Array) -> Dictionary:
 		c.props.append_array(CB.CellDB.BossCells.Terrain.lamps(key))
 	else:
 		var fixture: String = {"sakura":"Streetlamp","meat":"Flood","net":"Pylon","club":"Spot","growth":"Halo"}[key]
-		for xy in [Vector2(.3,4),Vector2(4,.3),Vector2(8,4),Vector2(4,8)]:
+		for xy in [Vector2(.3,2.15),Vector2(5.85,.3),Vector2(8,5.85),Vector2(2.15,8)]:
 			c.props.append([fixture,xy.x,xy.y,0,xy.x>xy.y])
 	var kit: String = {"sakura":"bench","meat":"cargo","net":"power","club":"booth","growth":"cooler","zero":"case"}[key]
 	for xy in [Vector2(.35,.35),Vector2(7.9,.35),Vector2(.35,7.9)]:
 		c.props.append(["kit:"+kit,xy.x,xy.y,1,int(xy.x>xy.y)])
 	if key=="meat": c.props.append_array([["kit:power",3,5,1,0],["kit:power",5,3,1,1]])
-	if key=="net": c.props.append_array([["rise:market1",.6,4,1,0],["rise:steps1",2.1,4,1,3]])
+	if key=="net": c.props.append_array([["rise:dock1",.6,5.65,1,1,true],["rise:ramp1",2.1,5.65,1,3]])
 	return c
 
 func _ready():

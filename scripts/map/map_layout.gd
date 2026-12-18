@@ -123,8 +123,9 @@ func site_offers(rng: RandomNumberGenerator, near: Vector2i, station := "") -> D
 	for spot in ordered:
 		# Favor a continuous street at ground level and level avenues on
 		# raised districts. Matching the actual neighboring ports still wins.
-		var style := rng.randi_range(0,4)
-		var cards := offer(rng, 1, near, spot, mini(style,3))
+		var roll := rng.randi_range(0,9)
+		var style := 3 if roll < 6 else (1 if roll < 9 else 0)
+		var cards := offer(rng, 1, near, spot, style)
 		if cards.is_empty():
 			continue
 		for card in cards:
@@ -175,7 +176,7 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 		var chosen := {}
 		var best := INF
 		# Save dense junctions for sites that actually need multiple links.
-		var target: int = [rng.randi_range(2,3), 1, rng.randi_range(0,1)][k]
+		var target: int = [2, 1, 0][k]
 		if first_style == 3:
 			target = 0
 		for offset in spots.size():
@@ -196,14 +197,18 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 					# At a raised exit offer a level district and an uphill
 					# route before another bridge. Streets get a direct ascent.
 					if base > 0:
+						# Continue a level avenue when possible. Only the junction
+						# roll can start a new upper district off a single curb.
 						score = offset*2 + (-3 if (k == 0 and flat) or (k == 1 and not flat) else 1)
+						if first_style == 0 and flat and neighbors.size()==1:
+							score -= 3
 						if k == 1 and base == 4 and "6" in cell.levels:
 							score -= 1
 						if k == 1 and not flat:
 							for j in JOINS:
 								if pieces.has(spot-j[0]) and int(cell.levels[CellDB.Network.SIDES.find(j[1])]) > base:
 									score -= 2
-					elif k == 2 and target>0 and cell.get("access_rise",0)<=3:
+					elif base == 0 and k == 1 and cell.get("access_rise",0)<=2:
 						score = offset*2 - 1
 				# Matching the bridge height alone can still leave a wall at
 				# street level. Prefer neighbors sharing the lower crossing too.

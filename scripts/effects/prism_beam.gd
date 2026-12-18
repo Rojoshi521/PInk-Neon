@@ -22,7 +22,7 @@ func _ready() -> void:
 	global_position = Vector2.ZERO
 	if sparks:
 		for c in [BANDS[0], BANDS[3], BANDS[4]]:
-			var s := Sparks.new()
+			var s := Sparks.take(Sparks) as Sparks
 			s.global_position = to
 			s.direction = (from - to).normalized()
 			s.color = c

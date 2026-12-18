@@ -350,7 +350,7 @@ func companion_damage() -> float:
 	return (8. if build.skill("venom_sac") else 5.)*build.mult("dmg")
 
 func _sting(i: int, target: Node) -> void:
-	var b := Bullet.new()
+	var b := Bullet.take(Bullet) as Bullet
 	var pos := _orbit(i)
 	b.height = -pos.y
 	b.direction = (target.global_position - global_position - Vector2(pos.x,0)).normalized()

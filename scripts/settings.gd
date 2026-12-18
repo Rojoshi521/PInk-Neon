@@ -4,6 +4,8 @@ extends Node
 
 signal menu_music_changed
 
+const Graphics = preload("res://scripts/graphics.gd")
+
 var loading := false
 var adjusting_sound := false
 var master_volume := 100:
@@ -80,6 +82,8 @@ func load_settings(path: String) -> void:
 		master_volume = cfg.get_value("audio","master_volume",100)
 		music_volume = cfg.get_value("audio","music_volume",100 if cfg.get_value("audio","menu_music",true) else 0)
 		boss_volume = cfg.get_value("audio","boss_volume",run_volume)
+		for key in Graphics.TITLES:
+			Graphics.set_level(key,int(cfg.get_value("graphics",key,2)))
 		screen_shake = cfg.get_value("game", "screen_shake", true)
 		loading = false
 
@@ -88,6 +92,8 @@ func save(path := SAVE_PATH) -> void:
 	if loading or adjusting_sound:
 		return
 	var cfg := ConfigFile.new()
+	for key in Graphics.TITLES:
+		cfg.set_value("graphics",key,Graphics.level(key))
 	cfg.set_value("game", "screen_shake", screen_shake)
 	cfg.set_value("audio", "menu_music", menu_music)
 	cfg.set_value("audio","master_volume",master_volume)

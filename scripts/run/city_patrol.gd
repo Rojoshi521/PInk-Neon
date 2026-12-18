@@ -7,6 +7,7 @@ const Walkable = preload("res://scripts/walkable.gd")
 var city: Array
 var visited := {}
 var sequence := 0
+var slot := 0
 var rng := RandomNumberGenerator.new()
 var checkpoint: Vector2
 var elapsed := 0.
@@ -26,6 +27,20 @@ var _exit := {}
 var _origin := Vector2.INF
 var _sample := Vector2.INF
 var _stalled := 0.
+
+
+# Only distribute route queries. Sight, firing, traversal and following
+# the agent's existing path continue on every physics tick.
+func due(period: int) -> bool:
+	return (Engine.get_physics_frames()+slot)%period == 0
+
+
+func retarget(current: Vector2, goal: Vector2, pos: Vector2) -> bool:
+	var shift := current.distance_squared_to(goal)
+	if shift >= 160.*160. or pos.distance_squared_to(current)<36.*36.:
+		return true # teleports, new ramps, or the end of the old path
+	var distance := pos.distance_squared_to(goal)
+	return due(2 if distance < 480.*480. else (4 if distance < 1150.*1150. else 8))
 
 
 # Measure net movement over several search updates. Sliding back and
@@ -65,7 +80,12 @@ func steering(actor: Node2D, point: Vector2) -> Array:
 	if (deck and not deck.modular) or point.distance_squared_to(navigation.destination)>200.*200.:
 		return []
 	var pos := actor.global_position
-	if _generation!=navigation.generation or _deck!=deck or (_exit.is_empty() and pos.distance_to(_origin)>45.):
+	# Share a new pursuit destination over four ticks. Never reuse an exit
+	# across a deck change or while approaching the actual crossing.
+	var refresh: bool = _generation!=navigation.generation
+	if refresh and not _exit.is_empty() and _deck==deck and pos.distance_squared_to(_exit.from.pos)>140.*140.:
+		refresh = due(4)
+	if refresh or _deck!=deck or (_exit.is_empty() and pos.distance_to(_origin)>45.):
 		_origin = pos
 		_generation = navigation.generation
 		_deck = deck
@@ -151,6 +171,7 @@ func search_step(here: Vector2i) -> Vector2i:
 
 func _init(placed: Array, index: int):
 	city = placed
+	slot = index
 	rng.seed = 977 * placed.size() + index
 
 static func block(pos: Vector2) -> Vector2i:

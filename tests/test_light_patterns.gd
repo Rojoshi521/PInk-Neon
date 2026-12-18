@@ -146,6 +146,14 @@ func _run() -> void:
 				check(lamp.colours==HUES,"Missing colors")
 				if i in [17,19]:
 					check(lamp.fields.size()==2,"Disconnected bridge")
+				if lamp.kind in CB.PatternLight.WALLS:
+					var post = lamp.get_node("Hitbox").get_child(0)
+					var start: Vector2 = post.position
+					lamp.open_street(true,true)
+					check(lamp.recessed and not lamp.get_node("Sprite").visible and post.shape.size.y==46.,"Wall still covers crossing")
+					lamp.open_street(false,false)
+					check(post.position==start and post.shape.size.y==205. and lamp.get_node("Sprite").visible,"Lost wall fixture")
+					lamp.open_street(true,true)
 				for j in 90:
 					lamp._time = j*.13
 					lamp._animate()

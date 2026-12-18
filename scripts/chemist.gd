@@ -173,7 +173,7 @@ func _go_down() -> void:
 	action = ""
 	mix.clear()
 	for i in 4:
-		var spill := Sparks.new()
+		var spill := Sparks.take(Sparks) as Sparks
 		spill.position = position+Vector2(0,-height-95)
 		spill.color = COLORS[i]
 		spill.direction = Vector2.from_angle(i*PI*.5-.75)

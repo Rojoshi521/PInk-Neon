@@ -7,8 +7,7 @@ var rocket := false
 func _ready() -> void:
 	super._ready()
 	if rocket:
-		material.blend_mode = CanvasItemMaterial.BLEND_MODE_MIX
-		material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		material = shared_material(true)
 		info.knockback = 215.0
 
 

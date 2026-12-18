@@ -317,7 +317,9 @@ func use_transport(player) -> bool:
 		"vent":
 			var deck = tile.deck
 			tile.activated_at = clock
-			player.slam_to(deck.global_position,0,0,null,.52,215.,deck)
+			# The vent has a fixed, clear landing. A free-aim slam would
+			# shorten the jump if a guard walked under the suspended deck.
+			player.traverse_to(deck.global_position,deck,.52,215.)
 		"rail":
 			if ride!=Vector2.INF:
 				player.velocity = Vector2.ZERO

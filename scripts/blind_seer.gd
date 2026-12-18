@@ -118,7 +118,7 @@ func _shoot():
 		orb.lift = player.height
 		orb.damage = dmg*1.5
 		return
-	var bolt := Bullet.new()
+	var bolt := Bullet.take(Bullet) as Bullet
 	var path: Vector2 = player.global_position-eye.global_position
 	bolt.direction = path.normalized()
 	bolt.height = eye.lift

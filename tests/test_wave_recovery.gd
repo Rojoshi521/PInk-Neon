@@ -11,7 +11,7 @@ func _run():
 	run.loadout_done = true
 	var level = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = level.get_node("CellDirector")
-	d.map_seed = 1
+	d.map_seed = 253 # rooms/0011 in the revised opening pool
 	d.rival_chance = 0.0
 	d.event_chance = 0.0
 	root.add_child(level)

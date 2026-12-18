@@ -108,8 +108,8 @@ func _cross(piece: Dictionary, axis: Vector2i, level: int) -> void:
 
 
 
-# From street to one roof, across a level-four seam, down to the next
-# roof, then out at street level underneath a suspended span.
+# Up the right curb from street level, across a level-four seam, down
+# the opposite curb and back through the same crossing at street level.
 func _through_route() -> void:
 	var world := Node2D.new()
 	root.add_child(world)
@@ -119,10 +119,11 @@ func _through_route() -> void:
 	world.add_child(a)
 	world.add_child(b)
 	var player = load("res://scenes/player.tscn").instantiate()
-	player.position = CB.tile_pos(4,6)
+	player.position = CB.tile_pos(5.68,0)
 	world.add_child(player)
 	await physics_frame
-	for target in [Vector3(4,3,2),Vector3(6.5,3,4),Vector3(11,3,2),Vector3(11,6,0),Vector3(9,6,0)]:
+	for target in [Vector3(5.68,3,4),Vector3(6.5,3,4),Vector3(7.32,3,4),Vector3(7.32,6,0),
+			Vector3(9.7,6,0),Vector3(9.7,3,0),Vector3(5,3,0)]:
 		var goal := CB.tile_pos(target.x,target.y)
 		for frame in 400:
 			var delta: Vector2 = goal - player.position

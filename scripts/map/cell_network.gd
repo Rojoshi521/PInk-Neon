@@ -99,16 +99,13 @@ static func library() -> Array:
 static func district(theme: String, base: int, edge := -1, target := 0) -> Dictionary:
 	var cell := make_cell(theme,"0000")
 	cell.base_level = base
-	cell.props.remove_at(0) # Keep the middle open for the crossing.
-	cell.station_slot -= 1
 	if edge >= 0:
 		var rise := target - base
 		cell.access_rise = rise
-		var at: Vector2 = midpoint(edge) - AXES[edge] * (rise * .5)
-		var kind := "stairs" if THEMES.keys().find(theme) % 2 == 0 else "ramp"
-		cell.props.append(["rise:"+kind+str(rise),at.x,at.y,1,TURNS[edge]])
-		if edge == 2 and rise >= 4:
-			cell.spot = Vector2(2,4)
+		var access := []
+		_access(access,edge,rise,THEMES.keys().find(theme) % 2 == 0)
+		cell.props = access + cell.props
+		cell.station_slot += access.size()
 	cell.levels = measure(cell.props,PackedStringArray(),base)
 	cell.signature = signature(cell.levels)
 	cell.id = "%s/district%d_%s" % [theme,base,cell.levels]
@@ -132,58 +129,68 @@ static func make_cell(theme: String, code: String) -> Dictionary:
 		openings[side + "1"] = [[0.0, 3.875]]
 	var style := THEMES.keys().find(theme)
 	var stairs := style % 2 == 0
-	if code != "0000":
-		# A full-width landing with a clear approach on the front edge.
-		var hub: String = ["market","terrace","yard","hangar"][style % 4]
-		# Keep the crossing underneath the overhead landing open in both directions.
-		props.append(["rise:" + hub + "2", 3, 2.5, 1, 1, true])
-		props.append(["rise:stairs2" if stairs else "rise:ramp2", 4, 4.5, 1, 0])
-		for edge in 4:
-			_arm(props, edge, int(code[edge]), stairs)
-	else:
-		props.append(["kit:bench", 3, 3, 1, style % 4])
+	for edge in 4:
+		if code[edge] != "0":
+			_access(props,edge,int(code[edge]),stairs)
 	# Furniture stays in the corners, clear of all four lanes.
-	props.append([spec[3], .8, .8, 0, false])
+	props.append([spec[3], 1.1, 1.35, 0, false])
 	var lights := ["Halo","Flood","Twin","Pylon","Arc","Spot"]
-	props.append([lights[style % lights.size()], 5.65, 5.5, 0, true, 0])
+	props.append([lights[style % lights.size()], 5.42, 4.18, 0, true, 0])
 	if code != "0000":
-		props.append([lights[(style+2) % lights.size()], 2.15, 2.15, 0, false, 2])
+		props.append([lights[(style+2) % lights.size()], props[0][1], props[0][2], 0, false, 1])
 	var station_slot := props.size()
-	props.append([spec[2], 5, 1, 1, style % 4])
+	# The long walls and rails run parallel to their adjacent stairs.
+	var long_wall: bool = spec[2] in ["kit:wall","kit:divider"]
+	props.append([spec[2], 4.65, 1.54 if long_wall else 1.4, 1, 1 if long_wall else style % 4])
 	var south: String = ["vent","stop","case","cooler","bench","relay","locker","booth","rail"][style]
-	props.append(["kit:" + south, 1, 5.25, 1, 0])
+	props.append(["kit:" + south, 1.37, 4.8, 1, 1 if south=="rail" else 0])
 	# Keep the extra cover outside the central approaches and station slot.
 	var equipment := ["capacitor","transit","capsule","chill","solar","bass"]
 	var variant := (style+int(code))%equipment.size()
-	props.append(["kit:"+equipment[variant],5.4,4.25,1,0])
-	for p in [Vector2i(1,4), Vector2i(4,4), Vector2i(1,1)]:
-		special[p] = spec[4]
+	props.append(["kit:"+equipment[variant],4.62,4.54,1,0])
+	# Distinguish a through street, a broad court and a service yard
+	# through their paving rather than putting a structure in the middle.
+	for i in SIZE:
+		match theme:
+			"alley","street":
+				special[Vector2i(3,i)] = "dash" if theme=="street" else "lane"
+				special[Vector2i(i,3)] = "lane"
+			"roof","catwalk","yard":
+				special[Vector2i(i,3)] = "metal" if theme=="roof" else "grille"
+				if i in [0,1,5,6]:
+					special[Vector2i(3,i)] = spec[4]
+			"district","landmarks","rooms","concrete":
+				for j in SIZE:
+					var radius := maxi(absi(i-3),absi(j-3))
+					if radius == 1: special[Vector2i(i,j)] = spec[4]
+					elif radius == 2: special[Vector2i(i,j)] = "paving"
+	if theme=="street":
+		for p in [Vector2i(1,3),Vector2i(5,3)]: special[p] = "zebra"
+		special[Vector2i(3,3)] = "junction"
 	return {"id":theme + "/" + code, "name":"%s %s %s" % [spec[1],kind,code],
 		"theme":theme, "theme_title":spec[0], "focus":"centre", "size":FULL,
-		"shape":"landmark", "special":special, "props":props, "spot":Vector2(1.5,4),
+		"shape":"landmark", "special":special, "props":props, "spot":Vector2(2,3.65),
 		"signature":bits, "levels":code, "openings":openings, "station_slot":station_slot}
 
 
-static func _arm(props: Array, edge: int, target: int, stairs: bool) -> void:
-	if target == 0:
-		return
-	var direction: Vector2 = AXES[edge]
-	var turn: int = TURNS[edge]
-	var origin := CENTER if edge == 0 else CENTER + direction
-	var length := 3 if edge == 0 else 2
-	var level := 2
-	for i in range(1, length + 1):
-		var at := origin + direction * i
-		var key := "pad" + str(level)
-		var facing := turn
-		if level != target:
-			var next := level + signi(target - level)
-			key = ("flight" if stairs else "link") + str(maxi(next,level))
-			if next < level:
-				facing = (turn + 2) % 4
-			level = next
-		# Suspended spans preserve street-level circulation underneath.
-		props.append(["rise:" + key, at.x, at.y, 1, facing, true])
+## A street continues below the one-tile landing. Climb from the curb,
+## never from the intersection. Each arm owns a different corner, so even
+## four different exit heights don't compete for the same set of stairs.
+static func _access(props: Array, edge: int, rise: int, stairs: bool) -> void:
+	var normal: Vector2 = AXES[edge]
+	var port := CENTER + normal * 3.
+	var side := normal.orthogonal()
+	# Only single-exit districts can rise more than four levels. Face
+	# their steep stairs toward the rear to keep every tread visible.
+	if rise > 4 and side.x+side.y < 0:
+		side = -side
+	var kind := "stairwell" if rise >= 2 else ("stairs" if stairs else "ramp")
+	var run := mini(2,rise)
+	# Leave room along the seam for the player's feet on both sides.
+	var inset := .4 if rise==1 else .32
+	var at := port + side * ((run+1)*.5) - normal*inset
+	props.append(["rise:pad"+str(rise),port.x,port.y,1,TURNS[edge],true])
+	props.append(["rise:"+kind+str(rise),at.x,at.y,1,Elevation.AXES.find(-side)])
 
 
 ## Smaller workshop drafts retain their dimensions on disk. In a run, put

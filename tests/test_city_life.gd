@@ -86,7 +86,7 @@ func _run():
 			lamp.hit(800.,lamp.global_position,Vector2.RIGHT)
 			break
 	check(origin.marks.size()>=3,"Lamp debris")
-	var roof := Builder.CellBuilder.tile_pos(3,2.5)
+	var roof: Vector2 = d.routes.roofs.front().pos
 	life.blast(roof,95.)
 	check(origin.marks.back().height>0 and origin.marks.back().canvas!=origin.stains,"Deck scorch rendered below platform")
 	var part := Builder.from_cell(Builder.CellDB.get_cell("street/district3_3333"))

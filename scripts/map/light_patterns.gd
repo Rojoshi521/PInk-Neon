@@ -63,36 +63,23 @@ static func furnish(cell: Dictionary, piece: Dictionary) -> Dictionary:
 	var out := cell.duplicate()
 	out.props = cell.props.duplicate()
 	var kind: String = NAMES[rng.randi_range(0,13)]
-	var pos := Vector2(1.45,1.45) if raised else Vector2(2.45,2.45)
+	var pos := Vector2(1.18,1.25)
 	match kind:
-		"Night Watch": pos = Vector2(.35,3.7)
-		"High Tide","Horizon": pos = Vector2(3,.25)
-		"Light Fins","Equalizer": pos = Vector2(.25,3)
-		"Corner Pocket": pos = Vector2(.25,.25)
-		"Tollgate": pos = Vector2(3,1.25)
-		"Crossroads","Switchback": pos = Vector2(1.35,2.45) if raised else Vector2(2.4,2.4)
+		"Night Watch": pos = Vector2(1.52,1.55) if cell.levels[2]!=str(cell.get("base_level",0)) else Vector2(.45,4.45)
+		"High Tide","Horizon": pos = Vector2(3,.1)
+		"Light Fins","Equalizer": pos = Vector2(.1,3)
+		"Corner Pocket": pos = Vector2(.15,.15)
+		"Tollgate": pos = Vector2(3,.65)
+		"Crossroads","Switchback": pos = Vector2(1.3,1.55)
 	out.props[slot] = [kind,pos.x,pos.y,0,false,0]
-	var spans := []
-	var ramp := []
-	var hub := []
-	for pr in cell.props:
-		if not pr[0].begins_with(Elevation.PREFIX):
-			continue
-		var size := Elevation.footprint(pr[0],pr[4])
-		if Elevation.is_span(pr) and minf(size.x,size.y) == 1:
-			spans.append(pr)
-		elif pr[0].begins_with("rise:stairs") or pr[0].begins_with("rise:ramp"):
-			ramp = pr
-		else:
-			hub = pr
-	if raised and hub and spans:
+	# Landings and stairs are generated in pairs, including district access.
+	# Anchor surface lights to the actual pair instead of the old central roof.
+	if raised:
 		var style := rng.randi_range(14,19)
-		var site: Array = hub
-		if style == 15:
-			site = ramp
-		elif style >= 17:
-			site = spans[rng.randi_range(0,spans.size()-1)]
+		var pair := rng.randi_range(0,slot/2-1)*2
+		var site: Array = cell.props[pair+int(style==15)]
 		out.props[slot+2] = [NAMES[style],site[1],site[2],0,false,0 if style==18 else 1]
-	elif ramp and rng.randf() < .4:
+	elif cell.has("access_rise") and rng.randf() < .4:
+		var ramp: Array = cell.props[1]
 		out.props[slot+1] = ["Step Sequence",ramp[1],ramp[2],0,false,1]
 	return out

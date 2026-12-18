@@ -9,6 +9,12 @@ func _run():
 	run.new_run("protagonist")
 	run.loadout_done = true
 	root.get_node("Settings").loading = true
+	# Do not persist benchmark choices to the player's configuration.
+	var quality = load("res://scripts/graphics.gd")
+	var level := 0 if "--low" in OS.get_cmdline_user_args() else 2
+	for key in quality.TITLES:
+		quality.set_level(key,level)
+	print("Graphics ",quality.LABELS[level])
 	root.get_node("MenuAudio").silent_simulation = true
 	var scene = load("res://scenes/levels/cell_run.tscn").instantiate()
 	var d = scene.get_node("CellDirector")

@@ -254,7 +254,7 @@ func _travel(speed: float) -> bool:
 
 func _burst() -> void:
 	for i in 3:
-		var sparks := Sparks.new()
+		var sparks := Sparks.take(Sparks) as Sparks
 		sparks.position = position-Vector2.DOWN*(height+95)
 		sparks.direction = Vector2.from_angle(TAU*i/3)
 		sparks.life = .45

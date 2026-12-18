@@ -13,6 +13,10 @@ const MIX := {
 }
 var sliders := {}
 var levels := {}
+const Graphics = preload("res://scripts/graphics.gd")
+var graphics := PanelContainer.new()
+var quality_buttons := {}
+var graphics_button := Button.new()
 var sound := PanelContainer.new()
 var preview_timer := Timer.new()
 var pending := ""
@@ -29,7 +33,13 @@ signal closed
 func _ready() -> void:
 	Metro.panel($Panel,20)
 	$Panel/List/Title.add_theme_font_override("font",Metro.font())
-	var rows := [fullscreen_button,shake_button,%SoundButton,back_button]
+	graphics_button.name = "GraphicsButton"
+	graphics_button.text = "GRAPHICS"
+	$Panel/List.add_child(graphics_button)
+	$Panel/List.move_child(graphics_button,%SoundButton.get_index())
+	graphics_button.pressed.connect(open_graphics)
+	_build_graphics()
+	var rows := [fullscreen_button,shake_button,graphics_button,%SoundButton,back_button]
 	for i in rows.size():
 		Metro.button(rows[i],i,29)
 		MenuAudio.watch(rows[i])
@@ -38,6 +48,83 @@ func _ready() -> void:
 	%SoundButton.pressed.connect(open_sound)
 	_build_sound()
 	back_button.pressed.connect(close)
+
+
+func _build_graphics():
+	graphics.name = "Graphics"
+	graphics.position = Vector2(380,185)
+	graphics.size = Vector2(1160,710)
+	graphics.add_theme_stylebox_override("panel",$Panel.get_theme_stylebox("panel"))
+	add_child(graphics)
+	Metro.panel(graphics,20)
+	graphics.hide()
+	var list := VBoxContainer.new()
+	list.alignment = BoxContainer.ALIGNMENT_CENTER
+	list.add_theme_constant_override("separation",24)
+	graphics.add_child(list)
+	var title := _label("GRAPHICS",46,Metro.PINK)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(title)
+	for key in Graphics.TITLES:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",14)
+		list.add_child(row)
+		var tint: Color = Metro.ROUTE[quality_buttons.size()]
+		var label := _label(Graphics.TITLES[key],26,tint)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		quality_buttons[key] = []
+		for i in Graphics.LABELS.size():
+			var button := Button.new()
+			button.text = Graphics.LABELS[i]
+			button.custom_minimum_size = Vector2(192,70)
+			button.add_theme_font_override("font",Metro.font())
+			button.add_theme_font_size_override("font_size",24)
+			button.add_theme_stylebox_override("hover", Metro.box(Metro.GLASS,tint,8))
+			button.add_theme_stylebox_override("focus", Metro.box(Color.TRANSPARENT,Color.WHITE,8))
+			button.add_theme_color_override("font_hover_color",Metro.WHITE)
+			button.pressed.connect(_set_quality.bind(key,i))
+			MenuAudio.watch(button)
+			quality_buttons[key].append(button)
+			row.add_child(button)
+	var hint := _label("SAVES AUTOMATICALLY    /    LIGHT HAZARDS STAY VISIBLE",18,Metro.WHITE)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(hint)
+	var back := Button.new()
+	back.text = "BACK"
+	back.custom_minimum_size.y = 64
+	Metro.button(back,0,26)
+	MenuAudio.watch(back)
+	back.pressed.connect(_back_to_options)
+	list.add_child(back)
+
+
+func open_graphics():
+	$Panel.hide()
+	graphics.show()
+	_refresh_quality()
+	quality_buttons.effects[Graphics.effects].grab_focus()
+	MenuAudio.play("open")
+
+
+func _set_quality(key: String, level: int):
+	Graphics.set_level(key,level)
+	Settings.save()
+	_refresh_quality()
+	MenuAudio.play("on")
+
+
+func _refresh_quality():
+	for key in quality_buttons:
+		var tint: Color = Metro.ROUTE[Graphics.TITLES.keys().find(key)]
+		for i in Graphics.LABELS.size():
+			var b: Button = quality_buttons[key][i]
+			var selected := Graphics.level(key)==i
+			var box := Metro.box(tint if selected else Metro.GLASS,tint if selected else Color("532447"),8)
+			b.add_theme_stylebox_override("normal",box)
+			b.add_theme_stylebox_override("hover",box if selected else Metro.box(Metro.GLASS,tint,8))
+			for state in ["font_color","font_focus_color","font_hover_color"]:
+				b.add_theme_color_override(state,Metro.INK if selected else Metro.WHITE)
 
 
 func _build_sound():
@@ -175,9 +262,12 @@ func _stop_preview():
 func _back_to_options():
 	_commit()
 	_stop_preview()
+	var from_graphics := graphics.visible
 	sound.hide()
+	graphics.hide()
 	$Panel.show()
-	%SoundButton.grab_focus()
+	if from_graphics: graphics_button.grab_focus()
+	else: %SoundButton.grab_focus()
 	MenuAudio.play("back")
 
 
@@ -195,6 +285,7 @@ func open() -> void:
 	visible = true
 	$Panel.show()
 	sound.hide()
+	graphics.hide()
 	_refresh()
 	fullscreen_button.grab_focus()
 
@@ -203,6 +294,7 @@ func close() -> void:
 	_commit()
 	_stop_preview()
 	sound.hide()
+	graphics.hide()
 	MenuAudio.play("back")
 	visible = false
 	closed.emit()
@@ -210,7 +302,7 @@ func close() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
-		if sound.visible: _back_to_options()
+		if sound.visible or graphics.visible: _back_to_options()
 		else: close()
 		get_viewport().set_input_as_handled()
 

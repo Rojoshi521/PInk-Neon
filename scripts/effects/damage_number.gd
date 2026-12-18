@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/effects/effect_pool.gd"
 ## Shared arcade numerals. Each hex row holds seven pixels, top to bottom.
 ## The last glyph is the narrow exclamation mark for critical hits.
 const GLYPHS := [
@@ -43,7 +43,18 @@ static func _build_atlas() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
+func _reset_effect():
+	amount = 0
+	color = Color("ffd954")
+	life = .8
+	scale_up = 1.
+	critical = false
+	_age = 0.
+	_digits.clear()
+
+
 func _ready() -> void:
+	reset_physics_interpolation()
 	if atlas==null: atlas = _build_atlas()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	z_index = 22 if critical else 21
@@ -63,7 +74,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_age += delta
 	if _age>=life:
-		queue_free()
+		_retire()
 		return
 	position += _drift*delta
 	_drift.y += 120.*delta
@@ -84,7 +95,7 @@ func _draw() -> void:
 		ink = color.lerp(Color("ffe8f9"),flash*.78)
 		# Brief impact streaks frame the number without obscuring its digits.
 		var t := clampf(_age/.18,0.,1.)
-		if t<1.:
+		if t<1. and Graphics.effects>0:
 			for side in [-1.,1.]:
 				for rise in [-1.,1.]:
 					var start := Vector2(side*(_width*.5+8.+t*12.),-15.+rise*6.)

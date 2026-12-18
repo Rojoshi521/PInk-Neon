@@ -20,7 +20,7 @@ func _ready() -> void:
 	global_position = Vector2.ZERO
 	if sparks:
 		for c in [color, Color(1, 0.9, 0.7)]:
-			var s := Sparks.new()
+			var s := Sparks.take(Sparks) as Sparks
 			s.global_position = to
 			s.direction = (from - to).normalized()
 			s.color = c

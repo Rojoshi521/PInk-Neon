@@ -122,6 +122,18 @@ func snap(place: Dictionary) -> Dictionary:
 	return {"pos":near,"lift":place.lift,"deck":place.deck}
 
 
+# A partial route can end a few pixels from the foot of an elevated
+# crossing, on the wrong island. Compare with the projected destination
+# before accepting it as a flat walk in the shared routing graph.
+func street_path(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var path := NavigationServer2D.map_get_path(nav,a,b,true)
+	if path.is_empty() or path[0].distance_to(a)>65. or path[-1].distance_to(b)>65.:
+		return PackedVector2Array()
+	if path[-1].distance_squared_to(b)>1. and path[-1].distance_squared_to(NavigationServer2D.map_get_closest_point(nav,b))>1.:
+		return PackedVector2Array()
+	return path
+
+
 func walk(i: int,j: int) -> Dictionary:
 	var key := Vector2i(i,j)
 	if cache.has(key):
@@ -132,8 +144,8 @@ func walk(i: int,j: int) -> Dictionary:
 	if a.deck and not a.deck.district:
 		path = PackedVector2Array([screen(a),screen(b)])
 	else:
-		var raw := NavigationServer2D.map_get_path(nav,a.pos,b.pos,true)
-		if raw.is_empty() or raw[0].distance_to(a.pos)>65 or raw[-1].distance_to(b.pos)>65:
+		var raw := street_path(a.pos,b.pos)
+		if raw.is_empty():
 			cache[key] = {}
 			return {}
 		for point in raw:

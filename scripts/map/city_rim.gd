@@ -3,10 +3,14 @@ extends Node2D
 const DIRECTIONS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const HUES := [Color("#c072ff"), Color("#6875ff"), Color("#ff69d6"), Color("#ff4d96")]
 const SHADER = preload("res://scripts/shaders/city_rim.gdshader")
+const Elevation = preload("res://scripts/map/elevation.gd")
 static var _neon: ShaderMaterial
 var corners: PackedVector2Array
 var exposed := [true, true, true, true]
+var level_crossing := [false, false, false, false]
+var wall_lights := []
 var accents: Array[Color] = []
+const Graphics = preload("res://scripts/graphics.gd")
 const Border = preload("res://scripts/map/city_border.gd")
 var style := ""
 var venue := ""
@@ -38,7 +42,7 @@ func _process(delta: float):
 	clock += delta
 	redraw_in -= delta
 	if redraw_in>0.: return
-	redraw_in = maxf(0.,redraw_in+1./20.)
+	redraw_in = maxf(0.,redraw_in+(.05 if Graphics.ambient==2 else (.09 if Graphics.ambient==1 else .18)))
 	if not is_visible_in_tree() or (not exposed[0] and not exposed[3]): return
 	# The same local clock drives streets, standalone boss arenas and the
 	# Workshop. Placement cards inherit their viewport's disabled processing.
@@ -68,7 +72,12 @@ func connect_piece(at: Vector2i, layout) -> void:
 
 func connect_grid(at: Vector2i, occupied: Dictionary) -> void:
 	for i in DIRECTIONS.size():
-		exposed[i] = not occupied.has(at+DIRECTIONS[i])
+		var neighbor = occupied.get(at+DIRECTIONS[i])
+		exposed[i] = neighbor == null
+		level_crossing[i] = not exposed[i] and (not neighbor is Dictionary or is_equal_approx(
+			position.y,-float(neighbor.get("base_level",0))*Elevation.STEP))
+	for lamp in wall_lights:
+		if is_instance_valid(lamp): lamp.open_street(not exposed[0],not exposed[3])
 	if is_node_ready(): _refresh()
 
 
@@ -98,6 +107,28 @@ func link_color(color: Color):
 		_refresh()
 
 
+# Paired curb lights and worn chevrons point along the open street.
+# Never paint a ground crossing into a wall or a higher district.
+func _crossing(side: int):
+	var a := corners[side]
+	var b := corners[(side+1)%4]
+	var across := (b-a)/7.
+	var along := (a-corners[(side+3)%4])/7.
+	var edge := a.lerp(b,.5)
+	var tint := Color("6cf6ed") if not accents else accents[0]
+	for sign_ in [-1.,1.]:
+		var start: Vector2 = edge + across*.56*sign_ - along*.08
+		draw_line(start,start-along*.55,Color("090d20"),10.,true)
+		draw_line(start,start-along*.55,Color(tint,.7),4.,true)
+		draw_line(start,start-along*.14,tint.lightened(.48),6.,true)
+	for depth in [.32,.62]:
+		var tip: Vector2 = edge-along*depth
+		var tail := tip-along*.14
+		var arrow := PackedVector2Array([tail-across*.23,tip,tail+across*.23])
+		draw_polyline(arrow,Color("101426"),12.,true)
+		draw_polyline(arrow,Color(tint,.72 if depth<.5 else .43),6.,true)
+
+
 func _draw() -> void:
 	# Small corner lights keep enclosed members of a set identifiable.
 	# Leave the shared edges open, with no barrier across a route.
@@ -108,6 +139,7 @@ func _draw() -> void:
 			draw_circle(point,5.,accents[j])
 	for i in DIRECTIONS.size():
 		if not exposed[i]:
+			if level_crossing[i]: _crossing(i)
 			continue
 		var a := corners[i]
 		var b := corners[(i+1)%4]

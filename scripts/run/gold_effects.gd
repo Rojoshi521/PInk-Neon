@@ -45,7 +45,7 @@ func dash() -> void:
 
 
 func _bolt(origin: Vector2, dir: Vector2, dmg: float, foe = null):
-	var b := Bullet.new()
+	var b := Bullet.take(Bullet) as Bullet
 	b.height = 100+p.height
 	b.direction = dir
 	b.speed = 1850
