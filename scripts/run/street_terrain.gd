@@ -11,6 +11,7 @@ const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
 	"vent":"[F]  LAUNCH","rail":"[F]  GRIND","hole":"[F]  UNDERGROUND"}
 var generator := preload("res://scripts/map/terrain_layout.gd").new()
 var tiles := {}
+var revision := 0
 var origin := Vector2.ZERO
 var _city := {}
 var holes := []
@@ -56,6 +57,7 @@ static func key_at(pos: Vector2) -> Vector2i:
 func put(key: Vector2i, kind: String, lift: float) -> Dictionary:
 	var tile := Tile.create(key,kind,lift)
 	tiles[key] = tile
+	revision += 1
 	return tile
 
 
@@ -63,6 +65,7 @@ func enter_arena(room: Node2D):
 	# Save the city by reference, including its remaining fire and pulse times.
 	_city = {"tiles":tiles,"clock":clock,"tick":tick}
 	origin = room.global_position
+	revision += 1
 	clock = 0.
 	tick = 0.
 	tiles = {}
@@ -77,6 +80,7 @@ func leave_arena():
 	if _city.is_empty(): return
 	origin = Vector2.ZERO
 	tiles = _city.tiles
+	revision += 1
 	clock = _city.clock
 	tick = _city.tick
 	_city = {}

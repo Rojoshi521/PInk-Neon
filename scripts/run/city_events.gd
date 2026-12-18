@@ -3,13 +3,13 @@ extends Node2D
 const CB = preload("res://scripts/map/cell_builder.gd")
 const Offers = preload("res://scripts/run/event_offers.gd")
 const Art = preload("res://scripts/run/city_event_art.gd")
-const Pickup = preload("res://scripts/run/scrap_pickup.gd")
+const CONVOY_REWARD := 75
 const EVENTS := {
 	"storm":["NEON STORM","Dodge the rings / Lightning hits both sides",Color("da91ff"),"tune"],
 	"rain":["NEON RAIN","Faster augment recharge / Stand in puddles for more",Color("4cecff"),"heal"],
 	"flood":["FLASH FLOOD","Reach high ground before the surge",Color("569dff"),"route"],
 	"supply":["SUPPLY DROP","Find the cargo flare / Pick a package",Color("59ffce"),"bonus"],
-	"convoy":["ARMORED CONVOY","Destroy the truck before it escapes",Color("ffad36"),"contract"],
+	"convoy":["ARMORED CONVOY","Destroy the truck for %d Scrap" % CONVOY_REWARD,Color("ffad36"),"contract"],
 	"market":["BLACK MARKET","Find the dealer / One deal per visit",Color("d688ff"),"station_fence"],
 	"gang":["GANG WAR","Two crews fight over the streets",Color("ff5996"),"beacon"],
 	"gridlock":["RED LIGHT RUSH","Gridlock   /   Dodge the marks and sidestep the charge",Color("ff514d"),"vault"],
@@ -230,12 +230,13 @@ func _traffic(delta: float):
 				if active=="":
 					return
 		if not flood and cycle<3 and previous>-1.42 and countdown<=-1.42:
-			for i in 3:
-				var drop := Pickup.new()
-				drop.player = actor
-				drop.lift = lift
-				director.get_parent().add_child(drop)
-				drop.global_position = point+axis*ISO*(i-1)*66.
+			var drop := preload("res://scripts/run/train_cargo.gd").new()
+			drop.player = actor
+			drop.lift = lift
+			director.get_parent().add_child(drop)
+			drop.global_position = point
+			MenuAudio.play("chest")
+			director.stations.notice("Train cargo landed   /   Walk over the gold case")
 	if countdown < -2.1:
 		cycle += 1
 		_track()
@@ -315,11 +316,27 @@ func tick(delta: float):
 	ground.queue_redraw()
 
 
+func secure_convoy(target: Node):
+	if active!="convoy" or target!=vehicle or claimed or target.is_queued_for_deletion():
+		return
+	claimed = true
+	preload("res://scripts/run/scrap_pickup.gd")._credit(actor,CONVOY_REWARD)
+	director.stations.notice("Convoy destroyed   /   +%d Scrap banked" % CONVOY_REWARD)
+	MenuAudio.play("reward")
+
+
 func status() -> String:
+	if active=="train":
+		if get_tree().has_group("train_cargo"):
+			return "Walk over gold cargo   /   15 Scrap each"
+		if cycle>=3: return "All cargo delivered   /   Avoid the train"
+		return "Clear the tracks   /   Cargo %d of 3 in %ds" % [cycle+1,maxi(0,ceili(countdown+1.42))]
 	if active=="gridlock" and is_instance_valid(vehicle):
 		return ["Closing in","RED   Leave the circles","AMBER   Sidestep","GREEN   Rush","Recovering"][vehicle.phase]
-	if active=="convoy" and is_instance_valid(vehicle):
-		return "Cargo secured" if vehicle.dead else "Truck escaping   %ds" % ceili(14.-vehicle.age)
+	if active=="convoy" and claimed:
+		return "Cargo secured   /   +%d Scrap banked" % CONVOY_REWARD
+	if active=="convoy" and is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion():
+		return "Truck escaping   %ds   /   +%d Scrap" % [maxi(0,ceili(14.-vehicle.age)),CONVOY_REWARD]
 	if active=="convoy" and time>0:
 		return "Truck escaped"
 	if active=="ufo" and claimed:

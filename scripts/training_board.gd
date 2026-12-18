@@ -100,4 +100,4 @@ func _draw() -> void:
 		draw_rect(Rect2(28,y+12,462*share,5),tint)
 	draw_line(Vector2(26,647),Vector2(494,647),Color("623757"),2)
 	_text(28,686,"[F] RESET TRAINING",19,cyan)
-	_text(28,719,"[ESC] MAIN MENU",19,soft)
+	_text(28,719,"[ESC] PAUSE",19,soft)

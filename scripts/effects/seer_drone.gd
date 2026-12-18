@@ -29,6 +29,7 @@ func _ready():
 func hit(damage: float, _point: Vector2, _dir: Vector2, info := {}):
 	if health <= 0 or not info.get("player",false):
 		return
+	Run.record_damage(minf(health,damage),info)
 	health = maxf(0.,health-damage)
 	flash = .2
 	if health == 0:

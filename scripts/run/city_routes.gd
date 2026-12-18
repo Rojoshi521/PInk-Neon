@@ -26,6 +26,7 @@ var selected := 0
 var journey := {}
 var dirty := false
 var time := 0.
+var marker_delay := 0.
 var processed := 0
 var screen := Node2D.new()
 var zip_line := preload("res://scripts/map/zip_line.gd").new()
@@ -42,6 +43,7 @@ func _ready():
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material = mat
 	add_child(transit)
+	add_child(zip_line.wires)
 	add_child(zip_line)
 	screen.material = mat
 	screen.z_index = 5
@@ -70,7 +72,8 @@ func add_block(block: Node2D):
 	if eligible: pending_rims.append(block.get_node("Rim"))
 
 
-func refresh_navigation():
+func refresh_navigation(prop: Node = null):
+	director.city_nav.invalidate(prop)
 	if dirty:
 		return
 	dirty = true
@@ -109,6 +112,7 @@ func link(kind: String, a: Dictionary, b: Dictionary, both := true):
 	if kind=="Zip line":
 		zip_line.mount(point(a))
 		zip_line.mount(point(b))
+		links.back().wire = zip_line.mount_cable(point(a),point(b))
 
 
 func build(cell: Node2D):
@@ -121,7 +125,7 @@ func build(cell: Node2D):
 	for obj in cell.get_children():
 		if obj.is_in_group("walkable") and obj!=deck:
 			obstacles.append(obj)
-			if not obj.open_below and not obj.flat_outline.is_empty() and obj.height>0:
+			if (not obj.open_below or obj.name=="Elevation1") and not obj.flat_outline.is_empty() and obj.height>0:
 				top = obj
 
 	var sites := []
@@ -173,7 +177,7 @@ func build(cell: Node2D):
 		# Street blocks can still supply an approach to a neighboring roof.
 		if roofs and sites and not has_station:
 			var near := nearest(sites.front(),roofs)
-			if dist(near.pos,sites.front().pos)<2450:
+			if dist(near.pos,sites.front().pos)<2450 and not links.any(func(l): return l.kind=="Elevator" and l.b==near):
 				link("Jump pad",sites.front(),near,false)
 		return
 	if top and sites:
@@ -273,8 +277,8 @@ func nearest(origin: Dictionary, options: Array) -> Dictionary:
 
 
 func build_walls(rim, list: Array):
-	# Only the two rear faces have walls above the playable floor.
-	for side in [0,3]:
+	# The skyline carries rear panels. The front edge carries a low rail.
+	for side in 4:
 		if not rim.borders.has(side): continue
 		var wall := WallRun.new()
 		if not wall.install(self,rim.borders[side],-rim.position.y,list):
@@ -286,7 +290,7 @@ func available(p) -> bool:
 
 
 func close_to(p, place: Dictionary) -> bool:
-	return absf(p.height-place.lift)<16 and dist(p.global_position,place.pos)<=MAX_USE
+	return absf(p.height-place.lift)<16 and dist(p.global_position,place.pos)<=(235. if place.has("wall") else MAX_USE)
 
 
 func active_wall():
@@ -333,7 +337,10 @@ func _physics_process(delta: float):
 		journey = {}
 	scan(p)
 	time += delta
-	queue_redraw()
+	marker_delay -= delta
+	if marker_delay<=0. or journey:
+		queue_redraw()
+		marker_delay = 1./30.
 	screen.queue_redraw()
 
 
@@ -356,6 +363,8 @@ func use(route: Dictionary) -> bool:
 	if director.arena and route.kind!="Wall run": return false
 	if route.kind=="Wall run":
 		var wall = route.a.wall
+		if not director.arena:
+			director.life.update_active(p, get_canvas_transform().affine_inverse()*get_viewport_rect())
 		if not is_instance_valid(wall) or not wall.is_visible_in_tree(): return false
 		if director.arena and not director.arena.is_ancestor_of(wall): return false
 	if route.kind=="Subway":
@@ -433,7 +442,7 @@ func _draw():
 		if route.kind=="Zip line":
 			var lift := Vector2.UP*zip_line.HEIGHT
 			if view.intersects(Rect2(camera*(a+lift),Vector2.ONE).expand(camera*(b+lift))):
-				zip_line.cable(self,a,b)
+				zip_line.cable(self,route.wire,a,b)
 			continue
 		if not view.intersects(Rect2(camera*a,Vector2.ONE).expand(camera*b)):
 			continue

@@ -7,8 +7,7 @@ const GOLD := Art.GOLD
 const PINK := Art.PINK
 
 
-static func rail(c: Node2D, t: float, grid: Vector2i, width: float, portals: Array):
-	# A common world coordinate keeps passing carriages in sync at seams.
+static func tracks(c: Node2D, width: float):
 	Art.wall(c,Vector2(0,-172),.5)
 	c.draw_rect(Rect2(0,-18,width,74),Color("141127"))
 	for i in 2:
@@ -17,7 +16,14 @@ static func rail(c: Node2D, t: float, grid: Vector2i, width: float, portals: Arr
 		var x := i*width/14.
 		c.draw_line(Vector2(x,8),Vector2(x+width/14.,52),Color("29253b"),7)
 		c.draw_rect(Rect2(x,13,23,4),Color("996197"))
-	var distance := fposmod(t*940.+grid.y*3741.-grid.x*width,13760.)
+
+
+# A common world coordinate keeps passing carriages in sync at seams.
+static func train_offset(t: float, grid: Vector2i, width: float) -> float:
+	return fposmod(t*940.+grid.y*3741.-grid.x*width,13760.)
+
+
+static func train(c: Node2D, distance: float, width: float):
 	for car in 5:
 		var offset := distance-car*403.
 		if offset<0 or offset>width+400:
@@ -42,6 +48,9 @@ static func rail(c: Node2D, t: float, grid: Vector2i, width: float, portals: Arr
 		if car==0:
 			_strip(c,offset-20,-64,18,19,width,Art.WHITE)
 			_strip(c,offset-18,-61,133,12,width,Color("ffeccc45"))
+
+
+static func tunnels(c: Node2D, width: float, portals: Array):
 	for i in 2:
 		if not portals[i]:
 			continue

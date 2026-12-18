@@ -606,7 +606,7 @@ func _activate(id: String, eff: float, target) -> void:
 			b.color = Color(1.0, 0.2, 0.35)
 			b.width = 3.0
 			b.pierce = 10
-			b.info = {"player": true, "ability": true, "kind": "ability", "rupture": true}
+			b.info = {"player": true, "ability": true, "kind": "ability", "source": "rupture", "rupture": true}
 			b.exclude = [p.get_rid(), p.hitbox.get_rid(), p.feet_hitbox.get_rid()]
 			b.height = -p.muzzle_position().y
 			_world().add_child(b)

@@ -64,14 +64,14 @@ func _ready() -> void:
 	material = mat
 
 
-# Train drops get positioned after add_child. Recheck moving loot on belts
+# Recheck moving loot on belts
 # and in floods without rescanning the whole group for stationary piles.
 func _merge() -> bool:
 	_last_check = global_position
 	var nearest = null
 	var best := STACK_RADIUS
 	for other in get_tree().get_nodes_in_group("scrap_stack"):
-		if other==self or other.is_queued_for_deletion() or other.player!=player or other.get_parent()!=get_parent():
+		if other==self or other.is_in_group("train_cargo") or other.is_queued_for_deletion() or other.player!=player or other.get_parent()!=get_parent():
 			continue
 		if absf(other.lift-lift)>12.:
 			continue

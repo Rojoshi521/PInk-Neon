@@ -16,6 +16,12 @@ extends NavigationRegion2D
 var blocked: Array = []
 ## More walkable floor (corner points, in world space), e.g. the map pieces of a cell-built map.
 var extra_floor: Array = []
+var city = null
+
+
+func _physics_process(_delta: float) -> void:
+	if city and city.enabled != enabled:
+		city.sync_enabled(enabled)
 
 
 func _ready() -> void:
@@ -23,6 +29,10 @@ func _ready() -> void:
 
 
 func rebake() -> void:
+	if city:
+		city.invalidate()
+		city.rebuild(self)
+		return
 	var nav := NavigationPolygon.new()
 	nav.agent_radius = keep_away
 	var source := NavigationMeshSourceGeometryData2D.new()
@@ -74,9 +84,17 @@ func _add_props(parent: Node, out: Array) -> void:
 			out.append(pts)
 
 
+static func bounds(poly: PackedVector2Array) -> Rect2:
+	var rect := Rect2(poly[0], Vector2.ZERO)
+	for point in poly:
+		rect = rect.expand(point)
+	return rect
+
+
 # Unions of the obstacles (each grown by a pixel so ones that just touch are joined too).
 static func _merge(polys: Array) -> Array:
 	var merged := []
+	var boxes: Array[Rect2] = []
 	for poly in polys:
 		if poly.size() < 3:
 			continue
@@ -85,9 +103,10 @@ static func _merge(polys: Array) -> Array:
 		if grown.is_empty():
 			continue
 		var cur: PackedVector2Array = grown[0]
+		var box := bounds(cur)
 		var i := 0
 		while i < merged.size():
-			if not Geometry2D.intersect_polygons(cur, merged[i]).is_empty():
+			if box.intersects(boxes[i], true) and not Geometry2D.intersect_polygons(cur, merged[i]).is_empty():
 				# the union's outline is its biggest part (any others are holes inside it)
 				var best := PackedVector2Array()
 				var best_area := 0.0
@@ -99,11 +118,14 @@ static func _merge(polys: Array) -> Array:
 				if best.is_empty():
 					best = merged[i]
 				cur = best
+				box = bounds(cur)
+				boxes.remove_at(i)
 				merged.remove_at(i)
 				i = 0
 				continue
 			i += 1
 		merged.append(cur)
+		boxes.append(box)
 	return merged
 
 

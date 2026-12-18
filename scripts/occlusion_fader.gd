@@ -9,6 +9,10 @@ extends Node2D
 @export_range(0.0, 1.0) var hidden_alpha := 0.26   ## How see-through hidden-behind terrain gets.
 @export var fade_speed := 9.0                       ## How quickly it fades in and out.
 
+var _by_grid := {}
+var _active: Dictionary
+var _filter_city := false
+var _visible_groups := []
 var _groups := {}     # piece name -> [nodes]
 
 
@@ -32,15 +36,30 @@ func _rescan_soon() -> void:
 ## Collects the pieces that can fade. Map cells (nodes marked "container") are looked into.
 func rescan() -> void:
 	_groups.clear()
+	_by_grid.clear()
 	_collect(self, "")
+	_select_groups()
 
 
-func _collect(parent: Node, prefix: String) -> void:
+func set_active_cells(cells: Dictionary) -> void:
+	_filter_city = true
+	_active = cells
+	_select_groups()
+
+
+func _select_groups() -> void:
+	_visible_groups.clear()
+	for grid in _by_grid:
+		if grid == null or not _filter_city or _active.has(grid):
+			_visible_groups.append_array(_by_grid[grid])
+
+
+func _collect(parent: Node, prefix: String, grid = null) -> void:
 	for c in parent.get_children():
 		if not (c is Node2D):
 			continue
 		if c.get_meta("container", false):
-			_collect(c, prefix + String(c.name) + "/")
+			_collect(c, prefix + String(c.name) + "/", c.get_meta("grid") if c.has_meta("grid") else grid)
 			continue
 		var key := String(c.get_meta("piece", ""))
 		if key == "":
@@ -52,6 +71,9 @@ func _collect(parent: Node, prefix: String) -> void:
 			key = prefix + key
 		if not _groups.has(key):
 			_groups[key] = []
+			if not _by_grid.has(grid):
+				_by_grid[grid] = []
+			_by_grid[grid].append(_groups[key])
 		_groups[key].append(c)
 
 
@@ -71,9 +93,9 @@ func _process(delta: float) -> void:
 	var routes = director.get("routes") if director else null
 	var wall = routes.active_wall() if routes else null
 	var step := fade_speed * delta
-	for key in _groups:
+	for group in _visible_groups:
 		var hide := false
-		for n in _groups[key]:
+		for n in group:
 			if not is_instance_valid(n) or n==on_piece:
 				continue
 			var ahead: bool = n.global_position.y>feet_y
@@ -83,7 +105,7 @@ func _process(delta: float) -> void:
 				hide = true
 				break
 		var target := hidden_alpha if hide else 1.0
-		for n in _groups[key]:
+		for n in group:
 			if is_instance_valid(n):
 				n.modulate.a = move_toward(n.modulate.a, target, step)
 

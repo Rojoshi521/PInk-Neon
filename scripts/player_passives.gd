@@ -67,12 +67,13 @@ func tick(delta: float) -> void:
 		"volt":
 			shadow_cd = maxf(0, shadow_cd - delta)
 			shadow = maxf(0, shadow - delta)
-			if was_lit and not p.in_light and shadow_cd <= 0:
-				p.sfx.cue("shadow_walker")
-				shadow = Run.passive_value("shadow_walker")
-				shadow_cd = 5. if Run.skill("fade") else SHADOW_CD
-				FX.afterimage(p, Color("#bcf33d"))
-			was_lit = p.in_light
+			if not p.light_immune():
+				if was_lit and not p.in_light and shadow_cd <= 0:
+					p.sfx.cue("shadow_walker")
+					shadow = Run.passive_value("shadow_walker")
+					shadow_cd = 5. if Run.skill("fade") else SHADOW_CD
+					FX.afterimage(p, Color("#bcf33d"))
+				was_lit = p.in_light
 			var nearby := 0
 			for foe in get_tree().get_nodes_in_group("npc"):
 				if _hostile(foe) and p.global_position.distance_squared_to(foe.global_position) <= DUEL_RADIUS * DUEL_RADIUS:

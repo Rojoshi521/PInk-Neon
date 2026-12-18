@@ -199,7 +199,7 @@ static func light_rows(id: String, p, npc) -> Array:
 		"purple":["Dash recharge takes %d× as long for %d seconds." % [p.light_cooldown_slow,p.light_cooldown_time],"Triggers a special ability. The effect depends on the enemy."],
 		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Armor reduces incoming damage by %d%% for %d seconds. Repeated exposure refreshes the timer." % [roundi(npc.light_armor*100),npc.light_armor_time]],
 	}
-	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."]]
+	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."],["Travel","Dashes, wall runs, zip lines, grinds and jumps block light effects and exposure until you land. Velocity and the Thruster Pack protect you while active. Check the landing zone before you go."]]
 
 
 static func chip_rows(data: Dictionary) -> Array:
@@ -243,7 +243,7 @@ static func event_entries(chance: float) -> Array:
 		"rain":["Neon rain adds 25% of the base augment recharge rate.","Stand in a glowing puddle to raise the bonus to 75%."],
 		"flood":["Waves push fighters and loose Scrap along the street.","Watch the arrows and climb onto elevated terrain to stay dry."],
 		"supply":["A drone drops a crate that knocks nearby enemies away. Press B at the flare and choose one of three packages.","You can still collect the shipment after combat until you continue."],
-		"convoy":["An armored truck races toward your starting point with two escorts.","Destroy it before it escapes to drop 75 extra Scrap. It can leave after four seconds and escapes after fourteen."],
+		"convoy":["An armored truck races toward your starting point with two escorts.","Destroy it before it escapes to bank 75 extra Scrap immediately. It can leave after four seconds and escapes after fourteen."],
 		"market":["A dealer offers discounted upgrades, rare chips and contraband. Press B near the stall.","One purchase per visit. Spend Scrap before continuing."],
 		"gang":["Vipers and Circuits hunt the nearest opponent, including each other.","Use the crossfire. This is your chance to call the Meatworks freight elevator."],
 		"gridlock":["Red Light Rush brings Gridlock, a three-headed security hound, into a city wave at most once per run.","Leave the red circles. Move sideways when the amber lane appears. Attack after the green charge."],

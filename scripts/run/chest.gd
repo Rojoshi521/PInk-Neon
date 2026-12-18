@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 		_light.energy = (1.0 + 0.3 * sin(_t * 3.0)) * (0.4 if _opened else 1.0)
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	_near = false
-	if p and not _opened and _drop <= 0.01:
+	if p and not _opened and _drop<=.01 and (not director or director.stations.encounter.is_empty()):
 		_near = within_reach(p)
 		# A last-hit dash can carry the player off the drop's landing.
 		# Recover only after lingering directly beside it on another level.
@@ -78,26 +78,37 @@ func _process(delta: float) -> void:
 
 func within_reach(actor: Node2D) -> bool:
 	var d := actor.global_position - global_position
-	return Vector2(d.x, d.y * 2.0).length() <= open_radius and absf(actor.height - lift) < 50
+	var rise: float = actor.height-lift
+	if absf(rise)<50. and Vector2(d.x,d.y*2.).length()<=open_radius:
+		return true
+	# When a ramp overlaps a landing, honor the visible pad underfoot.
+	return exit_only and Vector2(d.x,(d.y-rise)*2.).length()<=open_radius
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if _near and not _opened and event.is_action_pressed("interact"):
-		_opened = true
-		if exit_only:
-			get_viewport().set_input_as_handled()
-			MenuAudio.play("route")
-			director.chest_opened()
-			return
-		MenuAudio.play("chest")
+func ready_to_open(actor: Node2D) -> bool:
+	return (can_process() and not _opened and _drop <= .01 and is_instance_valid(actor)
+		and not actor.dead and director and director.phase == director.Phase.CHEST)
+
+
+func try_open(actor: Node2D, remote := false) -> bool:
+	if not ready_to_open(actor) or (not remote and not within_reach(actor)):
+		return false
+	_opened = true
+	if exit_only:
 		get_viewport().set_input_as_handled()
-		FloatText.show_at(get_parent(), global_position + Vector2(0, -height_px - lift - 40), "CHEST OPENED", Color(1.0, 0.5, 0.9), 22)
-		var tw := create_tween()
-		tw.tween_property(_sprite, "scale", _sprite.scale * Vector2(1.15, 0.85), 0.08)
-		tw.tween_property(_sprite, "scale", _sprite.scale * 1.05, 0.12)
-		tw.tween_callback(func():
-			if director:
-				director.chest_opened())
+		MenuAudio.play("route")
+		director.chest_opened()
+		return true
+	MenuAudio.play("chest")
+	get_viewport().set_input_as_handled()
+	FloatText.show_at(get_parent(), global_position + Vector2(0, -height_px - lift - 40), "CHEST OPENED", Color(1.0, 0.5, 0.9), 22)
+	var tw := create_tween()
+	tw.tween_property(_sprite, "scale", _sprite.scale * Vector2(1.15, 0.85), 0.08)
+	tw.tween_property(_sprite, "scale", _sprite.scale * 1.05, 0.12)
+	tw.tween_callback(func():
+		if director:
+			director.chest_opened())
+	return true
 
 
 ## Picked a chip: the chest fades away.
@@ -110,7 +121,8 @@ func vanish() -> void:
 func _draw_exit():
 	var ink := Color("100c21")
 	var mint := Color("57ffe1")
-	var y := -lift
+	# _draw has already moved the canvas up to the walkable surface.
+	var y := 0.
 	var pad := PackedVector2Array([Vector2(0,y-27),Vector2(54,y),Vector2(0,y+27),Vector2(-54,y),Vector2(0,y-27)])
 	draw_colored_polygon(pad.slice(0,4),ink)
 	draw_polyline(pad,Color(mint,.22),10.,true)

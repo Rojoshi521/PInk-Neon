@@ -1,20 +1,46 @@
 extends Node2D
-## The cone replaces the pointer during play. Its color follows the character
-## and its width follows the current spread. Menus use the system pointer.
-
+## The reticle follows the mouse independently of the weapon and spread cone.
+## Menus use the system pointer.
 var player: Node
+var reticle := Node2D.new()
 
 
 func _ready() -> void:
 	player = get_parent()
+	var overlay := CanvasLayer.new()
+	overlay.layer = 32
+	add_child(overlay)
+	overlay.add_child(reticle)
+	reticle.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	reticle.hide()
+	reticle.draw.connect(_draw_pointer)
 	z_index = 2 # Keep the contact line readable against tall foreground art.
 	hide()
+
+
+# Four open neon sights keep the exact cast point and the target underneath
+# readable against both black asphalt and a fully lit floor.
+func _draw_pointer():
+	var ink := Color("0a0619")
+	for i in 4:
+		var dir := Vector2.RIGHT.rotated(i*PI*.5)
+		var side := dir.orthogonal()
+		var color := Color("ff3198") if i%2==0 else Color("42faff")
+		var bracket := PackedVector2Array([dir*10.-side*10.,dir*15.-side*5.,dir*15.+side*5.,dir*10.+side*10.])
+		reticle.draw_polyline(bracket,ink,7.,true)
+		reticle.draw_line(dir*10.,dir*24.,ink,7.,true)
+		reticle.draw_polyline(bracket,color,3.,true)
+		reticle.draw_line(dir*10.,dir*23.,color,3.,true)
+		reticle.draw_line(dir*10.,dir*15.,Color.WHITE,2.,true)
+	reticle.draw_circle(Vector2.ZERO,4.,ink,true,-1.,true)
+	reticle.draw_circle(Vector2.ZERO,2.,Color.WHITE,true,-1.,true)
 
 
 func _notification(what: int) -> void:
 	# Paused nodes stop processing, so restore the pointer as the menu opens.
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_EXIT_TREE:
 		hide()
+		reticle.hide()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -34,6 +60,8 @@ func _playing() -> bool:
 
 func _process(_delta: float) -> void:
 	var playing := _playing()
+	reticle.visible = playing
+	if playing: reticle.position = get_viewport().get_mouse_position()
 	var mode := Input.MOUSE_MODE_HIDDEN if playing else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode

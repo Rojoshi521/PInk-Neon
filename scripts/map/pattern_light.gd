@@ -6,6 +6,8 @@ const Grid = preload("res://scripts/map/cell_grid.gd")
 const Elevation = Catalog.Elevation
 const Field = preload("res://scripts/map/light_field.gd")
 const UNIT := 2.55
+var _coverage: Rect2
+var _visual: Rect2
 var kind: String
 var fields: Array[Field] = []
 var tile: Vector2
@@ -179,7 +181,27 @@ func _ready() -> void:
 	super._ready()
 	_time = randf_range(0.,6.)
 	_animate()
+	# Bound the entire sweep, including the far end of multi-piece bridges.
+	_coverage = Rect2(position,Vector2.ZERO)
+	for field in fields:
+		var box := field.bounds
+		match kind:
+			"Relay Bridge","Step Sequence","Turntable":
+				box = field.ground*Rect2(-field.half,2.*field.half)
+			"Night Watch","Switchback","Fireflies","Sakura","Dance Floor":
+				var extent := Vector2(Grid.W,Grid.H)*6.
+				box = Rect2(field.ground.origin-extent,2.*extent)
+			"High Tide","Equalizer":
+				box = field.ground*Rect2(-3.,-2.5,7.5,7.5)
+		_coverage = _coverage.merge(box)
+	_coverage = _coverage.grow(3.)
+	_visual = _coverage.grow_individual(70.,Elevation.STEP*Elevation.MAX_LEVEL+80.,70.,80.)
+	_visual = _visual.merge(Rect2(position-Vector2(500,650),Vector2(1000,820)))
 	reset_physics_interpolation()
+
+
+func contact_bounds() -> Rect2:
+	return get_parent().global_transform*_coverage
 
 
 func _set_colour(c: String) -> void:
@@ -199,6 +221,7 @@ func _refresh() -> void:
 	for field in fields:
 		field.tint = LIGHT.get(colour,Color.WHITE)
 		field.modulate.a = _power
+		if destroyed: field.hide()
 		field.queue_redraw()
 
 
@@ -211,17 +234,21 @@ func _process(delta: float) -> void:
 	_elapsed = 0.
 	# Skip off-screen drawing and tessellation on large maps. Exposure and
 	# targeting queries below can still request this frame's geometry.
-	var view := get_global_transform_with_canvas()
-	_stale = not get_viewport_rect().grow(1400.*view.x.length()).has_point(view.origin)
+	if not is_visible_in_tree():
+		_stale = true
+		return
+	var view: Transform2D = get_parent().get_global_transform_with_canvas()
+	_stale = not get_viewport_rect().intersects(view*_visual)
 	if _stale:
 		return
 	_animate()
 
 
-func _animate() -> void:
+func _animate(paint := true) -> void:
 	_stale = false
 	for field in fields:
-		field.update_pattern(_time)
+		field.update_pattern(_time,paint)
+	if not paint: return
 	_fx.queue_redraw()
 	var t := _time
 	match kind:
@@ -330,11 +357,11 @@ func _wall(c: Color) -> void:
 
 
 func covers(point: Vector2, height := 0.) -> bool:
+	if destroyed: return false
 	var p: Vector2 = get_parent().to_local(point)
+	if not _coverage.has_point(p): return false
 	if _stale:
-		if p.distance_squared_to(position)>1800.*1800.:
-			return false
-		_animate()
+		_animate(false)
 	for field in fields:
 		if field.covers(p,height):
 			return true

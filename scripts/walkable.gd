@@ -40,6 +40,41 @@ var raised_parts: Array = []
 var base_height := 0.0
 var connections := {} # adjacent surfaces -> midpoint of their shared walkable edge
 
+# Use scene groups as a spatial index for fixed city geometry. The engine
+# preserves tree order at shared seams and drops membership on scene exit.
+const REGION := 512.
+var _regions: Array[StringName] = []
+
+
+static func _region_name(x: int,y: int) -> StringName:
+	return StringName("floor_%d_%d" % [x,y])
+
+
+func _index_floor():
+	for key in _regions: remove_from_group(key)
+	_regions.clear()
+	var box := Rect2(global_position,Vector2.ZERO)
+	for point in outline: box = box.expand(to_global(point))
+	# Include the approach area just before the first step.
+	box = box.grow(180. if height!=base_height else 2.)
+	for x in range(floori(box.position.x/REGION),floori(box.end.x/REGION)+1):
+		for y in range(floori(box.position.y/REGION),floori(box.end.y/REGION)+1):
+			var key := _region_name(x,y)
+			_regions.append(key)
+			add_to_group(key)
+
+
+func _notification(what: int):
+	if what==NOTIFICATION_TRANSFORM_CHANGED and modular and is_inside_tree() and not _regions.is_empty():
+		_index_floor()
+
+
+static func _nearby(tree: SceneTree, point: Vector2) -> Array:
+	# Legacy maps can mix freeform stair meshes and modular floors.
+	if tree.get_node_count_in_group("walkable")!=tree.get_node_count_in_group("elevation"):
+		return tree.get_nodes_in_group("walkable")
+	return tree.get_nodes_in_group(_region_name(floori(point.x/REGION),floori(point.y/REGION)))
+
 
 func _ready() -> void:
 	if not building_path.is_empty():
@@ -66,6 +101,8 @@ func _ready() -> void:
 			if other.get_world_2d() == get_world_2d():
 				_connect_surface(other)
 		add_to_group("elevation")
+		_index_floor()
+		set_notify_transform(true)
 
 
 func _exit_tree() -> void:
@@ -362,7 +399,9 @@ static func level_height(tree: SceneTree, world_point: Vector2, current: Node = 
 					if adjacent.district and adjacent.get_parent() == current.get_parent() and current.edge_height(current.edge_near(world_point)) > adjacent.height + 24:
 						continue
 					return [next_height, adjacent]
-	for w in tree.get_nodes_in_group("walkable"):
+	for w in _nearby(tree,world_point):
+		# Picker previews explicitly leave the gameplay groups.
+		if not w.is_in_group("walkable"): continue
 		if w == current or (is_instance_valid(current) and current.modular and w.modular):
 			continue
 		var h2: float = w.height_at(world_point)
@@ -451,7 +490,8 @@ static func stairs_for(tree: SceneTree, pos: Vector2, piece: Node, input: Vector
 		if piece.near_top(pos) and input.normalized().dot(-piece.drawn_up_dir(pos)) > 0.35:
 			return piece
 		return null
-	for w in tree.get_nodes_in_group("walkable"):
+	for w in _nearby(tree,pos):
+		if not w.is_in_group("walkable"): continue
 		if w.modular:
 			if w.base_height == 0 and pos.distance_squared_to(w.global_position) < 640000.:
 				var candidate: float = w._approach(pos,direction,0.)

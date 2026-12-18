@@ -8,6 +8,7 @@ var view
 var details := preload("res://scripts/run/map_details.gd").new()
 const Lamps = preload("res://scripts/lamp_colors.gd")
 var lamps := []
+var visit_regions := {}
 
 
 func begin(canvas: CanvasItem, viewport):
@@ -16,6 +17,7 @@ func begin(canvas: CanvasItem, viewport):
 	details.regions.clear()
 	details.icons.clear()
 	lamps.clear()
+	visit_regions.clear()
 
 func _polygon(points: PackedVector2Array, color: Color, edge: Color) -> void:
 	terrain.draw_colored_polygon(points, color)
@@ -67,7 +69,7 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 	for cell in ([block] if map.arena_id else block.get_children()):
 		if cell.has_meta("cell_id"):
 			for lamp in cell.get_children():
-				if lamp is Lamps and (layer<0 or roundi(lamp.mount_lift/CB.Elevation.STEP)==layer):
+				if lamp is Lamps and not lamp.decorative and (layer<0 or roundi(lamp.mount_lift/CB.Elevation.STEP)==layer):
 					lamps.append(lamp)
 	if layer<0 or level==layer:
 		for body in block.find_children("Footprint*", "CollisionPolygon2D", true, false):
@@ -91,8 +93,12 @@ func draw_block(map, block: Node2D, layer := -1, patches := []) -> void:
 					note = "Vault over this obstacle"
 				_polygon(poly,Color("161329"),Color("746988"))
 				details.area(poly,title,note,Color("b1a2ca"),level)
-		if not map.arena_id and map.visited.has(block.get_meta("grid")):
-			terrain.draw_colored_polygon(top,Color("3fedce13"))
+		if not map.arena_id:
+			var grid: Vector2i = block.get_meta("grid")
+			if view == map:
+				visit_regions[grid] = top
+			elif map.visited.has(grid):
+				terrain.draw_colored_polygon(top,Color("3fedce13"))
 		draw_patches(patches,block.global_position if map.arena_id else Vector2.ZERO)
 	for surface in map._surfaces(block):
 		var art = surface.get_node("Sprite")
@@ -186,14 +192,16 @@ func _terrain_icon(tile: Dictionary, p: Vector2, r: float):
 			terrain.draw_circle(p+right*.44+up*.32,r*.23,INK)
 
 
-# Draw moving or changing symbols independently of the cached ground layer.
-func features(c: CanvasItem, map, layer := -1, clip := Rect2()):
-	details.icons.clear()
+func _feature_radius(dense: bool) -> float:
 	var scale_px: float = view.project(Vector2(CB.TILE_W,0)).x-view.project(Vector2.ZERO).x
-	var r := clampf(scale_px*.33,2.2,5.)
-	var compact := clip.has_area() and scale_px<10.
-	if compact:
-		r = clampf(scale_px*.24,1.,2.)
+	if dense and scale_px<10.:
+		return clampf(scale_px*.24,1.,2.)
+	return clampf(scale_px*.33,2.2,5.)
+
+
+func travel(c: CanvasItem, map, layer: int, dense: bool):
+	var r := _feature_radius(dense)
+	var compact := r <= 2.
 	if not map.arena_id:
 		var routes = map.director.routes
 		for link in routes.links:
@@ -201,8 +209,6 @@ func features(c: CanvasItem, map, layer := -1, clip := Rect2()):
 				continue
 			var a: Vector2 = view.project(link.a.pos,link.a.lift)
 			var b: Vector2 = view.project(link.b.pos,link.b.lift)
-			if clip.has_area() and not clip.intersects(Rect2(a,b-a).abs().grow(r)):
-				continue
 			var tint := Color(routes.Colors[link.kind])
 			if not compact and layer<0 and link.kind in ["Zip line","Grind"] and a.distance_to(b)>r*3:
 				c.draw_dashed_line(a,b,Color(tint,.75),1.6,5.)
@@ -213,8 +219,16 @@ func features(c: CanvasItem, map, layer := -1, clip := Rect2()):
 				c.draw_rect(Rect2(pos-Vector2.ONE*(r+1),Vector2.ONE*(r+1)*2),INK)
 				c.draw_rect(Rect2(pos-Vector2.ONE*r,Vector2.ONE*r*2),tint,false,1.6)
 				details.icon(pos,r+2,link.kind,details.TRAVEL[link.kind],tint,stop.lift)
+
+
+func features(c: CanvasItem, map, layer := -1, clip := Rect2(), cached_travel := false):
+	details.icons.clear()
+	if not cached_travel:
+		travel(c,map,layer,clip.has_area())
+	var r := _feature_radius(clip.has_area())
+	var compact := r <= 2.
 	for lamp in lamps:
-		if not is_instance_valid(lamp):
+		if not is_instance_valid(lamp) or lamp.destroyed:
 			continue
 		var p: Vector2 = view.project(lamp.global_position)
 		if clip.has_area() and not clip.has_point(p):

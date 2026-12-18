@@ -500,6 +500,8 @@ func _shoot() -> void:
 		bullet.max_distance = bullet_range
 		bullet.damage = shoot_damage * (1.0 + _damage_boost if buffs.has("gun") else 1.0) * Run.enemy_damage_mult()
 		bullet.info = {"kind": "bullet", "attacker": self, "bleed": bullet_bleed, "knockback": bullet_knockback}
+		if confuse_timer > 0.:
+			bullet.info.controlled_by = "neural_hijack" if _hijacked else "false_reality"
 		bullet.color = bullet_color
 		bullet.height = start_height
 		bullet.height_rate = (target_height - start_height) / maxf(to_player.length(), 60.0)
@@ -1015,7 +1017,9 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	damage *= _armor_multiplier()
 	if from_player and real_player and real_player.get("gold_fx") and not Run.gold.is_empty():
 		real_player.gold_fx.dealt(self,damage,health)
+	var hp_before := health
 	health = maxf(health - damage, 0.0)
+	Run.record_damage(hp_before-health,info)
 	nameplate.health = health
 	blink_timer = hit_blink_time
 	shake_timer = hit_shake_time
@@ -1155,7 +1159,7 @@ func _on_eliminated() -> void:
 	# Deathmark: blows up; Contagion: the parasite spreads and releases healing energy
 	if deathmark_timer > 0.0:
 		Explosion.blast(get_parent(), global_position, 170.0, 50.0 * Run.mult("ability_dmg"), Color(1.0, 0.2, 0.3),
-			{"player": true, "ability": true, "kind": "ability", "exclude": self, "stagger": 0.4, "knockback": 250.0})
+			{"player": true, "ability": true, "kind": "ability", "source": "deathmark", "exclude": self, "stagger": 0.4, "knockback": 250.0})
 	if infect_timer > 0.0:
 		var near := []
 		for n in get_tree().get_nodes_in_group("npc"):
@@ -1168,7 +1172,7 @@ func _on_eliminated() -> void:
 			p.heal(p.max_health * 0.08)
 	if Run.has("chain_reaction") and randf() < 0.25:
 		Explosion.blast(get_parent(), global_position, 150.0, Run.power("chain_reaction"), Color(1.0, 0.45, 0.2),
-			{"player": true, "exclude": self, "stagger": 0.3, "knockback": 200.0})
+			{"player": true, "kind": "chain_reaction", "exclude": self, "stagger": 0.3, "knockback": 200.0})
 	var drops := _roll_pickups(randf(), randf())
 	if not drops.is_empty():
 		_drop_pickups.call_deferred(drops, position, height)
@@ -1217,7 +1221,7 @@ func _update_augment_marks(delta: float) -> void:
 		_infect_tick += delta
 		if _infect_tick >= 0.5:
 			_infect_tick -= 0.5
-			hit(infect_dps * 0.5, global_position - Vector2(0, 110), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability", "infect": true})
+			hit(infect_dps * 0.5, global_position - Vector2(0, 110), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability", "source": "contagion", "infect": true})
 	# confused / hijacked: his target is another enemy (or an illusion) instead of you
 	if confuse_timer > 0.0 and not dead:
 		confuse_timer -= delta

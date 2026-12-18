@@ -64,9 +64,9 @@ func _fan(angle: float, radius: float, arc: float) -> void:
 	_add(poly,Vector2.from_angle(angle)*radius*.6)
 
 
-func update_pattern(t: float) -> void:
+func update_pattern(t: float, paint := true) -> void:
 	time = t
-	queue_redraw()
+	if paint: queue_redraw()
 	if zones and kind in ["Sunburst","Tollgate","Eclipse","Crossroads","Light Fins","Horizon","Corner Pocket","Glasshouse","Skyrail","Underpass"]:
 		return
 	zones.clear()

@@ -121,8 +121,10 @@ func site_offers(rng: RandomNumberGenerator, near: Vector2i, station := "") -> D
 	var ordered := boundary.keys()
 	ordered.sort_custom(func(a,b): return a.distance_squared_to(near) < b.distance_squared_to(near))
 	for spot in ordered:
-		# Spread the former flat, climbing and street layouts across sites.
-		var cards := offer(rng, 1, near, spot, rng.randi_range(0,2))
+		# Favor a continuous street at ground level and level avenues on
+		# raised districts. Matching the actual neighboring ports still wins.
+		var style := rng.randi_range(0,4)
+		var cards := offer(rng, 1, near, spot, mini(style,3))
 		if cards.is_empty():
 			continue
 		for card in cards:
@@ -174,9 +176,16 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 		var best := INF
 		# Save dense junctions for sites that actually need multiple links.
 		var target: int = [rng.randi_range(2,3), 1, rng.randi_range(0,1)][k]
+		if first_style == 3:
+			target = 0
 		for offset in spots.size():
 			var first := k if k != 2 or street.is_empty() else raised.size()
 			var spot: Vector2i = spots[(first + offset) % spots.size()]
+			var neighbors := []
+			if only != null:
+				for j in JOINS:
+					if pieces.has(spot+j[0]):
+						neighbors.append(pieces[spot+j[0]].get("base_level",0))
 			for cell in pool:
 				if used.has(cell.theme) or cell.size != CellDB.BIG:
 					continue
@@ -194,8 +203,12 @@ func offer(rng: RandomNumberGenerator, count := 3, near := Vector2i.ZERO, only =
 							for j in JOINS:
 								if pieces.has(spot-j[0]) and int(cell.levels[CellDB.Network.SIDES.find(j[1])]) > base:
 									score -= 2
-					elif k == 2 and target>0:
+					elif k == 2 and target>0 and cell.get("access_rise",0)<=3:
 						score = offset*2 - 1
+				# Matching the bridge height alone can still leave a wall at
+				# street level. Prefer neighbors sharing the lower crossing too.
+				for base in neighbors:
+					if base != cell.get("base_level",0): score += 5
 				if score >= best:
 					continue
 				var candidate := PieceBuilder.from_cell(cell)

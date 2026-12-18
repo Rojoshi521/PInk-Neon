@@ -28,7 +28,7 @@ func _process(_delta: float) -> void:
 			+ "Click attack   Right click aim" + reload_hint + "   1–4 augments   Q equipment   E use\n" \
 			+ "G overdrive   Tab loadout   H synergies   F3 stats"
 		if get_parent().has_node("Minimap"):
-			text += "   M map   F terrain   V route   C cycle"
+			text += "   M map   F terrain   V route   C cycle   Esc pause"
 		return
 	var dash_text := "READY" if player.dash_cooldown_timer == 0.0 else "%.1fs" % player.dash_cooldown_timer
 	var weapon_text: String = player.weapon_stats[player.weapon()].label if player.weapon() != "" else "NONE"

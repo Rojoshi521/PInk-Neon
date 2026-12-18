@@ -12,7 +12,17 @@ const PINK := Color("#ff579f")
 @onready var director = $"../../CellDirector"
 @onready var actor = $"../../Player"
 @onready var world = $"../../World"
+# Bake terrain and route stops together. Light colors and actors stay live.
+var permanent := {}
+var last_revision := -1
+var last_links := -1
+var last_stations := -1
+var last_machines := -1
 var terrain := Node2D.new()
+var atlas := SubViewport.new()
+var brush := Node2D.new()
+var sheet := Sprite2D.new()
+var visits := Node2D.new()
 var piece_count := -1
 var arena_id := 0
 var bounds := Rect2()
@@ -49,6 +59,8 @@ var pen := MapInk.new()
 var timer := 0.
 var last_pos := Vector2.INF
 var last_nav := -1
+var displayed_level := -1
+var next_sample := 0.
 
 
 func _ready():
@@ -61,7 +73,20 @@ func _ready():
 	for item in [terrain,symbols]:
 		item.position = -CLIP.position
 		clip.add_child(item)
-	terrain.draw.connect(_paint_ground)
+	terrain.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	atlas.disable_3d = true
+	atlas.transparent_bg = true
+	atlas.gui_disable_input = true
+	atlas.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(atlas)
+	atlas.add_child(brush)
+	pen.begin(brush,self)
+	brush.draw.connect(_paint_ground)
+	sheet.centered = false
+	sheet.texture = atlas.get_texture()
+	terrain.add_child(sheet)
+	terrain.add_child(visits)
+	visits.draw.connect(_paint_visits)
 	symbols.draw.connect(_markers)
 	add_child(tooltip)
 	tooltip.draw.connect(_draw_tooltip)
@@ -121,16 +146,47 @@ func set_zoom(value: float, automatic := false):
 	auto_zoom = automatic
 	factor = clampf(value,1.,8.)
 	focus = actor.global_position-Vector2.DOWN*actor.height
-	terrain.queue_redraw()
+	_repaint()
 	symbols.queue_redraw()
 	queue_redraw()
+
+
+func _repaint():
+	# Bound memory even at maximum zoom. A larger scale keeps thin edges crisp.
+	var extent := (bounds.size*zoom*factor+Vector2.ONE*64.).ceil()
+	var scale_px := minf(2.,2688./maxf(extent.x,extent.y))
+	atlas.size = Vector2i((extent*scale_px).ceil())
+	sheet.scale = Vector2.ONE/scale_px
+	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
+	brush.queue_redraw()
 
 
 func _paint_ground():
 	painted_focus = focus
 	terrain.position = -CLIP.position
 	pen.details.region_offset = Vector2.ZERO
-	pen.draw(self,terrain,self)
+	sheet.position = project(bounds.position)-Vector2.ONE*32.
+	# Apply the projection in this draw pass. A node transform set here can
+	# arrive a frame too late for a viewport that updates only once.
+	brush.draw_set_transform(-sheet.position/sheet.scale,0.,Vector2.ONE/sheet.scale)
+	pen.draw(self,brush,self)
+	pen.travel(brush,self,-1,dense_city())
+	pen.details.travel_icons = pen.details.icons
+	pen.details.icons = []
+	visits.queue_redraw()
+
+
+# Entering a street changes a translucent diamond and a checkmark. Keep
+# the terrain viewport and the tooltip coordinates intact while moving.
+func _paint_visits():
+	for grid in visited:
+		if not pen.visit_regions.has(grid):
+			continue
+		var top: PackedVector2Array = pen.visit_regions[grid]
+		visits.draw_colored_polygon(top,Color("3fedce13"))
+		if not dense_city():
+			var v := (top[0]+top[2])*.5
+			visits.draw_polyline([v+Vector2(-5,0),v+Vector2(-2,3),v+Vector2(5,-4)],CYAN,2,true)
 
 
 func _process(delta: float):
@@ -141,6 +197,11 @@ func _process(delta: float):
 	if not live:
 		return
 	timer -= delta
+	next_sample -= delta
+	# Refresh icons and terrain panning together. Force a fresh map on a transition.
+	if next_sample>0. and piece_count==director.order.size() and arena_id==(director.arena.get_instance_id() if director.arena else 0):
+		return
+	next_sample = 1./30.
 	refresh()
 	if pins and not actor._vaulting:
 		if actor.global_position.distance_to(pins[0].pos)<68. and absf(actor.height-pins[0].lift)<28.:
@@ -153,7 +214,10 @@ func _process(delta: float):
 	if trail.visible:
 		trail.queue_redraw()
 	if visible:
-		queue_redraw()
+		var level := roundi(actor.height/CB.Elevation.STEP)
+		if level!=displayed_level:
+			displayed_level = level
+			queue_redraw()
 		symbols.queue_redraw()
 		tooltip.queue_redraw()
 
@@ -185,15 +249,20 @@ func refresh():
 		_rebuild()
 		repath()
 	var iteration := NavigationServer2D.map_get_iteration_id(get_world_2d().navigation_map)
-	if last_nav!=iteration:
+	var revision: int = director.terrain.revision
+	var links: int = director.routes.links.size()
+	if last_nav!=iteration or last_links!=links or last_revision!=revision:
 		last_nav = iteration
-		terrain.queue_redraw()
+		last_links = links
+		last_revision = revision
+		permanent.clear()
+		_repaint()
 		if pins:
 			repath()
 	var here := preload("res://scripts/run/city_patrol.gd").block(actor.global_position)
 	if not arena_id and not actor._vaulting and director.layout.has_piece(here) and not visited.has(here):
 		visited[here] = true
-		terrain.queue_redraw()
+		visits.queue_redraw()
 	var center: Vector2 = actor.global_position-Vector2.DOWN*actor.height
 	if factor>1.:
 		focus = center
@@ -201,7 +270,11 @@ func refresh():
 		# the city's terrain polygons on every step is costly in a long run.
 		pen.details.region_offset = (painted_focus-focus)*zoom*factor
 		terrain.position = -CLIP.position+pen.details.region_offset
-	marks = Art.collect(director)
+	if permanent.is_empty() or last_stations!=director.routes.stations.size() or last_machines!=director.stations.machines.size():
+		last_stations = director.routes.stations.size()
+		last_machines = director.stations.machines.size()
+		permanent = Art.permanent(director)
+	marks = Art.collect(director,permanent)
 
 
 func repath():
@@ -227,6 +300,7 @@ func pin(place: Dictionary, append := false) -> bool:
 
 
 func _rebuild() -> void:
+	permanent.clear()
 	blocks.clear()
 	if arena_id:
 		blocks.append(director.arena)
@@ -298,12 +372,7 @@ func _markers():
 	var dense := dense_city()
 	if dense:
 		symbols.draw_rect(CLIP,Color(INK,.22 if factor>1. else .36))
-	pen.features(symbols,self,-1,CLIP if dense else Rect2())
-	if not arena_id and not dense:
-		for block in blocks:
-			if visited.has(block.get_meta("grid")):
-				var v := project(block.global_position+CB.tile_pos(3,3),block.get_meta("piece").base_level*CB.Elevation.STEP)
-				symbols.draw_polyline([v+Vector2(-5,0),v+Vector2(-2,3),v+Vector2(5,-4)],CYAN,2,true)
+	pen.features(symbols,self,-1,CLIP if dense else Rect2(),true)
 	draw_route(symbols,self,2.)
 	for item in Layout.arrange(self):
 		var m: Dictionary = item.mark

@@ -62,7 +62,7 @@ func _process(delta: float) -> void:
 				if n.get("dead") == true or not covers(n.global_position):
 					continue
 				match colour:
-					"red": n.hit(8.0 * Run.mult("ability_dmg"), n.global_position - Vector2(0, 100), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability"})
+					"red": n.hit(8.0 * Run.mult("ability_dmg"), n.global_position - Vector2(0, 100), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability", "equipment": "spectrum_drone" if cycle else "portable_emitter"})
 					"orange": n.root_timer = maxf(n.root_timer, 0.6)
 					"blue": n.weak_timer = maxf(n.weak_timer, 0.6)
 					"purple": n.confuse(0.6)

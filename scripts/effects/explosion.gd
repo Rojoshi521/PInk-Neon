@@ -77,8 +77,9 @@ func _hurt() -> void:
 		if n.has_method("stagger") and (stagger > 0.0 or knockback > 0.0):
 			n.stagger(stagger, dir * knockback)
 	# blasts break lights too
-	for l in get_tree().get_nodes_in_group("light_fixture"):
-		if l.has_method("hit") and _inside(l.global_position) and damage > 0.0:
+	for l in get_tree().get_nodes_in_group("light_fixture")+get_tree().get_nodes_in_group("decorative_light"):
+		var foot: Vector2 = l.global_position + Vector2.DOWN*float(l.get("mount_lift") if "mount_lift" in l else 0.)
+		if l.has_method("hit") and _inside(foot) and damage > 0.0:
 			l.hit(damage, l.global_position - Vector2(0, 40), Vector2.UP, clean)
 
 

@@ -26,10 +26,14 @@ func _expect(label: String, pointer: bool, aiming := false) -> void:
 		_check(Input.mouse_mode == mode, "Wrong cursor in " + label)
 	if is_instance_valid(cone):
 		_check(cone.visible == aiming, "Wrong cone visibility in " + label)
+		_check(cone.reticle.is_visible_in_tree() == (not pointer), "Wrong reticle visibility in " + label)
+		if not pointer:
+			_check(cone.reticle.position==root.get_mouse_position(), "Aim point offset in " + label)
 
 
 func _run() -> void:
 	seed(330)
+	root.get_node("MenuAudio").silent_simulation = true
 	var run := root.get_node("Run")
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
@@ -43,7 +47,7 @@ func _run() -> void:
 	var director = current_scene.get_node("CellDirector")
 	var player = current_scene.get_node("Player")
 	cone = player.get_node("AimCone")
-	_check(not current_scene.has_node("HUD/Crosshair"), "Extra gameplay reticle")
+	_check(cone.reticle.get_parent() is CanvasLayer, "Reticle needs screen coordinates")
 	for i in 400:
 		if paused:
 			break
@@ -99,8 +103,14 @@ func _run() -> void:
 	await _expect("down", true)
 	player.dead = false
 	await _expect("resumed", false, true)
+	var enemy_cache: Dictionary = director._scenes
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
 	await _expect("return to main menu", true)
+	enemy_cache.clear()
+	current_scene.queue_free()
+	for i in 8: await process_frame
+	OS.delay_msec(120)
+	await process_frame
 	print("Aim and cursor (%s): %d checks, %d failures" % [DisplayServer.get_name(), checks, failures])
 	quit(1 if failures else 0)

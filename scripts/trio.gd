@@ -402,7 +402,7 @@ func sweep(dir: Vector2, damage: float, info: Dictionary) -> void:
 	circle.radius = p.weapon_range()
 	query.shape = circle
 	query.transform.origin = global_position
-	query.collision_mask = 1 | 8 | (1 << 10)
+	query.collision_mask = 1 | 8 | (1 << 10) | preload("res://scripts/lamp_colors.gd").TARGET_MASK
 	query.collide_with_areas = true
 	query.exclude = [p.get_rid(), p.hitbox.get_rid(), p.feet_hitbox.get_rid()]
 	var seen := {}

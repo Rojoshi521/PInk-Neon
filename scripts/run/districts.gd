@@ -194,7 +194,6 @@ func finish(win: bool):
 	var id := active
 	await d._leave_arena()
 	field = null
-	await d._rebake_nav()
 	# The last enemy defers its drops until after it reports the kill.
 	# Sweep the shared arena site once those drops have entered the tree.
 	for item in get_tree().get_nodes_in_group("loose_pickup"):

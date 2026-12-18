@@ -63,7 +63,9 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 	var landing := Vector2.INF
 	for pr in cell.props:
 		var key: String = pr[0]
-		if key.begins_with("rise:") and not CB.Elevation.is_span(pr) and CB.Elevation.PARTS[key.substr(5,key.length()-6)][3]<2:
+		if key.begins_with("rise:") and CB.Elevation.PARTS[key.substr(5,key.length()-6)][3]<2:
+			var size := CB.Elevation.footprint(key,pr[4])
+			if CB.Elevation.is_span(pr) and minf(size.x,size.y)==1: continue
 			landing = CB.tile_pos(origin.x+pr[1],origin.y+pr[2])
 	for i in Builder.SIZE:
 		for j in Builder.SIZE:

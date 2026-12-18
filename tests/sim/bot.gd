@@ -260,7 +260,7 @@ func _go_to_chest(delta: float) -> void:
 			var ev := InputEventAction.new()
 			ev.action = "interact"
 			ev.pressed = true
-			chest._unhandled_input(ev)     # (simulated key presses don't reach nodes when headless)
+			director.stations._input(ev)
 		return
 	# head for open floor beside the chest (it can land right behind a prop); if that doesn't
 	# work out, try another side

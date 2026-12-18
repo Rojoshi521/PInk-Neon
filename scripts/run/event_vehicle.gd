@@ -23,7 +23,8 @@ func configure(cargo: bool, goal: Vector2):
 	max_health = 190.+Run.round_num*13 if truck else 660.+Run.round_num*65
 	nameplate_height = 238 if truck else 308
 	is_elite = not truck
-	bonus_scrap = 75 if truck else 65
+	# The convoy contract is banked on destruction, never folded into a pickup.
+	bonus_scrap = 0 if truck else 65
 
 
 func _ready():

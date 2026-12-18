@@ -54,9 +54,7 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving: return
 	if event.is_action_pressed("ui_cancel"):
-		leaving = true
-		MenuAudio.play("back")
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		preload("res://scripts/run/pause_menu.gd").open(self)
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_V:
 		var menu := preload("res://scripts/run/prestige_menu.gd").new()
 		menu.hero = Run.character

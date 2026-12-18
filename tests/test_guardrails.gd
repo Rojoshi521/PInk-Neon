@@ -73,6 +73,10 @@ func _run():
 				for key in ["move_left","move_right","move_up","move_down","vault"]:
 					Input.action_release(key)
 				p.set_physics_process(false)
+				# CTRL starts an animated drop. Check the floor after the tween lands.
+				for frame in 30:
+					if not p._vaulting: break
+					await physics_frame
 				check(p.on_piece==null and p.height==0.,"Deliberate drop unavailable")
 			canvas.stop()
 			await physics_frame

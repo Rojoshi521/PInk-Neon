@@ -189,8 +189,7 @@ func _run() -> void:
 		for hue in HUES:
 			lamp.set_grid(false,hue)
 			verify(lamp,hue)
-		lamp.broken_time = .4
-		lamp.hit(lamp.light_health,lamp.global_position,Vector2.LEFT)
+		lamp.switch_off(.4)
 		lamp.set_grid(false,"blue")
 		check(not lamp.is_lit(),lamp.kind+" powered during damage")
 	await create_timer(1.).timeout
@@ -203,6 +202,11 @@ func _run() -> void:
 	for lamp in lamps:
 		check(lamp.colour!="blue",lamp.kind+" no automatic change")
 		verify(lamp,lamp.colour)
+		lamp.hit(lamp.light_health,lamp.global_position,Vector2.LEFT)
+		lamp.set_grid(false,"pink")
+		check(lamp.destroyed and not lamp.is_lit() and not lamp.visible and not lamp.is_in_group("light_fixture"),lamp.kind+" revived")
+		for field in lamp.fields:
+			check(not field.visible,lamp.kind+" orphan glow")
 		lamp.get_parent().free()
 	print("20 lights, 720 color selections, grid locks, interrupted flickers, damage and automatic switching. Failures ",errors)
 	quit(int(errors>0))

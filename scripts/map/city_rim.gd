@@ -29,7 +29,9 @@ func _ready() -> void:
 	var end := Vector2(corners[1].x+230,corners[3].y+40)
 	facade_bounds = Rect2(start,end-start)
 	redraw_in = posmod(hash(global_position),50)*.001
-	set_process(DisplayServer.get_name()!="headless")
+	if DisplayServer.get_name()!="headless":
+		visibility_changed.connect(func(): set_process(is_visible_in_tree()))
+	set_process(DisplayServer.get_name()!="headless" and is_visible_in_tree())
 
 
 func _process(delta: float):

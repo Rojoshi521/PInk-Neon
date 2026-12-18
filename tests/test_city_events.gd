@@ -90,6 +90,17 @@ func _run():
 				truck.age = 15.
 				for i in 3: await physics_frame
 				assert(not is_instance_valid(truck) and d.phase==d.Phase.FIGHT)
+				assert(not fx.claimed and fx.status()=="Truck escaped")
+				d._spawn_wave(["convoy"])
+				truck = fx.vehicle
+				var before: int = run.scrap
+				truck.hit(truck.health+1.,truck.global_position,Vector2.ZERO,{"player":true})
+				assert(truck.dead and fx.claimed and run.scrap==before+75 and truck.bonus_scrap==0)
+				fx.secure_convoy(truck)
+				assert(run.scrap==before+75)
+				truck.queue_free()
+				await process_frame
+				assert(fx.status().contains("+75 Scrap banked"))
 			"gang":
 				var crew = d.alive.filter(func(e):return e.has_meta("gang"))
 				assert(crew.size()>=4)
@@ -108,7 +119,18 @@ func _run():
 				var before: float = victim.health
 				fx.countdown = -.77
 				fx.tick(.05)
-				if id=="train": assert(victim.health<before)
+				if id=="train":
+					assert(victim.health<before)
+					var scrap: int = run.scrap
+					fx.countdown = -1.4
+					fx.tick(.05)
+					var crate = get_first_node_in_group("train_cargo")
+					assert(crate and crate.value==15 and crate.global_position==fx.point)
+					assert("gold cargo" in fx.status())
+					p.global_position = crate.global_position
+					p.height = crate.lift
+					crate._process(.85)
+					assert(run.scrap==scrap+15 and crate.is_queued_for_deletion())
 				else: assert(victim.stagger_timer>0.)
 			"storm":
 				fx.tick(3.)

@@ -8,6 +8,7 @@ const CYAN := Color("6ff3ff")
 const INK := Color("0c1028")
 const GOLD := Color("ffb64e")
 var docks := {}
+var wires := Node2D.new()
 var trolley := Sprite2D.new()
 var sling := Node2D.new()
 var clock := 0.
@@ -18,12 +19,15 @@ var rotation_phase := 0.
 var travel := Vector2.ZERO
 var rider := Vector2.ZERO
 var arrival := 0.
+var redraw_in := 0.
 var lit := Vector2.INF
 var target := Vector2.INF
 
 
 func _ready():
 	material = get_parent().material
+	wires.material = material
+	wires.show_behind_parent = true
 	trolley.name = "Trolley"
 	trolley.texture = CAR
 	trolley.offset.y = 14
@@ -58,16 +62,34 @@ static func on_wire(a: Vector2, b: Vector2, u: float) -> Vector2:
 	return a.lerp(b,u)+Vector2(0,4.*sag*u*(1.-u)-HEIGHT)
 
 
-func cable(canvas: Node2D, a: Vector2, b: Vector2):
-	var active := (a==origin and b==destination) or (a==destination and b==origin)
-	var selected := (a==lit and b==target) or (a==target and b==lit)
+# The sag and sockets never move. Keep the three long strokes until a
+# cable changes brightness. Only the traveling sparks need regular draws.
+func mount_cable(a: Vector2, b: Vector2) -> Node2D:
+	var wire := Node2D.new()
+	wire.use_parent_material = true
+	wire.set_meta("bright", false)
 	var line := PackedVector2Array()
 	for i in 25:
 		line.append(on_wire(a,b,i/24.))
+	wire.draw.connect(_draw_wire.bind(wire,line))
+	wires.add_child(wire)
+	return wire
+
+
+func _draw_wire(wire: Node2D, line: PackedVector2Array):
+	var bright: bool = wire.get_meta("bright")
+	wire.draw_polyline(line,Color(CYAN,.29 if bright else .12),16,true)
+	wire.draw_polyline(line,INK,8,true)
+	wire.draw_polyline(line,CYAN if bright else Color("63c6da"),3,true)
+
+
+func cable(canvas: Node2D, wire: Node2D, a: Vector2, b: Vector2):
+	var active := (a==origin and b==destination) or (a==destination and b==origin)
+	var selected := (a==lit and b==target) or (a==target and b==lit)
 	var bright := active or selected
-	canvas.draw_polyline(line,Color(CYAN,.29 if bright else .12),16,true)
-	canvas.draw_polyline(line,INK,8,true)
-	canvas.draw_polyline(line,CYAN if bright else Color("63c6da"),3,true)
+	if wire.get_meta("bright") != bright:
+		wire.set_meta("bright", bright)
+		wire.queue_redraw()
 	var reverse := b==lit or b==origin
 	for i in 4:
 		var u := fposmod(clock*(.68 if bright else .33)+.25*i,1.)
@@ -108,6 +130,7 @@ func _move(u: float, feet: Vector2):
 func _process(delta: float):
 	var routes = get_parent()
 	visible = not routes.director.arena
+	wires.visible = visible
 	if not visible or docks.is_empty(): return
 	clock += delta
 	arrival = maxf(0.,arrival-delta)
@@ -133,7 +156,10 @@ func _process(delta: float):
 		arrival = .32
 	elif not trolley.visible and arrival<=0.:
 		destination = Vector2.INF
-	queue_redraw()
+	redraw_in -= delta
+	if redraw_in<=0. or trolley.visible or arrival>0.:
+		redraw_in = 1./30.
+		queue_redraw()
 
 
 func _draw():

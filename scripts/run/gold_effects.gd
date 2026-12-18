@@ -52,7 +52,7 @@ func _bolt(origin: Vector2, dir: Vector2, dmg: float, foe = null):
 	b.max_distance = 1400
 	b.damage = dmg
 	b.color = GOLD
-	b.info = {"player":true,"kind":"spectral"}
+	b.info = {"player":true,"kind":"spectral","effect":"parasite" if foe else "bullet_heaven"}
 	b.exclude = [p.get_rid(),p.hitbox.get_rid(),p.feet_hitbox.get_rid()]
 	b.seeking = foe
 	p.get_parent().add_child(b)
@@ -60,14 +60,15 @@ func _bolt(origin: Vector2, dir: Vector2, dmg: float, foe = null):
 	return b
 
 
-func _copy(at: Vector2, dir: Vector2, damage: float) -> void:
+func _copy(at: Vector2, dir: Vector2, damage: float, effect: String) -> void:
 	if Run.character == "hotwire":
 		for foe in get_tree().get_nodes_in_group("npc"):
 			var diff: Vector2 = foe.global_position-at
 			if p.passives._hostile(foe) and diff.length() <= p.weapon_range() and absf(dir.angle_to(diff)) <= deg_to_rad(40) and p.trio._clear(at,foe):
-				foe.hit(damage,foe.global_position-Vector2(0,100+foe.height),dir,{"player":true,"kind":"spectral"})
+				foe.hit(damage,foe.global_position-Vector2(0,100+foe.height),dir,{"player":true,"kind":"spectral","effect":effect})
 		return
 	var b = _bolt(at,dir,damage)
+	b.info.effect = effect
 	b.max_distance = p.weapon_range()
 	if Run.character == "swarm":
 		b.seeking = p.trio.nearest(at,dir,b.max_distance)
@@ -90,14 +91,15 @@ func attack(dir: Vector2, dmg: float) -> void:
 	if gravity == 10:
 		gravity = 0
 		var well = preload("res://scripts/effects/singularity.gd").new()
+		well.set_meta("effect","black_hole")
 		p.get_parent().add_child(well)
 		well.global_position = p.global_position+(p.aim_point()+Vector2(0,100+p.height)-p.global_position).limit_length(660)
 		p.sfx.cast("singularity")
 	if is_instance_valid(twin) and "digital_twin" in Run.gold:
-		_copy(twin.global_position-p.sprite.position,dir,dmg*.4)
+		_copy(twin.global_position-p.sprite.position,dir,dmg*.4,"digital_twin")
 	for echo in echoes:
 		if not echo.ally and "gold_afterimage" in Run.gold:
-			_copy(echo.image.global_position-p.sprite.position,dir,dmg)
+			_copy(echo.image.global_position-p.sprite.position,dir,dmg,"gold_afterimage")
 
 
 func dealt(foe: Node, damage: float, hp: float) -> void:

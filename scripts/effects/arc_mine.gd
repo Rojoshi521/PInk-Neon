@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 						break
 		if go:
 			Explosion.blast(get_parent(), to, radius, damage, Color(1.0, 0.3, 0.8),
-				{"player": true, "ability": true, "kind": "ability", "stagger": 0.6, "knockback": 280.0})
+				{"player": true, "ability": true, "kind": "ability", "source": "arc_mine", "stagger": 0.6, "knockback": 280.0})
 			if abilities and is_instance_valid(abilities):
 				abilities.mine_exploded(to, radius)
 			queue_free()

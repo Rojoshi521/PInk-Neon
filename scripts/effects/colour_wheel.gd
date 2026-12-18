@@ -16,7 +16,7 @@ var _t := 0.0
 
 func _ready() -> void:
 	layer = 22
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	Engine.time_scale = 0.15
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)

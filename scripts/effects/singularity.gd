@@ -30,8 +30,9 @@ func _process(delta: float) -> void:
 			if tb.length() < pull_reach:
 				b.direction = b.direction.lerp(tb.normalized(), 0.2).normalized()
 	else:
-		Explosion.blast(get_parent(), global_position, radius, damage, Color(0.3, 0.6, 1.0),
-			{"player": true, "ability": true, "kind": "ability", "source": "singularity", "stagger": 0.6, "knockback": 120.0})
+		var info := {"player": true, "ability": true, "kind": "ability", "source": "singularity", "stagger": 0.6, "knockback": 120.0}
+		if has_meta("effect"): info.effect = get_meta("effect")
+		Explosion.blast(get_parent(), global_position, radius, damage, Color(0.3, 0.6, 1.0),info)
 		queue_free()
 		return
 	queue_redraw()

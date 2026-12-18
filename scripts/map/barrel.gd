@@ -50,5 +50,5 @@ func _burst(player: bool) -> void:
 	var city = get_tree().get_first_node_in_group("city_life")
 	if city:
 		city.debris(global_position,lift)
-		city.director.routes.refresh_navigation()
+		city.director.routes.refresh_navigation(self)
 	queue_free()

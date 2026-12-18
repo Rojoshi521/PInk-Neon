@@ -11,6 +11,7 @@ const SOFT := Color("c6bfdc")
 const PANEL := Color("18152a")
 const LINE := Color("443953")
 var live := false
+var from_pause := false
 var start_synergies := false
 var catalog := []
 var category := 0
@@ -84,8 +85,9 @@ func _ready():
 	_place(self,dim,Rect2(0,0,1920,1080))
 	_label(self,"PINK NEON",Rect2(100,47,200,42),26,PINK)
 	_label(self,"/    MECHANICS",Rect2(291,43,620,50),35,WHITE)
-	_label(self,"← →   Categories     ↑ ↓   Entries     F   Search     PgUp / PgDn   Read     Tab   Resume" if live else "← →   Categories      ↑ ↓   Entries      F   Search      PgUp / PgDn   Read",Rect2(640,48,840,42),20,SOFT)
-	var back := _button("‹   LOADOUT     ESC" if live else "‹   MAIN MENU     ESC")
+	_label(self,"← →   Categories     ↑ ↓   Entries     F   Search     PgUp / PgDn   Read     Tab   Resume" if live and not from_pause else "← →   Categories      ↑ ↓   Entries      F   Search      PgUp / PgDn   Read",Rect2(640,48,840,42),20,SOFT)
+	var destination := "PAUSE" if from_pause else ("LOADOUT" if live else "MAIN MENU")
+	var back := _button("‹   "+destination+"     ESC")
 	_place(self,back,Rect2(1510,38,310,62))
 	back.pressed.connect(func(): closed.emit())
 	var tab_x := 100.

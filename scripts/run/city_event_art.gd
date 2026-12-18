@@ -12,6 +12,16 @@ static func sky(e,c: Control):
 	var view := c.get_viewport_rect().size
 	var hue: Color = e.EVENTS[e.active][2]
 	var t: float = e.time
+	if e.active=="train":
+		var nearest := INF
+		var goal: Node2D
+		for crate in e.get_tree().get_nodes_in_group("train_cargo"):
+			if crate.is_queued_for_deletion(): continue
+			var distance: float = ((crate.global_position-e.actor.global_position)/ISO).length()
+			if distance < nearest:
+				nearest = distance
+				goal = crate
+		if goal: _guide(c,e,goal,view)
 	if e.active in ["storm","rain"]:
 		c.draw_rect(Rect2(Vector2.ZERO,view),Color(hue,.035+e.flash*.38))
 		for i in 152:
@@ -26,6 +36,20 @@ static func sky(e,c: Control):
 		c.draw_rect(bar,dog.SIGNAL[clampi(dog.phase-1,0,2)])
 	for side in [0.,view.x-5.]:
 		c.draw_rect(Rect2(side,0,5,view.y),Color(hue,.45+.15*sin(t*3)))
+
+
+static func _guide(c: Control,e,crate,view: Vector2):
+	var target: Vector2 = crate.get_global_transform_with_canvas() * Vector2(0,-crate.lift-105.)
+	var dir := (target-view*.5).normalized()
+	var pos := (target-Vector2(0,62)).clamp(Vector2(145,174),view-Vector2(145,185))
+	var offset: float = crate.lift-e.actor.height
+	var hint := "ABOVE" if offset>=48 else ("BELOW" if offset<=-48 else "15 SCRAP")
+	var arrow := pos.direction_to(target) if pos.distance_to(target)>10. else dir
+	var tip := pos+arrow*(maxf(0.,absf(arrow.x)*88.)+38.+sin(e.time*5.)*4.)
+	c.draw_rect(Rect2(pos-Vector2(111,18),Vector2(222,36)),INK)
+	c.draw_rect(Rect2(pos-Vector2(111,18),Vector2(222,36)),GOLD,false,2.)
+	c.draw_string(ThemeDB.fallback_font,pos+Vector2(-108,6),"CARGO   /   "+hint,HORIZONTAL_ALIGNMENT_CENTER,216,18,GOLD)
+	c.draw_colored_polygon([tip+arrow*13.,tip-arrow*6.+arrow.orthogonal()*11.,tip-arrow*6.-arrow.orthogonal()*11.],GOLD)
 
 
 static func _ellipse(c: CanvasItem,p: Vector2,r: float,col: Color,ratio := .5):

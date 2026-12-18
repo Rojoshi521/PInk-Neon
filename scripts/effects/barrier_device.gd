@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 				# bounce it back: it's the player's bullet now
 				b.remove_from_group("enemy_bullet")
 				b.direction = b.direction.bounce(facing) if b.direction.dot(facing) < 0.0 else -b.direction
-				b.info = {"player": true, "kind": "bullet"}
+				b.info = {"player": true, "kind": "bullet", "equipment": "magnetic_barrier"}
 				b.color = Color(0.4, 0.8, 1.0)
 				b._traveled = 0.0
 				if p:

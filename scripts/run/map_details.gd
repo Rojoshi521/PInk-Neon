@@ -24,6 +24,7 @@ const TRAVEL := {
 var regions := []
 var region_offset := Vector2.ZERO
 var icons := []
+var travel_icons := []
 
 
 func area(poly: PackedVector2Array, title: String, text: String, tint: Color, level: int):
@@ -54,9 +55,15 @@ func at_pixel(pixel: Vector2) -> Dictionary:
 		if d<=item.radius and d<best:
 			nearest = item
 			best = d
+	pixel -= region_offset
+	# Cached route stops pan with the terrain. Moving markers win ties.
+	for item in travel_icons:
+		var d := pixel.distance_to(item.point)
+		if d<=item.radius and d<best:
+			nearest = item
+			best = d
 	if nearest:
 		return nearest
-	pixel -= region_offset
 	for i in range(regions.size()-1,-1,-1):
 		var item: Dictionary = regions[i]
 		if Geometry2D.is_point_in_polygon(pixel,item.poly):

@@ -110,7 +110,7 @@ func nearest() -> Node2D:
 
 
 func _by_chest() -> bool:
-	return director and is_instance_valid(director.chest) and director.chest._near
+	return director and is_instance_valid(director.chest) and director.chest.ready_to_open(player) and director.chest.within_reach(player)
 
 
 func _input(event: InputEvent) -> void:
@@ -128,7 +128,7 @@ func _input(event: InputEvent) -> void:
 			MenuAudio.play("denied")
 			notice("Finish the encounter to continue.")
 		return
-	if use and _by_chest():
+	if use and director and is_instance_valid(director.chest) and director.chest.try_open(player):
 		return
 	if director and director.events.can_collect():
 		get_viewport().set_input_as_handled()
@@ -142,6 +142,9 @@ func _input(event: InputEvent) -> void:
 	if station:
 		get_viewport().set_input_as_handled()
 		open(station)
+	elif use and director and is_instance_valid(director.chest):
+		# E always advances a cleared area when no local action has priority.
+		director.chest.try_open(player,true)
 
 
 func open(station: Node2D) -> void:

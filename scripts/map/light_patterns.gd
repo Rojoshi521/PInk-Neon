@@ -78,7 +78,8 @@ static func furnish(cell: Dictionary, piece: Dictionary) -> Dictionary:
 	for pr in cell.props:
 		if not pr[0].begins_with(Elevation.PREFIX):
 			continue
-		if Elevation.is_span(pr):
+		var size := Elevation.footprint(pr[0],pr[4])
+		if Elevation.is_span(pr) and minf(size.x,size.y) == 1:
 			spans.append(pr)
 		elif pr[0].begins_with("rise:stairs") or pr[0].begins_with("rise:ramp"):
 			ramp = pr

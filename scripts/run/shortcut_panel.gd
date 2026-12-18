@@ -27,5 +27,5 @@ func hit(amount: float, _point: Vector2, _dir: Vector2, info := {}):
 	var at := global_position-Vector2.DOWN*float(get_meta("floor_lift",0.))
 	preload("res://scripts/effects/explosion.gd").blast(get_parent(),at,104.,0.,Color("ffbf63"))
 	director.life.debris(global_position,get_meta("floor_lift",0.))
-	director.routes.refresh_navigation()
+	director.routes.refresh_navigation(self)
 	queue_free()

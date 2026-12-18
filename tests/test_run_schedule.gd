@@ -58,7 +58,12 @@ func _run():
 	var key := InputEventAction.new()
 	key.action = "interact"
 	key.pressed = true
-	d.chest._unhandled_input(key)
+	var actor = d._player()
+	d.chest.global_position = actor.global_position + Vector2.DOWN*162.
+	d.chest.lift = actor.height+162.
+	assert(d.chest.within_reach(actor))
+	d.chest._near = false
+	root.push_input(key)
 	for i in 6:
 		await process_frame
 	assert(run.round_num==2 and run.chips.is_empty() and d.picker.get_script()==d.PiecePicker)

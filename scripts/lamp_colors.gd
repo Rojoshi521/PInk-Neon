@@ -70,9 +70,12 @@ var _beam_scale := Vector2.ONE
 var _light_size := 1.0
 var _art_scale := {}            # each art sprite's normal scale (for the spring bounce)
 
-## Shooting a light breaks it: it goes dark for a while, then comes back on.
+# A separate projected target lets the player aim at a wall bar, pole
+# or deck emitter without intercepting every bullet passing underneath.
+const TARGET_MASK := 1 << 17
+var destroyed := false
+var decorative := false
 @export var light_health := 60.0
-@export var broken_time := 30.0
 var _hp := 60.0
 var _off_time := 0.0            # > 0: broken / switched off, this many seconds left
 var _forced_time := 0.0         # > 0: held at one colour
@@ -80,10 +83,17 @@ var _friendly_time := 0.0       # > 0: taken over by the player (Chromatic Overr
 
 
 func _ready() -> void:
-	add_to_group("light_fixture")
 	_hp = light_health
+	if decorative:
+		# Workshop scenery keeps its original art and never applies buffs.
+		add_to_group("decorative_light")
+		_register_target()
+		set_process(false)
+		return
+	add_to_group("light_fixture")
 	if mirrored:
 		_mirror()
+	_register_target()
 	if _beam:
 		_beam_pos = _beam.position
 		_beam_scale = _beam.scale
@@ -99,6 +109,42 @@ func _ready() -> void:
 	_set_colour(list[randi() % list.size()])
 	_set_power(1.0)
 	_wait = randf_range(0.0, max_time)    # start everyone at a different point
+
+
+func _register_target() -> void:
+	var area := get_node_or_null("Hitbox") as Area2D
+	if not area:
+		area = Area2D.new()
+		area.name = "Hitbox"
+		area.collision_layer = 0
+		area.collision_mask = 0
+		area.monitoring = false
+		add_child(area)
+	if not area.get_child_count() or (atlas_light and not has_node("Motion")):
+		for slice: Sprite2D in _art_sprites():
+			var shape := CollisionShape2D.new()
+			var box := RectangleShape2D.new()
+			var bounds := slice.transform * slice.get_rect()
+			box.size = Vector2(clampf(bounds.size.x,54.,245.),clampf(bounds.size.y,65.,435.))
+			shape.shape = box
+			shape.position = bounds.get_center()
+			area.add_child(shape)
+	area.collision_layer |= TARGET_MASK
+
+
+static func target_at(actor: Node2D, aim: Vector2) -> Area2D:
+	var q := PhysicsPointQueryParameters2D.new()
+	q.position = aim
+	q.collision_mask = TARGET_MASK | 2
+	q.collide_with_bodies = false
+	q.collide_with_areas = true
+	var lamp: Area2D
+	for result in actor.get_world_2d().direct_space_state.intersect_point(q):
+		var target: Area2D = result.collider
+		if target.get_parent().is_in_group("npc"): return null
+		if target.collision_layer & TARGET_MASK and not target.get_parent().destroyed:
+			lamp = target
+	return lamp
 
 
 func _process(delta: float) -> void:
@@ -223,12 +269,22 @@ func _mirror() -> void:
 
 ## Is the light on right now (not mid-flicker)?
 func is_lit() -> bool:
-	return _light != null and colour != "" and _light.energy >= light_energy * 0.5
+	return not destroyed and _light != null and colour != "" and _light.energy >= light_energy * 0.5
+
+
+## Cheap world-space rejection for groups of actors. The exact test still uses
+## the oval, height and current power of this lamp.
+func contact_bounds() -> Rect2:
+	if _light == null or _light.texture == null: return Rect2()
+	var r := Vector2.ONE * _zone_radius()
+	var box := _light.global_transform * Rect2(-r,2.*r)
+	box.position.y += mount_lift
+	return box.grow(1.)
 
 
 ## Is this floor point inside the light's zone? (The oval of light it throws on the floor.)
 func covers(point: Vector2, height := 0.0) -> bool:
-	if absf(height - mount_lift) > 26.0:
+	if destroyed or absf(height - mount_lift) > 26.0:
 		return false
 	point.y -= mount_lift
 	if _light == null or _light.texture == null:
@@ -320,31 +376,48 @@ func _set_power(p: float) -> void:
 
 const Sparks = preload("res://scripts/effects/sparks.gd")
 
-## Shot by a bullet (or caught in a blast). Enough damage breaks the light for a while.
+## Damage destroys the fixture for this city, even during a blackout.
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
-	if is_broken() or colour == "":
+	if destroyed or damage <= 0.:
 		return
 	_hp -= damage
 	if _hp > 0.0:
 		return
 	var s := Sparks.new()
-	s.global_position = point
+	s.position = get_parent().to_local(point)
 	s.direction = -direction if direction != Vector2.ZERO else Vector2.UP
 	s.color = LIGHT.get(colour, Color.WHITE)
 	s.count = 16
 	get_parent().add_child(s)
-	switch_off(broken_time)
+	destroyed = true
+	if _tween: _tween.kill()
+	_set_power(0.)
+	remove_from_group("decorative_light" if decorative else "light_fixture")
+	if is_in_group("vaultable"): remove_from_group("vaultable")
+	hide()
+	set_process(false)
+	collision_layer = 0
+	# Keep an inert reference for district scripts holding a lamp sequence.
+	for child in get_children():
+		if child is CollisionPolygon2D or child is CollisionShape2D:
+			child.queue_free()
+		elif child is Area2D:
+			child.collision_layer = 0
+	var director := get_tree().get_first_node_in_group("run_director")
+	if director and director.get("routes") and has_node("Footprint"):
+		director.routes.refresh_navigation(self)
 	var city = get_tree().get_first_node_in_group("city_life")
 	if city:
 		city.debris(global_position+Vector2.DOWN*mount_lift,mount_lift)
-	if info.get("player", false):
+	if not decorative and info.get("player", false):
 		var p := get_tree().get_first_node_in_group("player")
 		if p and p.has_method("on_light_destroyed"):
 			p.on_light_destroyed(self)
 
 
-## Turns the light off for this many seconds (broken, or knocked out by a Blackout).
+## Abilities and generator outages only interrupt power.
 func switch_off(seconds: float) -> void:
+	if destroyed: return
 	if _tween:
 		_tween.kill()
 	_off_time = maxf(_off_time, seconds)
@@ -353,11 +426,12 @@ func switch_off(seconds: float) -> void:
 
 
 func is_broken() -> bool:
-	return _off_time > 0.0 or _grid_dark
+	return destroyed or _off_time > 0.0 or _grid_dark
 
 
 ## Keep generator power separate from damage and temporary ability timers.
 func set_grid(dark: bool, tint: String) -> void:
+	if destroyed: return
 	if not LIGHT.has(tint):
 		tint = ""
 	var was_dark := _grid_dark
@@ -374,7 +448,7 @@ func set_grid(dark: bool, tint: String) -> void:
 
 
 func _switch_on() -> void:
-	_hp = light_health
+	if destroyed: return
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()

@@ -177,7 +177,7 @@ func _test_run():
 		director.phase = director.Phase.PICKING
 		await director._on_chips_picked([],0)
 		if round_number == 9:
-			check(director.arena != null and director.alive[0].boss_id == "rampage","Round 10 arena")
+			check(director.arena != null and director.alive[0].boss_id == director.boss_schedule[10],"Round 10 arena")
 			break
 		var pp = director.picker
 		where = pp.sites.keys().back()

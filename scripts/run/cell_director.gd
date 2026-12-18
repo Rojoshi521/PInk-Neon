@@ -22,6 +22,7 @@ var combo_counts := {}
 var _vegas_chest := false
 var bonus_rng := RandomNumberGenerator.new()
 const Expansion = preload("res://scripts/map/city_expansion.gd")
+var city_nav := preload("res://scripts/run/city_navigation.gd").new()
 var life := preload("res://scripts/run/city_life.gd").new()
 var routes := preload("res://scripts/run/city_routes.gd").new()
 var terrain := preload("res://scripts/run/street_terrain.gd").new()
@@ -83,7 +84,7 @@ const ENEMY_SCENES := {
 }
 const BARRIER_COLOR := Color(1.0, 0.25, 0.7)
 
-enum Phase { STARTING, FIGHT, CHEST, PICKING, WON }
+enum Phase { STARTING, FIGHT, CHEST, PICKING, WON, LOST }
 
 ## A fixed map seed (0 = a new map every run).
 @export var map_seed := 0
@@ -295,8 +296,6 @@ func _rejoin_wave(enemy, actor):
 
 
 func _process(delta: float) -> void:
-	if _scenes.size() < ENEMY_SCENES.size():
-		_keep_loaded()        # take each enemy scene as soon as it has loaded, so it stays loaded
 	if _banner_t > 0.0:
 		_banner_t -= delta
 	(_ui.get_node("Banner") as Control).queue_redraw()
@@ -313,6 +312,22 @@ func _world() -> Node2D:
 
 # ---------------------------------------------------------------- the map
 
+func street_heading(actor: Node2D, heading: Vector2) -> Vector2:
+	if arena or districts.active!="" or not layout: return heading
+	if actor.on_piece and actor.on_piece.height!=actor.on_piece.base_height: return heading
+	var tile := CellBuilder.tile_of(actor.global_position)
+	var along_x := heading.x*heading.y>0.
+	var across := tile.y if along_x else tile.x
+	var center := (PieceBuilder.SIZE-1)*.5
+	var offset := fposmod(across+.5,PieceBuilder.SIZE)-.5-center
+	if absf(offset)>.43: return heading
+	var lane := Vector2(heading.x,heading.y*.5).normalized()
+	# Ease back toward the middle after contact without pulling the player
+	# across a sidewalk when they turn to leave the street.
+	var normal := Vector2(-.5 if along_x else .5,1.).normalized()
+	return (lane-normal*offset*.48).normalized()
+
+
 func _attach(piece: Dictionary, at: Vector2i, finish := true) -> void:
 	layout.place(piece, at)
 	order.append(at)
@@ -327,6 +342,7 @@ func _attach(piece: Dictionary, at: Vector2i, finish := true) -> void:
 	terrain.generator.populate(terrain,node,rng.seed)
 	routes.add_block(node)
 	life.register(node)
+	city_nav.register(self, at, node)
 	_tag_vaultable(node)
 	if not finish:
 		return
@@ -347,7 +363,11 @@ func _tag_vaultable(n: Node) -> void:
 
 
 # Solid ground over every empty grid spot next to the map: nobody walks off the edge.
+var _barriers: Array[Vector4] = []
+
+
 func _build_walls() -> void:
+	_cache_barriers()
 	if _walls:
 		_walls.queue_free()
 	_walls = StaticBody2D.new()
@@ -393,22 +413,11 @@ func _rebake_nav() -> void:
 	if nav == null:
 		return
 	var map := get_world_2d().navigation_map
-	var floors := []
-	for at in order:
-		floors.append(_street_outline(at))
 	nav.keep_away = CellBuilder.NAV_KEEP_AWAY
-	nav.props_path = nav.get_path_to(_world())
-	nav.floor_outline = floors[0]
-	nav.extra_floor = floors.slice(1)
-	if arena:
-		nav.extra_floor = []
-		var outline := CellBuilder.outline(CellDB.BossCells.SIZE)
-		for i in outline.size():
-			outline[i] += ARENA_ORIGIN
-		nav.floor_outline = outline
 	await get_tree().physics_frame
 	var before := NavigationServer2D.map_get_iteration_id(map)
-	nav.rebake()
+	if not city_nav.rebuild(nav) and nav.enabled and before > 0:
+		return
 	for i in 120:
 		await get_tree().physics_frame
 		if i >= 2 and NavigationServer2D.map_get_iteration_id(map) != before:
@@ -422,7 +431,7 @@ func _rebake_nav() -> void:
 		await get_tree().physics_frame
 		# A scene change can leave an empty map (closest point = origin)
 		# or the previous region in the current navigation iteration.
-		if NavigationServer2D.map_get_closest_point_owner(map, probe) != nav.get_rid():
+		if not NavigationServer2D.map_get_closest_point_owner(map, probe).is_valid():
 			continue
 		if NavigationServer2D.map_get_closest_point(map, probe).distance_to(probe) < 400.0:
 			break
@@ -445,6 +454,7 @@ func _relocate(point: Vector2, deck: Node = null) -> void:
 	actor.dash_timer = 0.
 	actor.on_piece = deck
 	actor.global_position = point
+	life.update_active(actor, life.get_canvas_transform().affine_inverse()*life.get_viewport_rect())
 	actor._update_height()
 	actor.reset_physics_interpolation()
 	actor.reset_travel_history()
@@ -489,10 +499,10 @@ func _leave_arena() -> void:
 	while _player()._vaulting:
 		await get_tree().physics_frame
 	terrain.leave_arena()
-	_relocate(return_position,return_piece)
 	arena.queue_free()
 	arena = null
-	await get_tree().physics_frame
+	_relocate(return_position,return_piece)
+	await _rebake_nav()
 
 func _start_round() -> void:
 	phase = Phase.STARTING
@@ -557,37 +567,52 @@ func _start_round() -> void:
 	music.fight()
 
 
-## Enemy scenes take 0.5-2 s each to load (all their animation frames), and Godot drops them
-## from memory once the last enemy of that kind is gone - loading them in the middle of a wave
-## froze the game for seconds every round. So they all start loading in the background when the
-## run starts, and are kept here for the whole run.
-static var _scenes := {}     # (static: kept when the level reloads after you die)
+# Load the first opponents first, then feed the loader a few scenes at a
+# time. Bursting all enemy animation sheets into the render queue together
+# can stall the opening fight. Keep completed scenes across runs.
+const LOAD_LIMIT := 3
+static var _scenes := {}
+var _backlog: Array = []
+var _loading: Array = []
 
 
 func _preload_enemies() -> void:
-	# (not without a screen: the test renderer can't make textures from two threads at once -
-	# the simulated runs load each kind the first time it's needed and keep it)
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name()=="headless" or _scenes.size()==ENEMY_SCENES.size():
 		return
-	for kind in ENEMY_SCENES:
-		if not _scenes.has(kind):
-			ResourceLoader.load_threaded_request(ENEMY_SCENES[kind])
+	for roster in Difficulty.ROSTERS+[ENEMY_SCENES.keys()]:
+		for kind in roster:
+			if not _scenes.has(kind) and not _backlog.has(kind):
+				_backlog.append(kind)
+	# Keep loading while the player chooses equipment or opens a menu.
+	get_tree().process_frame.connect(_keep_loaded)
+	_keep_loaded()
 
 
 func _enemy_scene(kind: String) -> PackedScene:
 	if not _scenes.has(kind):
 		var path: String = ENEMY_SCENES[kind]
-		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			_scenes[kind] = ResourceLoader.load_threaded_get(path)   # (waits only if it isn't done yet)
+		_backlog.erase(kind)
+		if _loading.has(kind):
+			_loading.erase(kind)
+			_scenes[kind] = ResourceLoader.load_threaded_get(path)
 		else:
 			_scenes[kind] = load(path)
 	return _scenes[kind]
 
 
 func _keep_loaded() -> void:
-	for kind in ENEMY_SCENES:
-		if not _scenes.has(kind) and ResourceLoader.load_threaded_get_status(ENEMY_SCENES[kind]) == ResourceLoader.THREAD_LOAD_LOADED:
+	for kind in _loading.duplicate():
+		var status := ResourceLoader.load_threaded_get_status(ENEMY_SCENES[kind])
+		if status==ResourceLoader.THREAD_LOAD_LOADED:
 			_enemy_scene(kind)
+		elif status!=ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_loading.erase(kind)
+	while _backlog and _loading.size()<LOAD_LIMIT:
+		var kind: String = _backlog.pop_front()
+		if ResourceLoader.load_threaded_request(ENEMY_SCENES[kind])==OK:
+			_loading.append(kind)
+	if _loading.is_empty():
+		get_tree().process_frame.disconnect(_keep_loaded)
 
 
 func _spawn_wave(roster: Array) -> void:
@@ -709,7 +734,12 @@ func award_mastery(amount: int):
 		MenuAudio.play("upgrade")
 
 func _exit_tree():
+	if get_tree().process_frame.is_connected(_keep_loaded):
+		get_tree().process_frame.disconnect(_keep_loaded)
+	# Balance outstanding requests even if the player leaves during round one.
+	for kind in _loading.duplicate(): _enemy_scene(kind)
 	Run.mastery.save()
+
 
 func on_convoy_escape(truck: Node):
 	if alive.has(truck):
@@ -724,6 +754,7 @@ func on_enemy_down(npc: Node) -> void:
 	if not alive.has(npc):
 		return
 	if npc.get("dead")==true:
+		if events.active=="convoy": events.secure_convoy(npc)
 		if not arena and npc.get("height")!=null:
 			life.debris(npc.global_position,npc.height)
 		if npc is ArenaBoss or npc.get("boss_id")=="architect" or (events.active=="gridlock" and npc==events.vehicle): award_mastery(Run.mastery.BOSS)
@@ -748,6 +779,12 @@ func on_enemy_down(npc: Node) -> void:
 			districts.cleared()
 		else:
 			_round_cleared()
+
+
+func finish_defeat() -> void:
+	if phase != Phase.LOST or has_node("RunSummary"): return
+	music.clear()
+	add_child(preload("res://scripts/run/run_summary.gd").new())
 
 
 func _round_cleared() -> void:
@@ -1058,7 +1095,7 @@ func _on_piece_picked(index: int, pp: Node) -> void:
 		chest.z_index = 1
 		_world().add_child(chest)
 		chest.global_position = player.global_position + Vector2(85,0)
-		_banner("SANCTUARY","REST AND SHOP   /   E AT THE EXIT TO CONTINUE")
+		_banner("SANCTUARY","REST AND SHOP   /   E TO CONTINUE")
 		return
 	_start_round()
 
@@ -1066,8 +1103,8 @@ func _on_piece_picked(index: int, pp: Node) -> void:
 # ---------------------------------------------------------------- drawing
 
 # Glowing barriers across the map's open edges (where the next piece could attach).
-func _draw() -> void:
-	var t := Time.get_ticks_msec() / 1000.0
+func _cache_barriers() -> void:
+	_barriers.clear()
 	for at in order:
 		var o := MapLayout.tile_origin(at)
 		for f in layout.frontier(at):
@@ -1086,13 +1123,24 @@ func _draw() -> void:
 						a = Vector2(o.x - 0.5 + r[0], o.y + PieceBuilder.SIZE - .5); b = Vector2(o.x - 0.5 + r[1], o.y + PieceBuilder.SIZE - .5)
 				var w0 := CellBuilder.tile_pos(a.x, a.y)
 				var w1 := CellBuilder.tile_pos(b.x, b.y)
-				var flick := 0.75 + 0.25 * sin(t * 7.0 + w0.x * 0.01)
-				# Pulse over the rim only where another piece can attach.
-				draw_line(w0, w1, Color(1,.8,.96,.67 * flick), 2.5, true)
-				var lift := Vector2(0,52)
-				draw_polygon(PackedVector2Array([w0, w1, w1-lift, w0-lift]),
-					PackedColorArray([Color(BARRIER_COLOR,.13*flick), Color(BARRIER_COLOR,.13*flick),
-						Color(BARRIER_COLOR,0),Color(BARRIER_COLOR,0)]))
+				_barriers.append(Vector4(w0.x,w0.y,w1.x,w1.y))
+
+
+func _draw() -> void:
+	if arena: return
+	var view := get_global_transform_with_canvas().affine_inverse()*get_viewport_rect().grow(60.)
+	var t := Time.get_ticks_msec() / 1000.0
+	for segment in _barriers:
+		var w0 := Vector2(segment.x,segment.y)
+		var w1 := Vector2(segment.z,segment.w)
+		if not view.intersects(Rect2(w0,Vector2.ONE).expand(w1)): continue
+		var flick := 0.75 + 0.25 * sin(t * 7.0 + w0.x * 0.01)
+		# Pulse over the rim only where another piece can attach.
+		draw_line(w0, w1, Color(1,.8,.96,.67 * flick), 2.5, true)
+		var lift := Vector2(0,52)
+		draw_polygon(PackedVector2Array([w0, w1, w1-lift, w0-lift]),
+			PackedColorArray([Color(BARRIER_COLOR,.13*flick), Color(BARRIER_COLOR,.13*flick),
+				Color(BARRIER_COLOR,0),Color(BARRIER_COLOR,0)]))
 
 
 func _banner(text: String, sub: String) -> void:
@@ -1131,7 +1179,10 @@ func _draw_banner(c: Control) -> void:
 			top += "   ·   ENEMIES LEFT %d" % alive.size()
 			rivals.draw(c,font,view.x*.5)
 	elif phase == Phase.CHEST:
-		top += "   ·   CONTINUE (E)" if chest and chest.exit_only else "   ·   OPEN THE CHEST (E)"
+		if not stations.encounter.is_empty():
+			top += "   ·   FINISH THE ENCOUNTER"
+		else:
+			top += "   ·   CONTINUE (E)" if chest and chest.exit_only else "   ·   OPEN THE CHEST (E)"
 		if rivals.bounty!="": top += "   +   RIVAL BOUNTY"
 	var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	c.draw_string_outline(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.85))

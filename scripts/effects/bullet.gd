@@ -18,6 +18,7 @@ var color := Color(1.0, 0.5, 0.85)
 var exclude: Array[RID] = []          ## Physics bodies to ignore (the shooter).
 var height := 0.0                     ## How far above the floor it flies (screen pixels).
 var height_rate := 0.0                ## How much it climbs (+) or drops (-) per pixel it travels (shooting up/down between levels).
+var light_target: Area2D
 var hit_layers := 1 | 8               ## Bases of things (layer 1) + characters' feet (layer 4).
 var info := {}                        ## Passed to what it hits: who fired it, crit, bleed... (see hit())
 var pierce := 0                       ## Enemies it goes through before stopping.
@@ -100,6 +101,19 @@ func _physics_process(delta: float) -> void:
 	# A point-blank player shot can start inside an enlarged target.
 	query.hit_from_inside = not enemy
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if not enemy and is_instance_valid(light_target) and light_target.collision_layer:
+		# Test the actual visible shot segment, clipped by the first solid.
+		var limit := ground.distance_to(hit.position) if hit else distance
+		var visible_step := (direction - Vector2.DOWN*height_rate)*limit
+		if not visible_step.is_zero_approx():
+			query.from = global_position
+			query.to = global_position + visible_step
+			query.collision_mask = preload("res://scripts/lamp_colors.gd").TARGET_MASK
+			var lit := get_world_2d().direct_space_state.intersect_ray(query)
+			if lit and lit.collider == light_target:
+				var t := global_position.distance_to(lit.position)/visible_step.length()
+				lit.position = ground + direction*limit*t
+				hit = lit
 	if terrain and terrain.director and damage>0:
 		terrain.director.life.shot(ground,hit.position if hit else ground+step,height)
 	if not hit.is_empty():

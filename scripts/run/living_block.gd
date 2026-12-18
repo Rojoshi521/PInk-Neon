@@ -26,9 +26,14 @@ var drains := []
 var lamps := []
 var fans := []
 var machines := []
-var drops := []
 var lane := []
+var window: Rect2
 var back := Node2D.new()
+var cars := Node2D.new()
+var tunnels := Node2D.new()
+var train_visible := false
+var train_x := 0.
+var face_tick := -1
 var stains := Node2D.new()
 var ground := Node2D.new()
 var sky := Node2D.new()
@@ -57,7 +62,29 @@ func fixture(prop: Node2D, paint: Callable):
 	faces.append(face)
 
 
-func setup(block: Node2D, terrain, key: int, number: int):
+# Two instanced draws per block replace per-drop script work and circle
+# tessellation. Both passes share one material and one pause-aware clock.
+func _rain(canvas: Node2D, rain: ShaderMaterial, drops: Array, airborne: bool):
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_2D
+	mesh.use_custom_data = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2,2)
+	mesh.mesh = quad
+	mesh.instance_count = drops.size()
+	for i in drops.size():
+		var drop: Vector3 = drops[i]
+		mesh.set_instance_transform_2d(i,Transform2D(0.,Vector2(drop.x,drop.y)))
+		mesh.set_instance_custom_data(i,Color(fposmod(phase*.92+drop.z,1.),float(airborne),0.,1.))
+	mesh.custom_aabb = AABB(Vector3(-1150,-540,-1),Vector3(2380,1660,2))
+	var rain_layer := MultiMeshInstance2D.new()
+	rain_layer.multimesh = mesh
+	rain_layer.material = rain
+	rain_layer.show_behind_parent = not airborne
+	canvas.add_child(rain_layer)
+
+
+func setup(block: Node2D, terrain, key: int, number: int, rain: ShaderMaterial):
 	y_sort_enabled = true
 	var piece: Dictionary = block.get_meta("piece")
 	grid = block.get_meta("grid")
@@ -95,17 +122,25 @@ func setup(block: Node2D, terrain, key: int, number: int):
 					break
 	if not tag_spots:
 		tag_spots.append(CB.tile_pos(1,3))
+	var drops := []
 	for i in 74:
 		var p := CB.tile_pos(rng.randf_range(-.4,6.4),rng.randf_range(-.4,6.4))
 		drops.append(Vector3(p.x,p.y,rng.randf()))
 	# The train passes behind the skyline, clear of the playable facade.
+	window = Rect2(global_position+Vector2(-1410,-780-lift),Vector2(2820,2020))
 	layer(back,-12,_back)
+	layer(cars,-12,_cars)
+	layer(tunnels,-12,_tunnels)
 	layer(stains,-7,_stains)
 	layer(ground,-6,_street)
 	layer(sky,3,_sky)
+	_rain(ground,rain,drops,false)
+	_rain(sky,rain,drops,true)
 	for canvas in [back,stains,ground,sky]:
 		canvas.position.y = -lift
 	back.position.y -= 285.
+	cars.position = back.position
+	tunnels.position = back.position
 	# Keep the center of each edge free for the four traversal lanes.
 	shop.position = CB.tile_pos(1.52,.03)
 	signboard.position = CB.tile_pos(.02,4.62)
@@ -146,6 +181,7 @@ func scan(root: Node2D):
 func animate(time: float, player, combat: bool):
 	clock = time
 	var relative: Vector2 = to_local(player.global_position)
+	var view := get_canvas_transform().affine_inverse()*get_viewport_rect().grow(350.)
 	watching = combat and absf(relative.x)+2.*absf(relative.y-3.*CB.TILE_H*2.)<=WIDTH
 	dark = lamps.size()>0 and lamps.all(func(l): return not is_instance_valid(l) or l.is_broken())
 	if dressing:
@@ -162,8 +198,11 @@ func animate(time: float, player, combat: bool):
 				var box := Rect2(prop.global_position-Vector2(145,245+lift),Vector2(290,306))
 				faded = faded or wall.blocked_by(box)
 			prop.modulate.a = .23 if faded else 1.
-		for face in faces:
-			face.queue_redraw()
+		var tick := floori((clock + phase) * 10.)
+		if face_tick != tick:
+			face_tick = tick
+			for face in faces:
+				if view.has_point(face.global_position): face.queue_redraw()
 	for i in lamps.size():
 		var lamp = lamps[i]
 		if is_instance_valid(lamp):
@@ -178,12 +217,12 @@ func animate(time: float, player, combat: bool):
 				lamp.modulate.g = 1.
 				lamp.modulate.b = 1.
 	for fan in fans:
+		if not view.has_point(fan.global_position): continue
 		fan.rotor_angle = clock*2.6+phase
 		fan.queue_redraw()
 	for machine in machines:
-		if is_instance_valid(machine):
+		if is_instance_valid(machine) and view.has_point(machine.global_position):
 			machine.queue_redraw()
-	back.queue_redraw()
 	ground.queue_redraw()
 	sky.queue_redraw()
 
@@ -284,23 +323,44 @@ func _stains():
 		Motion.graffiti(stains,tag_spots[i%tag_spots.size()],tags[i],i)
 
 
+func refresh_rail():
+	back.queue_redraw()
+	tunnels.queue_redraw()
+	cars.queue_redraw()
+
+
+func update_train(time: float, bounds: Rect2):
+	if not exposed:
+		return
+	var track := Rect2(back.global_position + Vector2(-20,-186),Vector2(WIDTH+40,246))
+	if not bounds.intersects(track):
+		return
+	train_x = Motion.train_offset(time,grid,WIDTH)
+	var passing := train_x <= WIDTH+2012.
+	if passing or train_visible:
+		cars.queue_redraw()
+	train_visible = passing
+
+
 func _back():
 	if exposed:
-		Motion.rail(back,clock,grid,WIDTH,portals)
+		Motion.tracks(back,WIDTH)
+
+
+func _cars():
+	if exposed and train_visible:
+		Motion.train(cars,train_x,WIDTH)
+
+
+func _tunnels():
+	if exposed:
+		Motion.tunnels(tunnels,WIDTH,portals)
 
 
 func _street():
+	var view := get_global_transform_with_canvas().affine_inverse()*get_viewport_rect().grow(80.)
+	view.position.y += lift
 	var t := clock+phase
-	for drop in drops:
-		var life := fposmod(t*.92+drop.z,1.)
-		var p := Vector2(drop.x,drop.y)
-		if life<.23:
-			ground.draw_set_transform(p,0,Vector2(1,.5))
-			ground.draw_circle(Vector2.ZERO,2+life*99,Color(.66,.77,1.,.42*(1.-life/.23)),false,1.7,true)
-			ground.draw_set_transform(Vector2.ZERO)
-			for side in [-1,1]:
-				var sp := p+Vector2(side*life*67,-sin(life*13)*9)
-				ground.draw_line(sp,sp+Vector2.DOWN*3,Color("b5eeff77"),1.7,true)
 	for i in 3:
 		var f := fposmod(t*.084+i*.38,1.)
 		var flutter := sin(t*5+i)
@@ -310,7 +370,7 @@ func _street():
 		ground.draw_rect(Rect2(-9,-4,7,9),Color("ab557a"))
 		ground.draw_line(Vector2(1,-2),Vector2(11,-2),Art.INK,2)
 	ground.draw_set_transform(Vector2.ZERO)
-	if lane:
+	if lane and view.intersects(Rect2(lane[0],Vector2.ONE).expand(lane[1])):
 		var run := fposmod(t,12.)
 		if run<5:
 			var k := smoothstep(0.,1.5,run)-smoothstep(3.,4.85,run)
@@ -318,26 +378,25 @@ func _street():
 
 
 func _sky():
+	var view := get_global_transform_with_canvas().affine_inverse()*get_viewport_rect().grow(100.)
+	view.position.y += lift
+	var plumes := view.grow(150.)
 	for pos in drains:
-		Motion.mist(sky,pos,clock+phase)
+		if plumes.has_point(pos): Motion.mist(sky,pos,clock+phase)
 	var t := clock+phase
 	var flight := fposmod(t,18.)
 	if flight<7:
 		var k := flight/7.
 		var p := Vector2(2300*k-1150,175+300*k+sin(t*4)*14)
-		Motion.courier(sky,p,t,.91)
+		if view.has_point(p): Motion.courier(sky,p,t,.91)
 	if has_shop:
 		var beat := fposmod(t+7.,15.)
 		if beat<9.:
 			var fly := smoothstep(4.5,5.1,beat)
 			var perch := shop.position+Vector2(104,-152)
 			var pos := perch+Vector2(-230*maxf(0.,beat-4.5),-fly*125+sin(t*5)*fly*13)
-			Motion.pigeon(sky,pos,t,fly)
-	for drop in drops:
-		var life := fposmod(t*.92+drop.z,1.)
-		if life>.43:
-			var p := Vector2(drop.x,drop.y)+Vector2(88,-730)*(1.-life)
-			sky.draw_line(p,p+Vector2(3,-25),Color("92ceff43"),1.6,true)
+			if view.has_point(pos): Motion.pigeon(sky,pos,t,fly)
+
 
 
 func _shop(c: Node2D):

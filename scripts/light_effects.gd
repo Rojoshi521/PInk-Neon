@@ -12,7 +12,9 @@ extends Node
 ## Set false to switch the whole thing off (lights become just lights).
 @export var enabled := true
 
-var _last := {}     # "character id:light id" -> {time, colour}
+const Lamp = preload("res://scripts/lamp_colors.gd")
+var _last := {}     # character id -> light id -> {time, colour}
+var _prune_at := 0.
 var _clock := 0.0   # game seconds (not real time: pauses and fast-forwarded tests stay right)
 
 
@@ -20,23 +22,34 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if not enabled:
 		return
-	var now := _clock
-	var people: Array = []
-	var p := get_tree().get_first_node_in_group("player")
-	if p and p.get("dead") != true:
-		people.append(p)
-	for h in get_tree().get_nodes_in_group("npc"):
-		if h.get("dead") != true:
-			people.append(h)
+	if _clock>=_prune_at:
+		_prune_at = _clock+5.
+		for id in _last.keys():
+			if not is_instance_id_valid(id):
+				_last.erase(id)
+			else:
+				for key in _last[id].keys():
+					if _clock-_last[id][key].time>=repeat_time: _last[id].erase(key)
+	var people := get_tree().get_nodes_in_group("npc")
+	var player := get_tree().get_first_node_in_group("player")
+	# Never consume a light's repeat timer during travel.
+	if player and not (player.has_method("light_immune") and player.light_immune()):
+		people.push_front(player)
+	for i in range(people.size()-1,-1,-1):
+		if people[i].get("dead")==true or not people[i].has_method("light_hit"):
+			people.remove_at(i)
 	for light in get_tree().get_nodes_in_group("light_fixture"):
-		if not light.is_lit():
-			continue
+		if not light.is_lit(): continue
+		var fixture := light is Lamp
+		var bounds: Rect2 = light.contact_bounds() if fixture else Rect2()
+		var key := light.get_instance_id()
 		for who in people:
-			if not who.has_method("light_hit") or not light.covers(who.global_position, who.height):
+			var pos: Vector2 = who.global_position
+			if fixture and not bounds.has_point(pos): continue
+			if not light.covers(pos,who.height): continue
+			var contacts: Dictionary = _last.get_or_add(who.get_instance_id(),{})
+			var rec = contacts.get(key)
+			if rec != null and rec.colour == light.colour and _clock-rec.time<repeat_time:
 				continue
-			var key := "%d:%d" % [who.get_instance_id(), light.get_instance_id()]
-			var rec = _last.get(key)
-			if rec != null and rec.colour == light.colour and now - rec.time < repeat_time:
-				continue
-			_last[key] = {"time": now, "colour": light.colour}
-			who.light_hit(light.colour, light)
+			contacts[key] = {"time": _clock, "colour": light.colour}
+			who.light_hit(light.colour,light)

@@ -23,6 +23,8 @@ const Kit = preload("res://scripts/map/street_kit.gd")
 const Elevation = preload("res://scripts/map/elevation.gd")
 const Patterns = preload("res://scripts/map/light_patterns.gd")
 const PatternLight = preload("res://scripts/map/pattern_light.gd")
+const Fixture = preload("res://scripts/lamp_colors.gd")
+const LIGHT_SHEETS := ["beacons","floodlights","lamps","brackets","strips","posts"]
 
 const Grid = preload("res://scripts/map/cell_grid.gd")
 const TILE_W := Grid.W
@@ -257,6 +259,15 @@ static func build(cell: Dictionary, seed := 0) -> Node2D:
 			_elevation(cell, pr, n, root, info)
 		elif pr[0].begins_with("city:"):
 			_city_prop(cell, pr, n, rng, root, decals, info)
+		elif pr[0]=="detail:strip":
+			var strip := Fixture.new()
+			strip.decorative = true
+			strip.collision_layer = 0
+			strip.position = tile_pos(pr[1],pr[2])
+			strip.z_index = -9
+			City.scatter(strip,"strip",Vector2.ZERO,pr[3],pr[4])
+			strip.get_child(0).name = "Sprite"
+			root.add_child(strip)
 		elif pr[0].begins_with("detail:"):
 			City.scatter(decals, pr[0].substr(7), tile_pos(pr[1], pr[2]), pr[3], pr[4])
 		else:
@@ -520,6 +531,9 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	var body := StaticBody2D.new()
 	if key in City.BARRELS and not scenery_only(pr):
 		body.set_script(Barrel)
+	elif City.Atlas.REGIONS[source][0].get_basename() in LIGHT_SHEETS:
+		body.set_script(Fixture)
+		body.set("decorative",true)
 	body.name = key.to_pascal_case() + str(n)
 	if source in ["bench","barrier","divider","case","crate"]:
 		body.add_to_group("vaultable")
@@ -611,6 +625,9 @@ static func _model_base(s: Sprite2D) -> PackedVector2Array:
 static func _solid(cell: Dictionary, art: Art, at: Vector2, n: int, root: Node2D, info: Dictionary, file: String) -> void:
 	var body := _body(file.to_pascal_case() + str(n), at, art, root)
 	var key := City.model_key(file)
+	if key=="lamp_pair":
+		body.set_script(Fixture)
+		body.set("decorative",true)
 	var foot: PackedVector2Array
 	if key in ["walls_05", "junction", "corner_walk"]:
 		var arms := _layout(body.get_node("Sprite"))

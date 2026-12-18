@@ -103,6 +103,7 @@ static func district(theme: String, base: int, edge := -1, target := 0) -> Dicti
 	cell.station_slot -= 1
 	if edge >= 0:
 		var rise := target - base
+		cell.access_rise = rise
 		var at: Vector2 = midpoint(edge) - AXES[edge] * (rise * .5)
 		var kind := "stairs" if THEMES.keys().find(theme) % 2 == 0 else "ramp"
 		cell.props.append(["rise:"+kind+str(rise),at.x,at.y,1,TURNS[edge]])
@@ -134,7 +135,8 @@ static func make_cell(theme: String, code: String) -> Dictionary:
 	if code != "0000":
 		# A full-width landing with a clear approach on the front edge.
 		var hub: String = ["market","terrace","yard","hangar"][style % 4]
-		props.append(["rise:" + hub + "2", 3, 2.5, 1, 1])
+		# Keep the crossing underneath the overhead landing open in both directions.
+		props.append(["rise:" + hub + "2", 3, 2.5, 1, 1, true])
 		props.append(["rise:stairs2" if stairs else "rise:ramp2", 4, 4.5, 1, 0])
 		for edge in 4:
 			_arm(props, edge, int(code[edge]), stairs)

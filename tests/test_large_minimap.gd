@@ -120,10 +120,18 @@ func _run():
 			sample = region
 			break
 	check(not sample.is_empty(),"No hoverable terrain near player")
+	var stop := {}
+	for icon in details.travel_icons:
+		if details.at_pixel(icon.point)==icon:
+			stop = icon
+			break
+	check(not stop.is_empty(),"No cached transit tooltip")
 	var delta := Vector2(72.,36.)
 	player.global_position += delta
 	m.refresh()
 	var shifted: Vector2 = point-delta*m.zoom*m.factor
+	if stop:
+		check(details.at_pixel(stop.point+details.region_offset)==stop,"Travel tooltip drift during pan")
 	check(details.at_pixel(shifted)==sample and not details.region_offset.is_zero_approx(),"Terrain hover drift during pan")
 	check((m.terrain.position+m.CLIP.position).is_equal_approx(details.region_offset),"Floor and hit regions diverged")
 	scene.queue_free()

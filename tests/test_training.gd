@@ -118,7 +118,10 @@ func _run():
 	var back := InputEventKey.new()
 	back.keycode = KEY_ESCAPE
 	back.pressed = true
-	current_scene._unhandled_input(back)
+	root.push_input(back)
+	await process_frame
+	assert(paused and current_scene.has_node("PauseMenu"))
+	current_scene.get_node("PauseMenu").buttons[3].pressed.emit()
 	await scene_changed
 	assert(current_scene.get("roster")!=null and not run.loadout_done and run.prestige=="")
 	# The dummy audio driver mixes in wall time even at fixed FPS.

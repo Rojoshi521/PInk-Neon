@@ -11,6 +11,7 @@ var a: Dictionary
 var b: Dictionary
 var span: float
 var clock := 0.
+var _next_draw := 0.
 var heading := 0.
 var runner := -1.
 
@@ -23,9 +24,17 @@ func install(owner_routes, face, lift: float, list: Array) -> bool:
 	span = b.offset-a.offset
 	if span<Grid.W*2.: return false
 	# The local vertical axis remains upright on both isometric slopes.
-	transform = Transform2D(face.axis,Vector2.DOWN,face.axis*a.offset+Vector2.UP*HEIGHT)
+	var rise := HEIGHT if face.rear else HEIGHT + lift
+	transform = Transform2D(face.axis,Vector2.DOWN,face.axis*a.offset+Vector2.UP*rise)
+	if not face.rear:
+		# Draw a narrow, see-through rail above the floor, behind actors.
+		z_as_relative = false
+		z_index = -2
 	material = routes.material
 	face.add_child(self)
+	_next_draw = posmod(hash(global_position),50)*.001
+	visibility_changed.connect(func(): set_process(is_visible_in_tree()))
+	set_process(is_visible_in_tree())
 	a.wall = self
 	b.wall = self
 	var link := {"kind":"Wall run","a":a,"b":b,"both":true}
@@ -36,16 +45,18 @@ func install(owner_routes, face, lift: float, list: Array) -> bool:
 
 
 func _landing(face, lift: float, far_end: bool) -> Dictionary:
-	for inset in [1.,1.5,2.,2.5]:
+	for inset in [1.,.75,1.25,1.5,1.75,2.,2.25,2.5]:
 		var offset: float = (face.slots-inset if far_end else inset)*Grid.W
-		var contact: Vector2 = face.global_position+face.axis*offset+Vector2.DOWN*lift
-		for gap in [82.,125.,158.]:
-			var pos: Vector2 = contact+Vector2.DOWN*gap
+		var contact: Vector2 = face.global_position+face.axis*offset+Vector2.DOWN*(lift if face.rear else 0.)
+		for gap in [76.,105.,135.,160.,58.]:
+			var pos: Vector2 = contact+(Vector2.DOWN if face.rear else Vector2.UP)*gap
 			var level: Array = routes.CB.WalkableScript.level_height(routes.get_tree(),pos)
 			if not is_equal_approx(level[0],lift): continue
 			if level[1] and not level[1].district: continue
 			var stop: Dictionary = routes.stop(pos,level[1])
-			if not routes.clear(stop) or routes.director.terrain.at(pos,lift): continue
+			var floor_tile: Dictionary = routes.director.terrain.at(pos,lift)
+			if floor_tile and floor_tile.kind not in ["water","healing","garden"]: continue
+			if not routes.clear(stop): continue
 			stop.contact = contact
 			stop.offset = offset
 			return stop
@@ -69,13 +80,19 @@ func blocked_by(box: Rect2) -> bool:
 
 func _process(delta: float):
 	if not is_visible_in_tree(): return
-	var view := get_canvas_transform().affine_inverse()*get_viewport_rect().grow(260.)
-	if not view.intersects(Rect2(global_position,Vector2.ONE).expand(to_global(Vector2(span,0)))): return
 	clock += delta
 	var focus: Dictionary = routes.journey if routes.journey else (routes.choices[routes.selected] if routes.choices else {})
+	var selected: bool = not focus.is_empty() and focus.a.get("wall")==self
+	# Redraw selected rails every frame to follow the runner. Decorative
+	# arrows on the perimeter can keep the skyline's lower cadence.
+	if not selected and heading == 0. and clock < _next_draw:
+		return
+	_next_draw = clock + .05
+	var view := get_canvas_transform().affine_inverse()*get_viewport_rect().grow(260.)
+	if not view.intersects(Rect2(global_position,Vector2.ONE).expand(to_global(Vector2(span,0)))): return
 	heading = 0.
 	runner = -1.
-	if focus and focus.a.get("wall")==self:
+	if selected:
 		heading = 1. if focus.a.offset==a.offset else -1.
 		if routes.journey:
 			var p = routes.director._player()
@@ -85,6 +102,11 @@ func _process(delta: float):
 
 
 func _draw():
+	if not get_parent().rear:
+		for end in [0.,span]:
+			draw_line(Vector2(end,0),Vector2(end,HEIGHT),INK,15.)
+			draw_line(Vector2(end,0),Vector2(end,HEIGHT),GOLD,4.)
+		draw_set_transform(Vector2.ZERO,0.,Vector2(1,.44))
 	var count := maxi(1,roundi(span/150.))
 	var pitch := span/count
 	draw_rect(Rect2(-49,-51,span+98.,102),INK)

@@ -249,6 +249,18 @@ var clinic_health := 0.
 var harvest_health := 0.0          # max health gained from Harvest
 var capacitor_slots: Array[int] = []  # one target per copy, newest removed first
 var kills := 0
+# Split by kind and the id captured at launch. The final hit only counts
+# remaining HP, after absorption, armor, crits and vulnerability.
+var damage_rows := {}
+var damage_total := 0.
+var damage_closed := false
+const EQUIPMENT_DAMAGE := {"rail":"rail_cannon","turret":"sentry_turret","nanite":"nanite_canister","explosive":"seeker_drone"}
+const DAMAGE_LABELS := {"echo":"Double Exposure","flash":"Flash Point","melee":"Impact Dash",
+	"companion":"Hive Mind","drop":"Landing impact","light":"Light burst","cascade":"Critical cascade",
+	"revive":"Game Over","gold_afterimage":"Afterimage (gold)"}
+
+
+
 signal scrap_collected(amount: int)
 var scrap := 20
 var equipment_level := 1
@@ -275,6 +287,37 @@ var loadout_done := false:
 			_rebuild()
 
 
+func record_damage(amount: float, info: Dictionary) -> void:
+	if damage_closed or amount <= 0.: return
+	if not info.get("player",false) and not info.has("controlled_by"): return
+	var kind: String = info.get("kind","other")
+	var id: String = info.get("effect",info.get("controlled_by",info.get("source",kind)))
+	var category := "EFFECT"
+	var label: String = DAMAGE_LABELS.get(id,id.capitalize())
+	if info.has("weapon"):
+		category = "WEAPON"
+		id = info.weapon
+		label = CHARACTERS[character].weapons.get(id,{}).get("label",id.capitalize())
+	elif info.has("effect") or id in ["satellite","overkill","gold_chain","mirror_universe"]:
+		category = "CHIP"
+		label = Gold.ITEMS[id][0] if Gold.ITEMS.has(id) else label
+	elif EQUIPMENT_DAMAGE.has(kind) or info.has("equipment"):
+		category = "EQUIPMENT"
+		id = info.get("equipment",EQUIPMENT_DAMAGE.get(kind,kind))
+		label = EqDB.get_eq(id).get("name",id.capitalize())
+	elif info.get("ability",false) or info.has("controlled_by") or id=="mirror_field":
+		category = "ABILITY"
+		label = AugDB.get_aug(id).get("name",id.capitalize())
+	elif kind=="barrel":
+		label = info.get("source_name","Barrel")
+		id = label
+	var key := category+"/"+id
+	if not damage_rows.has(key):
+		damage_rows[key] = {"category":category,"label":label,"damage":0.}
+	damage_rows[key].damage += amount
+	damage_total += amount
+
+
 func equip_augment(slot: int, id: String) -> void:
 	if slot == augments.size():
 		augments.append(id)
@@ -294,6 +337,9 @@ func new_run(hero := "", focus := "") -> void:
 		character = hero
 	round_num = 1
 	combat_seconds = 0.0
+	damage_rows.clear()
+	damage_total = 0.
+	damage_closed = false
 	enemy_time = 1.0
 	gold.clear()
 	augments_used = 0

@@ -1,7 +1,5 @@
 extends Node2D
-## A game level. Press Esc to go back to the main menu.
-
-const MENU_SCENE := "res://scenes/main_menu.tscn"
+## Escape pauses gameplay once any open overlay has handled the key.
 
 ## Size of the level in pixels. When set, the camera stops at the edges of the level
 ## instead of showing empty space past them. (0, 0) = no limits.
@@ -23,5 +21,4 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		MenuAudio.play("back")
-		get_tree().change_scene_to_file(MENU_SCENE)
+		preload("res://scripts/run/pause_menu.gd").open(self)

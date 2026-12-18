@@ -265,10 +265,12 @@ func wall_check(preview: bool):
 	for link in walls:
 		var wall = link.a.wall
 		var face = wall.get_parent()
-		check(face.rear and face.get_parent().borders.values().has(face),"Wall run on a prop or closed edge")
+		check(face.get_parent().borders.values().has(face),"Wall run on a prop or closed edge")
 		check(wall.transform.x.is_equal_approx(face.axis),"Wall panel angle")
 		if not sides.has(face.direction) or wall.span>sides[face.direction].a.wall.span:
 			sides[face.direction] = link
+	check(walls.any(func(link): return not link.a.wall.get_parent().rear),"No front wall runs")
+	check(walls.any(func(link): return link.a.wall.get_parent().rear),"No rear wall runs")
 	check(sides.size()==2,"Missing a wall orientation")
 	if sides.size()!=2: return
 	await run_wall(sides[1],false,preview,"right")
@@ -475,6 +477,9 @@ func _run():
 	var foe = d.alive.front()
 	foe.position = drop.b.pos+Vector2(65,0)
 	foe.height = drop.b.lift
+	# A random blue lamp can absorb all of the impact before it reaches HP.
+	scene.get_node("LightEffects").enabled = false
+	foe.shield = 0.
 	var hp: float = foe.health
 	check(r.use(drop),"Drop attack launch")
 	await idle()

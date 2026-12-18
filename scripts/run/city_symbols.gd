@@ -14,23 +14,22 @@ static func mark(kind: String,pos: Vector2,lift: float,name: String) -> Dictiona
 	return {"kind":kind,"pos":pos,"lift":lift,"name":name}
 
 
-static func collect(d) -> Array:
+# Positions and labels are immutable for a layout. A station has two
+# possible labels and a spent machine drops out of the live selection.
+static func permanent(d) -> Dictionary:
 	var out := []
 	var terrain = d.terrain
 	for t in terrain.tiles.values():
 		if t.kind in ["clinic","garden"]:
 			out.append(mark("supply",terrain.world_center(t.key),t.lift,"Healing station" if t.kind=="clinic" else "Regenerative garden"))
 			out[-1].surface = t.kind
-		var warn: bool = terrain.Tile.warning(t,terrain.clock)
-		if terrain.damage(t)>0 or warn or t.heat>.4:
-			var label := "Live current" if t.charge>terrain.clock else ("Burning oil" if t.burn>terrain.clock else ("Power warning" if warn else "Hot metal"))
-			out.append(mark("hazard",terrain.world_center(t.key),t.lift,label))
-			out[-1].surface = t.kind
+	var cache := {"fixed":out, "stations":[], "machines":[]}
 	if not d.arena:
 		var field = d.terrain
 		for station in d.routes.stations:
-			out.append(mark("subway" if station.visited else "station",station.pos,station.lift,
-				"M%02d  /  %s" % [station.id,"Connected" if station.visited else "Unvisited"]))
+			cache.stations.append([station,
+				mark("station",station.pos,station.lift,"M%02d  /  Unvisited" % station.id),
+				mark("subway",station.pos,station.lift,"M%02d  /  Connected" % station.id)])
 		if field.holes.size()>1:
 			for key in field.holes:
 				out.append(mark("hole",field.center(key),field.tiles[key].lift,"Manhole"))
@@ -40,10 +39,42 @@ static func collect(d) -> Array:
 			if piece.get("kind")=="Landmark":
 				out.append(mark("landmark",field.center(grid*7)+d.CellBuilder.tile_pos(1.2,1.2),piece.base_level*STEP,"Star Arcade"))
 		for m in d.stations.machines:
-			if is_instance_valid(m) and not m.get_meta("spent",false):
+			if is_instance_valid(m):
 				var station := Stations.info(m.get_meta("station"))
-				out.append(mark("shop",m.global_position,m.get_meta("floor_lift",0.),station[0]))
-				out[-1].description = station[4]
+				var shop := mark("shop",m.global_position,m.get_meta("floor_lift",0.),station[0])
+				shop.description = station[4]
+				cache.machines.append([m,shop])
+	return cache
+
+
+static func collect(d, cache := {}) -> Array:
+	if cache.is_empty():
+		cache = permanent(d)
+	var out: Array = cache.fixed.duplicate()
+	for pair in cache.stations:
+		out.append(pair[2] if pair[0].visited else pair[1])
+	for pair in cache.machines:
+		if is_instance_valid(pair[0]) and not pair[0].get_meta("spent",false):
+			out.append(pair[1])
+	var terrain = d.terrain
+	var now: float = terrain.clock
+	var phase := fmod(now,terrain.Tile.PERIOD)
+	var warning: bool = phase>=terrain.Tile.WARNING and phase<terrain.Tile.LIVE
+	for t in terrain.tiles.values():
+		var label: String
+		if t.charge > now:
+			label = "Live current"
+		elif t.burn > now:
+			label = "Burning oil"
+		elif warning and terrain.Tile.warning(t,now):
+			label = "Power warning"
+		elif t.heat > .4:
+			label = "Hot metal"
+		else:
+			continue
+		out.append(mark("hazard",terrain.world_center(t.key),t.lift,label))
+		out[-1].surface = t.kind
+	if not d.arena:
 		for room in d.secrets.rooms:
 			if room.spent or room.markers.is_empty():
 				continue
@@ -86,7 +117,9 @@ static func collect(d) -> Array:
 		var in_arena := Geometry2D.is_point_in_polygon(drop.global_position-d.ARENA_ORIGIN,arena_shape)
 		if (d.arena!=null)!=in_arena:
 			continue
-		if drop.is_in_group("scrap_stack"):
+		if drop.is_in_group("train_cargo"):
+			out.append(mark("chest",drop.global_position,drop.lift,"Train cargo  ·  15 Scrap"))
+		elif drop.is_in_group("scrap_stack"):
 			var stack := mark("loot",drop.global_position,drop.lift,"%d Scrap" % drop.value)
 			stack.scrap = drop.value
 			out.append(stack)

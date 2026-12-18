@@ -19,6 +19,7 @@ var start := Vector2.INF
 var end := Vector2.INF
 var elapsed := 0.
 var landing := 0.
+var redraw_in := 0.
 var jumping := false
 
 
@@ -87,7 +88,10 @@ func _process(delta: float):
 	clock += delta
 	elapsed += delta
 	landing = maxf(0.,landing-delta)
-	queue_redraw()
+	redraw_in -= delta
+	if redraw_in<=0. or car.visible or jumping or landing>0.:
+		redraw_in = 1./30.
+		queue_redraw()
 
 
 func _overlaps(feet: Vector2) -> bool:

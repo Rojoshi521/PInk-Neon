@@ -17,5 +17,5 @@ func _ready() -> void:
 func _end() -> void:
 	if not dead:
 		Explosion.blast(get_parent(), global_position, radius, damage, Color(1.0, 0.6, 0.2),
-			{"player": true, "ability": true, "kind": "ability", "source": "afterimage", "stagger": 0.5, "knockback": 300.0})
+			{"player": true, "ability": true, "kind": "ability", "source": "afterimage_aug", "stagger": 0.5, "knockback": 300.0})
 	super._end()
