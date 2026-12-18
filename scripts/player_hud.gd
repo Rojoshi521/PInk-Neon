@@ -181,6 +181,8 @@ func _draw() -> void:
 	_draw_ammo(view, font)
 	_draw_chips(font)
 	_draw_ascensions(view, font)
+	if not player.dead and player.flow.points>0:
+		_draw_flow(view)
 
 	# Down.
 	if player.dead:
@@ -192,6 +194,41 @@ func _draw() -> void:
 		var small := "RUN OVER - reached round %d. Starting a new run..." % Run.round_num
 		var w4 := font.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 		_text(font, c + Vector2(-w4 / 2.0, 44), small, 24, Color(1, 0.8, 0.9), 5)
+
+
+func _draw_flow(view: Vector2):
+	var f = player.flow
+	var tier: int = f.rank
+	var active := tier==6
+	var tint: Color = f.COLORS[tier]
+	var pulse: float = f.flash/.36
+	if active and pulse>0.:
+		for i in 5:
+			draw_rect(Rect2(Vector2.ZERO,view).grow(-7.-i*14.),Color("ff4498",pulse*(.3-i*.055)),false,14.)
+	var at := view-Vector2(594,116)
+	var box := Rect2(at,Vector2(278,84))
+	Metro.frame(self,box,6)
+	var face := Metro.font()
+	draw_rect(Rect2(at+Vector2(5,6),Vector2(53,72)),Color(tint,.13+.24*pulse))
+	draw_rect(Rect2(at+Vector2(5,6),Vector2(3,72)),tint)
+	draw_string(face,at+Vector2(9,55),f.GRADE[tier],HORIZONTAL_ALIGNMENT_CENTER,49,30 if active else 36,tint)
+	var left := at+Vector2(68,0)
+	draw_string(face,left+Vector2(0,24),f.TITLE[tier],HORIZONTAL_ALIGNMENT_LEFT,200,17,tint)
+	for i in 15:
+		var col := Color("38324c")
+		if active:
+			col = Color.from_hsv(fposmod(i*.05-f.drive*.44,1.),.67,1.)
+		elif i<f.points:
+			col = tint.lerp(Color.WHITE,pulse*.55)
+		var start := left+Vector2(i*13,33)
+		draw_colored_polygon([start,start+Vector2(10,0),start+Vector2(7,11),start+Vector2(-3,11)],col)
+	var fraction: float = f.drive/f.DURATION if active else f.grace/f.WINDOW
+	draw_rect(Rect2(left+Vector2(0,49),Vector2(192,3)),Color("443858"))
+	draw_rect(Rect2(left+Vector2(0,49),Vector2(192*fraction,3)),tint)
+	var note: String = f.notice if f.notice_time>0. else ("SLASH  +  WAVE" if active else "NEON FLOW")
+	var count := "%.1fS" % f.drive if active else "%d/15" % f.points
+	draw_string(face,left+Vector2(0,72),note,HORIZONTAL_ALIGNMENT_LEFT,146,12 if note.length()>15 else 13,Color("f6f0ff"))
+	draw_string(face,left+Vector2(148,72),count,HORIZONTAL_ALIGNMENT_RIGHT,46,12,tint)
 
 
 # Dash charges and the four abilities, bottom middle.

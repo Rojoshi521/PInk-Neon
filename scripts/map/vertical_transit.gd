@@ -76,7 +76,7 @@ func arrive():
 
 
 func _process(delta: float):
-	visible = not routes.director.arena
+	visible = not routes.director.arena or not routes.arena_links.is_empty()
 	var player = routes.director._player()
 	if player:
 		# The machinery sits over the district art. Keep the rider's boots

@@ -75,17 +75,24 @@ static func plume(c: Node2D, t: Dictionary, p: Vector2, time: float):
 			var at := p+Vector2(sin(i*7.3+f)*67+sin(f*6)*16,cos(i*13.)*20-f*205)
 			c.draw_circle(at,23+f*42,Color(.78,.93,1.,.2*(1.-f)))
 		return
+	var napalm: bool = t.get("reaction")=="napalm"
+	# Avoid a repeated silhouette across a connected fire front.
+	var phase := fposmod(p.dot(Vector2(.021,.047)),TAU)
+	time += phase
 	for i in 9:
 		var f := fmod(time*1.6+i*.39,1.)
-		var a := p+Vector2(sin(i*7.3)*68,cos(i*13.)*23)
+		var a := p+Vector2(sin(i*7.3+phase)*68,cos(i*13.+phase)*23)
 		var sway := sin(i*5.+time*11.)*9
 		var h := 55.+sin(i+time*9.)*20
-		c.draw_circle(a-Vector2(0,17),34,Color("ff54172e"))
+		if napalm: h *= .78
+		c.draw_circle(a-Vector2(0,17),34,Color("c3fc393a" if napalm else "ff54172e"))
 		for layer in 2:
 			var scale := 1.-.48*layer
 			var flame := PackedVector2Array()
 			for v in [Vector2(-16,-6),Vector2(-11,-32),Vector2(-5,-21),
 					Vector2(sway,-h),Vector2(13,-29),Vector2(17,-10),Vector2(7,4),Vector2(-8,5)]:
 				flame.append(a+v*scale)
-			c.draw_colored_polygon(flame,Color("ff531ac9" if layer==0 else "ffdb68"))
+			var outer := "ffd221da" if napalm else "ff531ac9"
+			var core := "ccff75" if napalm else "ffdb68"
+			c.draw_colored_polygon(flame,Color(outer if layer==0 else core))
 		c.draw_circle(a+Vector2(sway,-40-f*60),3*(1-f),Color("ffdf86"))

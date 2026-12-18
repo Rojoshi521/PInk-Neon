@@ -1,9 +1,12 @@
 extends Node2D
 const CB = preload("res://scripts/map/cell_builder.gd")
 const Paint = preload("res://scripts/map/terrain_paint.gd")
+const ReactionPaint = preload("res://scripts/map/reaction_paint.gd")
 const Grind = preload("res://scripts/map/grind_rail.gd")
 const NEIGHBORS := [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]
 const Tile = preload("res://scripts/map/terrain_tile.gd")
+const Reactions = preload("res://scripts/run/reactions.gd")
+var reactions := Reactions.new(self)
 const LABELS := {"water":"WATER  /  Conductive","oil":"OIL  /  Shoot to ignite",
 	"ice":"ICE  /  Extended dash","steam":"STEAM  /  Concealed",
 	"shock":"POWER GRID","gravity":"GRAVITY WELL","belt":"CONVEYOR",
@@ -22,6 +25,7 @@ var overlay := Node2D.new()
 const GRIND_SPEED := 1850.
 var ride := Vector2.INF
 var rail_start := Vector2.ZERO
+var boarded := Vector2.ZERO
 var rail_target := Vector2.INF
 var ride_time := 0.
 var prompt := ""
@@ -63,7 +67,8 @@ func put(key: Vector2i, kind: String, lift: float) -> Dictionary:
 
 func enter_arena(room: Node2D):
 	# Save the city by reference, including its remaining fire and pulse times.
-	_city = {"tiles":tiles,"clock":clock,"tick":tick}
+	_city = {"tiles":tiles,"clock":clock,"tick":tick,"reactions":reactions}
+	reactions = Reactions.new(self)
 	origin = room.global_position
 	revision += 1
 	clock = 0.
@@ -78,6 +83,8 @@ func enter_arena(room: Node2D):
 
 func leave_arena():
 	if _city.is_empty(): return
+	reactions.reset()
+	reactions = _city.reactions
 	origin = Vector2.ZERO
 	tiles = _city.tiles
 	revision += 1
@@ -88,12 +95,16 @@ func leave_arena():
 
 
 func clear_hazards():
+	reactions.reset()
 	clock = 0.
 	for tile in tiles.values():
 		tile.heat = 0.
 		tile.burn = 0.
 		tile.spread = 0.
 		tile.charge = 0.
+		tile.erase("heated_until")
+		tile.erase("chain")
+		tile.erase("current_chain")
 	_reset_contact()
 
 
@@ -120,61 +131,66 @@ func at(pos: Vector2, lift: float) -> Dictionary:
 	return tile if tile and absf(tile.lift-lift)<12 else {}
 
 
-func ignite(key: Vector2i):
+func ignite(key: Vector2i,credit := false):
 	if director and director.arena and director.phase!=director.Phase.FIGHT:
 		return
 	var tile: Dictionary = tiles.get(key,{})
-	if tile and tile.kind=="oil" and tile.burn <= 0:
-		tile.burn = clock+4.
-		tile.spread = clock+.32
-		if director and not director.arena:
-			director.life.blast(center(key),105.,tile.lift)
+	if tile and tile.kind=="oil" and tile.burn<=clock:
+		reactions.react(tile,"fire",reactions.begin(key,credit))
 
 
-func blast(point: Vector2, radius: float, lift: float):
-	point -= origin
-	for tile in tiles.values():
-		if tile.kind=="oil" and absf(tile.lift-lift)<24 and ((center(tile.key)-point)*Vector2(1,2)).length() <= radius+80:
-			ignite(tile.key)
+func blast(point: Vector2, radius: float, lift: float, credit := false):
+	if director and director.arena and not reactions.combat(): return
+	reactions.area(point,lift,radius+80.,"fire",reactions.begin(world_key(point),credit))
+
+
+func fixture_burst(point: Vector2,lift: float,hue: String,credit: bool):
+	reactions.lamp(point,lift,hue,credit)
 
 
 # A shock crosses only orthogonally connected water on this floor.
-func conduct(key: Vector2i):
+func conduct(key: Vector2i,chain := {}):
 	if not tiles.has(key):
 		return
 	var source: Dictionary = tiles[key]
+	if not chain: chain = reactions.begin(key,false)
 	var pending := [key]
 	while pending:
 		var tile: Dictionary = tiles[pending.pop_back()]
-		if tile.charge >= clock+.59:
+		if tile.charge>clock or not reactions.step(chain,tile.key,"current",tile.lift):
 			continue
 		tile.charge = clock+.6
+		tile.current_chain = chain
 		for step in NEIGHBORS:
 			var other: Dictionary = tiles.get(tile.key+step,{})
-			if other and other.kind=="water" and other.lift==source.lift and other.charge < clock+.59:
-				pending.append(other.key)
+			if not other or other.lift!=source.lift: continue
+			if other.kind=="water" and other.charge<=clock: pending.append(other.key)
+			elif other.kind in ["heat","slime","clinic","flux"]:
+				reactions.enqueue(other.key,"electric",source.lift,chain)
 
 
 func advance(delta: float, occupied: Dictionary):
 	var before := fmod(clock,Tile.PERIOD)
 	clock += delta
+	reactions.advance(delta)
 	var pulse := before < Tile.LIVE and fmod(clock,Tile.PERIOD) >= Tile.LIVE
 	for tile in tiles.values():
+		if tile.has("current_chain") and tile.charge<=clock: tile.erase("current_chain")
 		match tile.kind:
 			"shock":
 				if pulse:
 					conduct(tile.key)
-			"oil":
-				if tile.spread>0 and clock>=tile.spread:
-					tile.spread = 0.
-					for axis in NEIGHBORS:
-						var other: Dictionary = tiles.get(tile.key+axis,{})
-						if other and other.lift==tile.lift:
-							ignite(other.key)
-				if clock>tile.burn+1.:
-					tile.burn = 0.
 			"heat":
-				tile.heat = clampf(tile.heat+delta*(.5 if occupied.has(tile.key) else -.3),0.,1.)
+				if tile.get("reaction","") in ["thermal","overload"]: continue
+				var cold: bool = tile.heat<1.
+				if tile.get("heated_until",0.)>clock: tile.heat = 1.
+				else:
+					if tile.has("heated_until"):
+						tile.erase("heated_until")
+						tile.erase("chain")
+					tile.heat = clampf(tile.heat+delta*(.5 if occupied.has(tile.key) else -.3),0.,1.)
+					if cold and tile.heat>=1.:
+						reactions.radiate(tile,reactions.begin(tile.key,false))
 
 
 func _physics_process(delta: float):
@@ -201,11 +217,18 @@ func _physics_process(delta: float):
 	var hurt := tick<=0
 	if hurt:
 		tick += .3
+		if combat:
+			var loose := get_tree().get_nodes_in_group("loose_pickup")
+			for surface in tiles.values():
+				if surface.kind in ["flux","gravity"]:
+					reactions.attract(surface,actors,loose)
 	prompt = ""
 	rail_target = Vector2.INF
 	for actor in standing:
 		var tile: Dictionary = standing[actor]
 		var kind: String = tile.get("kind","")
+		if director.mutations.live and director.mutations.hides(actor.global_position,actor.height):
+			kind = "steam"
 		if actor.has_method("terrain_attack"):
 			actor.terrain_kind = kind
 			if kind!="steam":
@@ -220,24 +243,33 @@ func _physics_process(delta: float):
 		if not tile:
 			continue
 		if actor==player:
+			if combat and kind=="garden" and not tile.has("reaction") and tile.get("watered",-1)!=director.history.size():
+				tile.watered = director.history.size()
+				for offset in NEIGHBORS:
+					var neighbor: Dictionary = tiles.get(tile.key+offset,{})
+					if neighbor.get("kind")=="water" and neighbor.lift==tile.lift:
+						reactions.react(tile,"water",reactions.begin(neighbor.key,true))
+						break
 			if kind=="clinic" and tile.get("used",-1)!=director.history.size() and actor.health<actor.max_health:
 				actor.heal(actor.max_health*.25)
 				tile.used = director.history.size()
-			elif kind=="garden" and actor.health<actor.max_health:
+			elif kind=="garden" and tile.get("reaction")!="blight" and actor.health<actor.max_health:
 				actor.heal(actor.max_health*.05*delta)
 			update_prompt(player,tile)
 		# Leave scripted boss attacks on their telegraphed paths.
 		var scripted: bool = director.arena!=null and actor.get("boss_id")!=null
+		if scripted and actor.boss_id=="rampage" and kind=="heat" and actor.rig.action=="overdrive" and tile.heat>=.95:
+			reactions.react(tile,"frost",reactions.begin(tile.key,false))
+			if not actor.dead:
+				actor.rig.play_action("idle",actor.facing)
+				actor.cooldown = 1.15
 		if kind in ["belt","gravity","flux"] and actor.has_method("_can_step") and not scripted:
 			var step := force_at(tile,actor.global_position-origin)*delta*polarity(tile)
 			if actor._can_step(step):
 				actor.move_and_collide(step)
 				actor._update_height()
 		if combat and hurt and actor.has_method("hit"):
-			var power := damage(tile)
-			if power>0:
-				actor.hit(power,actor.global_position-Vector2(0,actor.height+75),Vector2.ZERO,
-					{"kind":"hazard","source_name":LABELS[kind].get_slice("  /",0)})
+			reactions.contact(actor,tile)
 	for item in get_tree().get_nodes_in_group("loose_pickup"):
 		var tile := at(item.global_position,item.lift)
 		if tile and tile.kind=="belt":
@@ -247,7 +279,10 @@ func _physics_process(delta: float):
 				item.global_position += step
 	if ride != Vector2.INF:
 		ride_time -= delta
-		if director.arena or player.dead or ride_time<=0 or player.global_position.distance_to(ride)<18 or player.terrain_kind!="rail" or player.dash_timer>0:
+		var arrived: bool = player.global_position.distance_to(ride)<18
+		if director.arena or player.dead or ride_time<=0 or arrived or player.terrain_kind!="rail" or player.dash_timer>0:
+			if arrived and not director.arena and player.dash_timer<=0 and boarded.distance_to(ride)>64.:
+				player.flow_landing("Grind",rail_start,ride)
 			ride = Vector2.INF
 			player.velocity = Vector2.ZERO
 	redraw_time -= delta
@@ -281,7 +316,7 @@ func update_prompt(player, tile: Dictionary):
 	# Terrain art identifies the surface. Only show controls and immediate danger.
 	prompt = ""
 	caption_at = player.global_position-Vector2(0,player.height+230)
-	if damage(tile)>0 or Tile.warning(tile,clock):
+	if damage(tile)>0 or Tile.warning(tile,clock) or tile.get("reaction") in ["blight","contamination","corrosion","neuro"]:
 		prompt = "DANGER  /  MOVE"
 	elif tile.kind=="vent" or (tile.kind=="hole" and holes.size()>=2):
 		prompt = LABELS[tile.kind]
@@ -310,7 +345,7 @@ func rail_exit(pos: Vector2, tile: Dictionary) -> Vector2:
 
 
 func use_transport(player) -> bool:
-	if not player or player.dead or director.arena or player._vaulting or player.dash_timer>0 or player.thrust_time>0:
+	if not player or player.dead or director.arena or player._vaulting or player.dash_timer>0 or player.slide_left>0 or player.thrust_time>0:
 		return false
 	var tile := at(player.global_position,player.height)
 	match tile.get("kind"):
@@ -319,7 +354,7 @@ func use_transport(player) -> bool:
 			tile.activated_at = clock
 			# The vent has a fixed, clear landing. A free-aim slam would
 			# shorten the jump if a guard walked under the suspended deck.
-			player.traverse_to(deck.global_position,deck,.52,215.)
+			player.traverse_to(deck.global_position,deck,.52,215.,false,"Vent")
 		"rail":
 			if ride!=Vector2.INF:
 				player.velocity = Vector2.ZERO
@@ -328,6 +363,7 @@ func use_transport(player) -> bool:
 			var a := center(tile.ends[0])
 			var b := center(tile.ends[1])
 			ride = rail_exit(player.global_position,tile)
+			boarded = player.global_position
 			rail_start = a if ride==b else b
 			ride_time = player.global_position.distance_to(ride)/GRIND_SPEED+.35
 		"hole":
@@ -353,16 +389,33 @@ func grind_step(pos: Vector2, delta: float) -> Vector2:
 
 
 func steer(shot, point: Vector2, delta: float):
+	if reactions.fields or reactions.arena_boss("toxolotl"):
+		reactions.shoot_cloud(shot,point)
 	point -= origin
 	var tile: Dictionary = tiles.get(key_at(point),{})
 	if not tile or shot.height-tile.lift < 0 or shot.height-tile.lift > 155:
 		return
+	var credit: bool = shot.info.get("player",false)
+	if tile.get("reaction")=="brittle":
+		reactions.react(tile,"impact",reactions.begin(tile.key,credit))
+		return
+	if shot.info.get("electric",false) and tile.charge<=clock:
+		reactions.react(tile,"electric",reactions.begin(tile.key,credit))
 	match tile.kind:
 		"oil":
-			ignite(tile.key)
+			ignite(tile.key,credit)
 		"gravity","flux":
+			if tile.kind=="flux" and tile.get("reaction")=="redirect" and not credit:
+				var boss = reactions.arena_boss("rgb01")
+				if boss:
+					shot.direction = (boss.global_position-origin-point).normalized()
+					shot.info = {"player":tile.chain.credit,"kind":"hazard","environment":true,"source_name":"Flux reversal","chain":tile.chain}
+					shot.exclude.clear()
+					shot.rotation = (shot.direction-Vector2(0,shot.height_rate)).angle()
+					return
 			shot.direction = (shot.direction+(center(tile.key)-point).normalized()*delta*14.*polarity(tile)).normalized()
 		"glass":
+			if tile.get("reaction")=="shatter": return
 			if shot.has_meta("glass") and shot.get_meta("glass")==tile.key:
 				return
 			shot.set_meta("glass",tile.key)
@@ -394,6 +447,7 @@ func _draw():
 		if view.has_point(camera*pos):
 			var spent: bool = tile.kind=="clinic" and tile.has("used") and tile.used==director.history.size()
 			Paint.floor_tile(self,tile,pos,clock,Tile.warning(tile,clock),spent)
+			if tile.has("reaction"): ReactionPaint.floor_state(self,tile,pos,clock)
 
 
 func _draw_overlay():
@@ -407,6 +461,8 @@ func _draw_overlay():
 				Paint.Utilities.launch(overlay,pos,clock-tile.activated_at)
 			else:
 				Paint.plume(overlay,tile,pos,clock)
+	if reactions.active or reactions.fields or reactions.flashes or reactions.visible_chain:
+		ReactionPaint.draw(overlay,reactions,get_viewport_rect().grow(440),get_global_transform_with_canvas())
 	if prompt!="":
 		var font := ThemeDB.fallback_font
 		var p := caption_at-Vector2(190,0)

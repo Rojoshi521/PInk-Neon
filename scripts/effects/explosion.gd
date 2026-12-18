@@ -58,13 +58,22 @@ func _ready() -> void:
 
 func _hurt() -> void:
 	if damage>0:
+		var lift: float = preload("res://scripts/walkable.gd").level_height(get_tree(),global_position)[0]
+		var street := get_tree().get_first_node_in_group("street_terrain")
+		var chain := {}
+		if street and street.get_world_2d()==get_world_2d() and street.reactions.combat():
+			chain = street.reactions.begin(street.world_key(global_position),info.get("player",false))
+			var element := "electric" if info.get("electric",false) else "blast"
+			street.reactions.area(global_position,lift,radius+80.,element,chain)
+			if info.get("player",false):
+				get_tree().call_group("mutation_city","area_damage",global_position,lift,radius,damage)
 		if get_tree().has_group("breakable_barrel"):
-			var lift: float = preload("res://scripts/walkable.gd").level_height(get_tree(),global_position)[0]
-			preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,global_position,radius,lift,damage,info.get("player",false))
+			preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,global_position,radius,lift,damage,info.get("player",false),chain)
 		var city = get_tree().get_first_node_in_group("city_life")
 		if city:
 			city.blast(global_position,radius)
 	var clean := info.duplicate()
+	if not clean.get("electric",false): clean.incendiary = true
 	clean.erase("exclude")
 	if hurts_player:
 		var p := get_tree().get_first_node_in_group("player")

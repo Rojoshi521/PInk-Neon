@@ -1,5 +1,9 @@
 extends CanvasLayer
 const Metro = preload("res://scripts/metro_ui.gd")
+const Mutations = preload("res://scripts/map/mutations.gd")
+const MutationArt = preload("res://scripts/map/mutation_art.gd")
+var shimmer := Node2D.new()
+var anim := 0.
 ## Preview the fixed offer at an open edge, then confirm the build.
 signal picked(index: int)
 
@@ -143,11 +147,29 @@ class Card extends Control:
 		var picture_area := Rect2(24,73,577,260)
 		draw_rect(picture_area,Color("0b0919"))
 		draw_rect(picture_area,Color(tint,.38),false,2)
-		if picture:
+		if piece.has("mutation"):
+			var id: String = piece.mutation
+			var info: Array = Mutations.DATA[id]
+			var col := Mutations.tint(id)
+			var links: Array = []
+			for key in piece.mutation_links.values():
+				if key not in links: links.append(key)
+			if picture: draw_texture_rect(picture.get_texture(),Rect2(44,72,218,186),false)
+			draw_rect(Rect2(26,239,573,92),Color(col,.115))
+			draw_rect(Rect2(26,239,5,92),col)
+			MutationArt.pose(self,info[5][0],Vector2(547,178),picker.anim,.42)
+			_text(273,119,Mutations.grade(id).to_upper()+" MUTATION",17,col,201)
+			_text(273,151,info[0].to_upper(),23,Metro.WHITE,207)
+			for j in mini(2,links.size()):
+				var link: Array = Mutations.LINKS[links[j]]
+				_text(273,192+j*26,"LINK   /   "+link[0].to_upper(),18,Color(link[4]),307)
+			_text(42,273,info[2],20,Metro.WHITE,543)
+			_text(42,309,"ON CLEAR    "+piece.get("mutation_reward",info[3]),20,col,543)
+		elif picture:
 			draw_texture_rect(picture.get_texture(),Rect2(136,53,352,300),false)
 		var blocks := Expansion.blocks(piece).size()
 		_text(39,105,"%d BLOCK%s" % [blocks,"S" if blocks>1 else ""],16,DIM)
-		_text(39,315,"L%d" % piece.base_level,17,DIM)
+		if not piece.has("mutation"): _text(39,315,"L%d" % piece.base_level,17,DIM)
 		var effect := Rules.tier_text(piece) if piece.has("rarity") else String(piece.layout)
 		_text(26,373,effect,23,tint)
 		_text(26,407,"  /  ".join(services) if services else terrain_names,20,DIM)
@@ -194,6 +216,8 @@ func _ready() -> void:
 	_board.add_child(detail)
 	_map_panel.draw.connect(_draw_map)
 	_map_panel.gui_input.connect(_map_input)
+	_map_panel.add_child(shimmer)
+	shimmer.draw.connect(_mutated_sites)
 	_map_panel.add_child(_tooltip)
 	_tooltip.draw.connect(func():
 		if _pointer.is_finite():
@@ -208,6 +232,44 @@ func _ready() -> void:
 	_layout_map()
 	if not sites.is_empty():
 		select_site(sites.keys()[0])
+
+
+func _process(delta: float):
+	var last := floori(anim*12.)
+	anim += delta
+	if last==floori(anim*12.) or detail.visible: return
+	shimmer.queue_redraw()
+	if _cards and _cards[0].piece.has("mutation"):
+		_cards[0].queue_redraw()
+		if not _cards[0].picture: return
+		var state: Dictionary = _cards[0].picture.get_meta("mutation_view",{})
+		if state:
+			state.clock = anim
+			state.floor_art.queue_redraw()
+			state.sprite.queue_redraw()
+
+
+func _mutated_sites():
+	for site in sites:
+		var offer: Dictionary = sites[site][0]
+		if not offer.has("mutation") or not _centers.has(site): continue
+		var point: Vector2 = _centers[site]
+		var color := Mutations.tint(offer.mutation)
+		var k := .5+.5*sin(anim*4.)
+		var w := maxf(9.,_unit-9.)
+		shimmer.draw_polyline(_ring(point,w),Color(color,.42+.48*k),3.,true)
+		var mark := point+Vector2(w*.54,0)
+		var radius := clampf(_unit*.115,5.,15.)
+		shimmer.draw_circle(mark,radius+3.,Metro.INK)
+		for i in 3:
+			var arm := Vector2.from_angle(i*PI/3+anim*.44)*radius
+			shimmer.draw_line(mark-arm,mark+arm,color,2.+k,true)
+		if site==selected:
+			for other in offer.mutation_links:
+				if not _centers.has(other): continue
+				var link: Array = Mutations.LINKS[offer.mutation_links[other]]
+				shimmer.draw_polyline(_ring(_centers[other],w),Color(link[4]),3.,true)
+				shimmer.draw_circle(point.lerp(_centers[other],.3+fmod(anim,.9)*.45),5.,Color(link[4]))
 
 
 func _fit() -> void:
@@ -283,6 +345,12 @@ static func _picture(piece: Dictionary, occupied := {}) -> SubViewport:
 		var delta: Vector2i = (part.get("site",Vector2i.ZERO)-piece.get("site",Vector2i.ZERO))*PieceBuilder.SIZE
 		var pos := CellBuilder.tile_pos(delta.x,delta.y)
 		var node := PieceBuilder.build(part,part.get("seed",0))
+		if part.has("mutation"):
+			var state := MutationArt.setup(node,part,Vector2.ZERO)
+			state.active = true
+			if state.id in ["blackout","abandoned"]:
+				node.ready.connect(MutationArt.dim_preview.bind(node,state.id))
+			vp.set_meta("mutation_view",state)
 		node.get_node("Rim").connect_grid(part.get("site",Vector2i.ZERO),grid)
 		if part.has("metro_tile"):
 			var entry := preload("res://scripts/map/subway_entrance.gd").new()
@@ -424,6 +492,7 @@ func _draw_map() -> void:
 		if sites.has(_hover):
 			var piece: Dictionary = sites[_hover][0]
 			caption = "%s    /    %s" % [piece.get("location",piece.theme),piece.get("rarity",piece.kind)]
+			if piece.has("mutation"): caption = Mutations.DATA[piece.mutation][0]+" "+caption
 		caption += "    /    L%d" % _levels[_hover]
 		m.draw_string(font,Vector2(218,39),caption.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,650,19,Metro.WHITE)
 	_draw_city()
@@ -438,7 +507,9 @@ func _draw_map() -> void:
 		else:
 			_symbol(pos,item[0],item[1],11.)
 		m.draw_string(font,pos+Vector2(25,7),item[0],HORIZONTAL_ALIGNMENT_LEFT,-1,20,item[1])
-		x += 177 if x<420 else 238
+		x += 158 if x<400 else 186
+	Symbols.icon(m,Vector2(903,630),"mutation",true)
+	m.draw_string(font,Vector2(928,637),"Mutation",HORIZONTAL_ALIGNMENT_LEFT,124,20,Color("da9fff"))
 
 
 func _ring(p: Vector2, radius: float) -> PackedVector2Array:

@@ -9,6 +9,7 @@ var prone_time := 0.
 var recovering := false
 var upright := []
 var single_tile := NONE
+var momentum := Vector2.ZERO
 var rng := RandomNumberGenerator.new()
 
 func _init():
@@ -49,6 +50,21 @@ func _passive(dt: float) -> void:
 			summon(k,single_tile,1.3)
 			EnemyAudio.play(boss,"prism_volley",EnemyAudio.Lane.BOSS)
 
+func _approach(dt: float) -> void:
+	# Melt the ice to make him wade, or refreeze the pool to lock his heading.
+	if boss.terrain_kind=="water":
+		boss._move_to(hero.global_position,boss.chase_speed*.45,dt,hero.on_piece)
+		boss.rig.action = "walk"
+	elif boss.terrain_kind=="ice" and momentum.length()>50.:
+		boss.velocity = momentum
+		boss._keep_off_ledges(dt)
+		boss.move_and_slide()
+		boss._update_height()
+	else:
+		super._approach(dt)
+	momentum = boss.velocity
+
+
 func _next_move() -> String:
 	if low and not six_used: return "six_pack"
 	if force_tip:
@@ -58,6 +74,7 @@ func _next_move() -> String:
 	return super._next_move()
 
 func _start() -> void:
+	momentum = Vector2.ZERO
 	match active:
 		"six_pack":
 			six_used = true

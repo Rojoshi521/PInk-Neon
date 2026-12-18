@@ -9,6 +9,7 @@ const AugDB = preload("res://scripts/run/augment_db.gd")
 
 const GoldPicker = preload("res://scripts/run/gold_picker.gd")
 var salvage := 0
+var heading := ""
 var gold_id := ""
 var choose_two := false
 var copy_pool := []
@@ -213,6 +214,7 @@ func _draw_back() -> void:
 	_root.draw_rect(Rect2(Vector2.ZERO, view), Color(0.03, 0.0, 0.05, 0.92))
 	var font := ThemeDB.fallback_font
 	var title := "CHOOSE AN ABILITY FOR THE EXTRA CHARGE" if _asking_ability else "CHOOSE A MICROCHIP"
+	if heading and not _asking_ability: title = heading
 	var sub := "Choose two chips   /   First pick" if choose_two else "Click a card or press its number"
 	if salvage>0:
 		title = "CORRUPTED RIVAL   /   BOUNTY"

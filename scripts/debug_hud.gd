@@ -24,9 +24,9 @@ func _process(_delta: float) -> void:
 			return
 	if not show_stats:
 		var reload_hint := "" if player.trio.specialized() else "   R reload"
-		text = "WASD move   Space dash / sprint   Ctrl vault/drop   Alt crouch   Wheel weapon\n" \
+		text = "WASD move   Space dash / sprint   Ctrl vault/drop   Alt crouch / slide   Wheel weapon\n" \
 			+ "Click attack   Right click aim" + reload_hint + "   1–4 augments   Q equipment   E use\n" \
-			+ "G overdrive   Tab loadout   H synergies   F3 stats"
+			+ "G ascension   Tab loadout   H synergies   F3 stats"
 		if get_parent().has_node("Minimap"):
 			text += "   M map   F terrain   V route   C cycle   Esc pause"
 		return

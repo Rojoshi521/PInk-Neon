@@ -350,6 +350,14 @@ func _district_path(start: Vector2, end: Vector2) -> Array:
 		for point in [start,end]:
 			if ((CellBuilder.tile_of(point)+Vector2(.5,.5))/7.).floor() == ((tile+Vector2(.5,.5))/7.).floor():
 				(entrances if point == start else exits).append(w)
+	# A flat destination can be one block beyond the last ramp. Walk down
+	# in that neighbor, then cover the remaining distance on the street.
+	if exits.is_empty():
+		var end_block := ((CellBuilder.tile_of(end)+Vector2(.5,.5))/7.).floor()
+		for w in get_nodes_in_group("elevation"):
+			if w.base_height>0 or w.district: continue
+			var block := ((CellBuilder.tile_of(w.global_position)+Vector2(.5,.5))/7.).floor()
+			if block.distance_squared_to(end_block)==1.: exits.append(w)
 	for first in entrances:
 		for last in exits:
 			var route: Array = first.route_to(last)

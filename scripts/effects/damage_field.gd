@@ -10,6 +10,7 @@ var color := Color(0.8, 0.4, 1.0)
 var hurts_player := false
 var heals_player := false     ## a healing light field instead (pink Major synergy)
 var info := {}
+var floor_lift := -1.
 var _t := 0.0
 var _tick := 0.0
 
@@ -41,7 +42,9 @@ func _hurt(amount: float) -> void:
 		return
 	if hurts_player:
 		var p := get_tree().get_first_node_in_group("player")
-		if p and p.get("dead") != true and _inside(p.global_position) and p.has_method("take_status_damage"):
+		if p and floor_lift>=0. and absf(p.height-floor_lift)>=24.: return
+		var ground: Vector2 = p.global_position-Vector2.DOWN*maxf(0.,floor_lift) if p else Vector2.ZERO
+		if p and p.get("dead") != true and _inside(ground) and p.has_method("take_status_damage"):
 			p.take_status_damage(amount, info.get("kind", "hazard"), info.get("source_name", "Unknown"))
 		return
 	for n in get_tree().get_nodes_in_group("npc"):

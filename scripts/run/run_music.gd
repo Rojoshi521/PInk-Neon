@@ -7,6 +7,8 @@ var silent_simulation := DisplayServer.get_name() == "headless"
 var bank
 var layers: Array[AudioStreamPlayer] = []
 var boss: AudioStreamPlayer
+var drive: AudioStreamPlayer
+const FLOW = preload("res://art/audio/neon_flow.res")
 var theme := ""
 var stage := 0
 var fighting := false
@@ -26,6 +28,7 @@ func _ready() -> void:
 		voice.stream = bank.clips["stage%d" % i]
 		layers.append(voice)
 	boss = _voice()
+	drive = _voice()
 	for voice in layers:
 		voice.play()
 
@@ -80,8 +83,19 @@ func _process(delta: float) -> void:
 		# Bring new parts forward over a few beats, duck quickly for menus.
 		var rise := BEAT * 2. if i > 0 else .36
 		_fade(layers[i],target,delta,rise)
+	var volume := Settings.run_volume if theme in ["","district"] else Settings.boss_volume
+	var active: bool = fighting and not ended and player and player.get("flow") and player.flow.drive>0.
+	if active and not drive.playing:
+		# Start at the score's current beat. Boss themes have different tempos.
+		var track := boss if boss.playing and theme!="" else layers[0]
+		drive.pitch_scale = {"prism":138./144.,"rgb01":168./144.}.get(theme,1.)
+		drive.stream = FLOW.clips[{"rampage":"steel","rgb01":"circuit"}.get(theme,"flow")]
+		drive.play(fposmod(track.get_playback_position()*drive.pitch_scale,drive.stream.get_length()))
+	if drive.playing:
+		_fade(drive,mix_level*volume*.86 if active else 0.,delta,.075)
+		if not active and drive.volume_db<=-76.: drive.stop()
 	if boss.playing:
-		var volume := Settings.run_volume if theme=="district" else Settings.boss_volume
+		volume = Settings.run_volume if theme=="district" else Settings.boss_volume
 		_fade(boss,mix_level * volume * BOSS_GAIN.get(theme,0.),delta,.12)
 		if theme.is_empty() and boss.volume_db <= -76:
 			boss.stop()

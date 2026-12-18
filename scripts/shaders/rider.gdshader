@@ -2,6 +2,7 @@ shader_type canvas_item;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.08, 0.15, 1.0);
 uniform float flash_amount = 0.0;
 uniform bool ghostline = false;
+uniform bool flow = false;
 uniform int outfit = 0;
 uniform vec4 signature : source_color = vec4(1.0);
 void fragment() {
@@ -42,6 +43,13 @@ void fragment() {
 		vec3 silver = vec3(.75,.93,1.) * smoothstep(.12,.85,l);
 		c.rgb = mix(silver, c.rgb * 1.5, smoothstep(.23,.6,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b))));
 		c.rgb += vec3(.12,.42,.5)*step(.94,fract(UV.y*6.-TIME*.5));
+	}
+	if (flow && c.a > .05) {
+		vec2 d = TEXTURE_PIXEL_SIZE * 2.0;
+		float rim = min(min(texture(TEXTURE, UV+vec2(d.x,0.)).a, texture(TEXTURE, UV-vec2(d.x,0.)).a),
+			min(texture(TEXTURE, UV+vec2(0.,d.y)).a, texture(TEXTURE, UV-vec2(0.,d.y)).a));
+		float pulse = .5 + .5*sin(TIME*9. + UV.y*4.);
+		c.rgb += mix(vec3(.12,.85,1.),vec3(1.,.05,.42),pulse)*(1.-rim)*(.65+.55*pulse);
 	}
 	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
 	COLOR = c;

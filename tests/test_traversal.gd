@@ -207,7 +207,9 @@ func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
 	if gun:
 		p.ammo[gun] = p.mag_size(gun)
 		p.fire_timer = 0.
-		p.aim_override = wall.to_global(Vector2(wall.span*.7,450))
+		# Shoot into the playable area on either side of the isometric block.
+		# A fixed downward aim fires directly into a front perimeter wall.
+		p.aim_override = wall.to_global(Vector2(wall.span*.7,450 if wall.get_parent().rear else -450))
 	d._relocate(start.pos,start.deck)
 	if not preview: p.position.y += 23.
 	r.scan(p)
@@ -234,7 +236,7 @@ func run_wall(link: Dictionary, reverse: bool, preview: bool, tag: String):
 		if gun:
 			if p.motion.shot>0.:
 				for child in p.get_parent().get_children():
-					if child.get_script()==p.Bullet and child.info.get("player") and child._traveled>60.:
+					if child.get_script()==p.Bullet and child.info.get("weapon")==gun and child._traveled>60.:
 						traveled = true
 		else:
 			check(not p.can_shoot(),"Unarmed wall runner can shoot")

@@ -14,7 +14,7 @@ const PATCHES := {
 		"water":[Vector2i(2,3),Vector2i(6,5)]},
 	# Two separate fires, with gaps to reach the lids even while both burn.
 	"rummage":{"oil":[Vector2i(3,4),Vector2i(3,5),Vector2i(5,3),Vector2i(5,4)],
-		"slime":[Vector2i(2,2),Vector2i(2,6),Vector2i(6,2),Vector2i(6,6)]},
+		"slime":[Vector2i(2,2),Vector2i(2,6),Vector2i(6,2),Vector2i(6,6),Vector2i(3,6),Vector2i(5,2)]},
 	"sold_out":{"ice":[Vector2i(2,3),Vector2i(2,4),Vector2i(6,4),Vector2i(6,5)]},
 }
 
@@ -46,7 +46,7 @@ static func lamps(id: String) -> Array:
 				lamp("Fireflies",4.5,.25,"red")]
 		"prism":
 			return [lamp("Turntable",.6,2.35,"purple",true),lamp("Turntable",5.95,.6,"blue",true),
-				lamp("Step Sequence",2.1,2.35,"pink",true),lamp("Dance Floor",1.95,6.9,"pink"),
+				lamp("Step Sequence",2.1,2.35,"pink",true),lamp("Dance Floor",1.95,6.9,"red"),
 				lamp("Switchback",7,1.8,"purple"),lamp("Fireflies",4.15,6.95,"blue")]
 		"rgb01":
 			return [lamp("Relay Bridge",3.5,.75,"green",true),lamp("Underpass",4.35,.75,"blue"),
@@ -68,8 +68,8 @@ static func lamps(id: String) -> Array:
 			return [lamp("Fireflies",.2,3.7,"green"),lamp("Night Watch",1.75,7.5,"pink"),
 				lamp("Sunburst",7.7,.35,"orange")]
 		"sold_out":
-			return [lamp("Sakura",.45,7.45,"pink"),lamp("Night Watch",7.55,.5,"orange",false,true),
-				lamp("Fireflies",1.4,4.2,"pink")]
+			return [lamp("Sakura",.45,7.45,"pink"),lamp("Night Watch",7.55,.5,"blue",false,true),
+				lamp("Fireflies",1.4,4.2,"red")]
 		"zero":
 			return [lamp("Crossroads",.3,4,"blue"),lamp("Switchback",4,.3,"blue"),
 				lamp("Eclipse",2,6.6,"pink")]

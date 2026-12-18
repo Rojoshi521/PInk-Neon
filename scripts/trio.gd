@@ -409,6 +409,7 @@ func sweep(dir: Vector2, damage: float, info: Dictionary) -> void:
 	var healed := false
 	if heat >= 10 and build.skill("redline"):
 		damage *= 1.3
+	get_tree().call_group("mutation_city","area_damage",global_position,p.height,circle.radius,damage,dir,deg_to_rad(p.current_spread))
 	for hit in get_world_2d().direct_space_state.intersect_shape(query, 128):
 		var target = hit.collider
 		if not target.has_method("hit"):

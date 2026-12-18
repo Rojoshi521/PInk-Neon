@@ -242,7 +242,7 @@ func _set_colour(c: String) -> void:
 
 func _set_power(p: float) -> void:
 	super._set_power(p)
-	_power = 0. if _grid_dark else p
+	_power = 0. if _grid_dark or mutation_dark else p
 	_refresh()
 
 

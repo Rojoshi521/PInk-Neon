@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Freeze the city while the player reviews the final combat ledger.
 const Metro = preload("res://scripts/metro_ui.gd")
-const COLORS := {"WEAPON":"4de9fa","ABILITY":"ff65bc","EQUIPMENT":"ffcf67","EFFECT":"c2a0ff","CHIP":"91f6b4"}
+const COLORS := {"WEAPON":"4de9fa","ABILITY":"ff65bc","EQUIPMENT":"ffcf67","EFFECT":"c2a0ff","CHIP":"91f6b4","TERRAIN":"ff985e"}
 const MUTED := Color("c2b4d1")
 const WHITE := Metro.WHITE
 var rows := []
@@ -82,6 +82,8 @@ func _draw_board():
 		if i<3: board.draw_line(Vector2(69,y+6),Vector2(69,y+101),Color(MUTED,.27),2.)
 		_text(board,Vector2(99,y),stats[i][0],20,MUTED,225)
 		_text(board,Vector2(99,y+52),stats[i][1],37,WHITE,224)
+	_text(board,Vector2(52,652),"TERRAIN   %d KILLS" % Run.environment_kills,18,Color(COLORS.TERRAIN),280)
+	_text(board,Vector2(52,678),_number(Run.environment_damage)+" DAMAGE",18,WHITE,280)
 	_text(board,Vector2(396,89),"DAMAGE BREAKDOWN",43,WHITE)
 	_text(board,Vector2(397,129),"Enemy health removed after armor and shields",22,MUTED,-1.,HORIZONTAL_ALIGNMENT_LEFT,false)
 	for item in [[398,"SOURCE"],[584,"NAME"],[930,"SHARE"],[1194,"DAMAGE"]]:

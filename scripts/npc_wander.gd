@@ -200,6 +200,8 @@ var _rush_timer := 0.0
 
 
 var terrain_kind := ""
+var mutation_haste := 1.
+var spectral_phase := false
 var steam_hidden := false
 var steam_revealed := false
 
@@ -262,6 +264,7 @@ func _physics_process(delta: float) -> void:
 	# Freeze Frame pauses actions in real seconds. Other augment effects
 	# (including damage over time) keep ticking on the enemy clock.
 	var elapsed := delta
+	delta *= mutation_haste
 	delta *= Run.enemy_time           # Time Fracture slows enemies down
 	root_timer = maxf(root_timer - delta, 0.0)
 	stasis_timer = maxf(stasis_timer - delta, 0.0)
@@ -1005,13 +1008,16 @@ func _absorb_damage(damage: float, point: Vector2) -> float:
 ## Called by bullets (and blasts, abilities...) that hit this character.
 ## info identifies player hits, critical hits, abilities and damage type.
 func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void:
-	if dead:
+	if dead or (spectral_phase and info.get("kind")=="bullet" and not info.get("environment",false)):
 		return
 	var from_player: bool = info.get("player", false)
 	if buffs.has("bulwark"):
 		damage *= .65
+	if has_meta("plating") and armor_break_timer<=0.: damage *= .82
 	var real_player := get_tree().get_first_node_in_group("player")
 	if from_player:
+		if "flood" in Run.mutation_perks and info.get("electric",false): damage *= 1.15
+		if "burning" in Run.mutation_perks and (info.get("incendiary",false) or info.get("kind")=="explosive"): damage *= 1.2
 		if real_player and real_player.get("debuffs") != null and real_player.debuffs.has("mutation"):
 			damage *= .8
 		if real_player and real_player.get("passives"):
@@ -1037,6 +1043,11 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	var hp_before := health
 	health = maxf(health - damage, 0.0)
 	Run.record_damage(hp_before-health,info)
+	if from_player and real_player and real_player.get("dead")!=true:
+		if "moon" in Run.mutation_perks: real_player.heal((hp_before-health)*.02)
+		if health>0. and real_player.get("breach_ready") and not info.get("environment",false):
+			real_player.breach_ready = false
+			get_tree().call_group("mutation_city","repeat_hit",self,hp_before-health)
 	nameplate.health = health
 	blink_timer = hit_blink_time
 	shake_timer = hit_shake_time

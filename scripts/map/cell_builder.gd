@@ -531,6 +531,8 @@ static func _city_prop(cell: Dictionary, pr: Array, n: int, rng: RandomNumberGen
 	var body := StaticBody2D.new()
 	if key in City.BARRELS and not scenery_only(pr):
 		body.set_script(Barrel)
+		if key=="drum" and cell.get("name")=="Power Substation":
+			body.set_meta("transformer",true)
 	elif City.Atlas.REGIONS[source][0].get_basename() in LIGHT_SHEETS:
 		body.set_script(Fixture)
 		body.set("decorative",true)

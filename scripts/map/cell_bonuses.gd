@@ -6,6 +6,18 @@ const Expansion = preload("res://scripts/map/city_expansion.gd")
 const Builder = preload("res://scripts/map/piece_builder.gd")
 const COMMERCIAL := ["Arcade","Casino","Nightclub","Market"]
 const PAIRS := {
+	"solvent":["Chemical Refinery","Water","Fast dash recharge + light resistance • 16s"],
+	"distill":["Chemical Refinery","Fuel Depot","Rapid fire + speed • 16s"],
+	"coolant":["Cryogenic Storage","Chemical Refinery","Fast dash recharge + rapid fire • 16s"],
+	"permafrost":["Cryogenic Storage","Cold Storage","Light resistance + speed • 16s"],
+	"voltage":["Power Substation","Power plant","Rapid fire + light resistance • 16s"],
+	"switchyard":["Power Substation","Reactor District","Rapid fire + fast dash recharge • 16s"],
+	"recycler":["Waste Processing Plant","Scrapyard","Speed + fast dash recharge • 16s"],
+	"compost":["Waste Processing Plant","Hydroponics Laboratory","Speed + light resistance • 16s"],
+	"irrigation":["Hydroponics Laboratory","Water","Light resistance + fast dash recharge • 16s"],
+	"pipeline":["Fuel Depot","Refinery","Speed + rapid fire • 16s"],
+	"magnet":["Magnetic Foundry","Factory","Rapid fire + light resistance • 16s"],
+	"fusion":["Magnetic Foundry","Reactor District","Speed + fast dash recharge • 16s"],
 	"jackpot":["Arcade","Casino","25% chance of +25 Scrap per city chest"],
 	"power":["Power plant","Street","Two powered streetlights"],
 	"clinic":["Hospital","Residential","Healing station • 25% HP per round"],
@@ -42,6 +54,10 @@ const PAIRS := {
 }
 # Name, three distinct connected locations, reward, shared rim colour.
 const TRIOS := {
+	"lightspeed":["Fast Breeder",["Power Substation","Reactor District","Magnetic Foundry"],"Rapid fire + fast dash recharge • first 8s of each city wave","ff7853"],
+	"biofilter":["Closed Loop",["Waste Processing Plant","Hydroponics Laboratory","Water"],"Light resistance + speed • first 8s of each city wave","77ffc2"],
+	"coldfusion":["Deep Freeze",["Cryogenic Storage","Chemical Refinery","Water"],"Fast dash recharge + light resistance • first 8s of each city wave","75dcff"],
+	"octane":["High Octane",["Fuel Depot","Chemical Refinery","Refinery"],"Rapid fire + speed • first 8s of each city wave","ff9948"],
 	"vegas":["Neon Vegas",["Arcade","Casino","Nightclub"],"Guaranteed legendary in the next city chest","ff58b5"],
 	"greenbelt":["Green Belt",["Park","Residential","Hospital"],"Heal 15% HP at every city wave start","60feba"],
 	"skyline":["Skyline Express",["Street","Subway","Rooftop"],"Fast dash recharge • first 8s of each city wave","65cfff"],
@@ -57,6 +73,22 @@ const TRIOS := {
 }
 const ONCE := ["jackpot","salvage","wellness","relief","prototype","retool","stockpile","nursery","orbit"]
 const OPENERS := {
+	"solvent":{"cooldown":16.,"light":16.},
+	"distill":{"gun":16.,"speed":16.},
+	"coolant":{"cooldown":16.,"gun":16.},
+	"permafrost":{"light":16.,"speed":16.},
+	"voltage":{"gun":16.,"light":16.},
+	"switchyard":{"gun":16.,"cooldown":16.},
+	"recycler":{"speed":16.,"cooldown":16.},
+	"compost":{"speed":16.,"light":16.},
+	"irrigation":{"light":16.,"cooldown":16.},
+	"pipeline":{"speed":16.,"gun":16.},
+	"magnet":{"gun":16.,"light":16.},
+	"fusion":{"speed":16.,"cooldown":16.},
+	"lightspeed":{"gun":8.,"cooldown":8.},
+	"biofilter":{"light":8.,"speed":8.},
+	"coldfusion":{"cooldown":8.,"light":8.},
+	"octane":{"gun":8.,"speed":8.},
 	"express":{"speed":18.,"cooldown":18.}, "overdrive":{"gun":18.},
 	"hydro":{"light":18.,"cooldown":18.}, "skybar":{"speed":18.,"light":18.},
 	"skyline":{"cooldown":8.}, "foundry":{"gun":8.}, "stormgrid":{"light":10.},
@@ -74,7 +106,8 @@ const TIERS := {
 }
 const LOCATIONS := ["Arcade","Casino","Power plant","Street","Hospital","Residential",
 	"Rooftop","Subway","Factory","Warehouse","Nightclub","Park","Water","Market",
-	"Scrapyard","Refinery","Cold Storage","Data Center","Botanical Lab","Observatory"]
+	"Scrapyard","Refinery","Cold Storage","Data Center","Botanical Lab","Observatory",
+	"Chemical Refinery","Fuel Depot","Cryogenic Storage","Power Substation","Reactor District","Waste Processing Plant","Hydroponics Laboratory","Magnetic Foundry"]
 
 
 static func adjacent(grid: Dictionary, at: Vector2i) -> Array:

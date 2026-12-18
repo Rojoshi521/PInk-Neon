@@ -22,6 +22,8 @@ static func drop_for(npc: Node2D, actor: Node2D, economy: bool, extra := 0) -> v
 	var pickup := new()
 	pickup.player = actor
 	pickup.value = (pickup.value if economy else 0) + bonus + extra
+	pickup.value *= npc.get_meta("mutation_scrap",1)
+	pickup.value += npc.get_meta("mutant_bonus",0)
 	pickup.position = npc.position
 	pickup.lift = npc.height if npc.get("height") != null else 0.0
 	npc.get_parent().add_child(pickup)
@@ -106,7 +108,7 @@ func _process(delta: float) -> void:
 	if distance<=COLLECT_RADIUS:
 		queue_free()
 		_credit(player,value)
-	elif distance<=PULL_RADIUS:
+	elif distance<=PULL_RADIUS*(1.75 if "gravity" in Run.mutation_perks else 1.):
 		global_position += offset*minf(1.,1250.*delta/distance)
 
 

@@ -15,6 +15,11 @@ func _run():
 	sound.silent_simulation = false
 	root.add_child(sound)
 	var clips: Dictionary = sound.BANK.clips
+	for rank in range(1,7):
+		sound.flow_rank(rank)
+		var voice = sound.pools[sound.Lane.TRAIT][(rank-1)%4]
+		assert(voice.stream==sound.FLOW.clips["activate" if rank==6 else "rank"])
+		await create_timer(.06).timeout
 	var hashes := {}
 	for id in clips:
 		var data = clips[id].data

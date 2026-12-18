@@ -50,8 +50,15 @@ func floor_position() -> Vector2:
 	return from.lerp(to, clampf(_t / maxf(flight_time, 0.001), 0.0, 1.0))
 
 
-func _damage_barrels() -> void:
-	preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,to,radius,to_height,damage)
+func _damage_barrels(element := "blast") -> void:
+	var chain := {}
+	var street := get_tree().get_first_node_in_group("street_terrain")
+	if street and street.get_world_2d()==get_world_2d() and street.reactions.combat():
+		chain = street.reactions.begin(street.world_key(to),false)
+		if element=="toxic":
+			street.reactions.add_field(to,to_height,"toxic",radius,3.,chain)
+		street.reactions.area(to,to_height,radius+80.,element,chain)
+	preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,to,radius,to_height,damage,false,chain)
 
 
 func _explode() -> void:
@@ -59,7 +66,7 @@ func _explode() -> void:
 	remove_from_group("enemy_grenade")
 	_boom_t = 0.0
 	var centre := to
-	_damage_barrels()
+	_damage_barrels("fire" if fire_time>0. else "blast")
 	var city = get_tree().get_first_node_in_group("city_life")
 	if city and damage>0:
 		city.blast(centre,radius,to_height)
@@ -80,7 +87,6 @@ func _explode() -> void:
 		get_parent().add_child(s)
 	# the ground keeps burning for a moment (an environmental hazard)
 	if fire_time > 0.0:
-		get_tree().call_group("street_terrain","blast",centre,radius,to_height)
 		var f = load("res://scripts/effects/damage_field.gd").new()
 		f.radius = radius * 0.6
 		f.dps = 14.0 * Run.enemy_damage_mult()
@@ -90,6 +96,10 @@ func _explode() -> void:
 		f.info = {"kind": "hazard", "source_name": source_name}
 		get_parent().add_child(f)
 		f.global_position = centre - Vector2(0, to_height)
+		var street := get_tree().get_first_node_in_group("street_terrain")
+		if street and street.get_world_2d()==get_world_2d() and street.reactions.combat():
+			f.floor_lift = to_height
+			street.reactions.add_field(centre,to_height,"fire",f.radius,fire_time,street.reactions.begin(street.world_key(to),false),f)
 	# loud: henchmen come to look
 	for h in get_tree().get_nodes_in_group("npc"):
 		if player:

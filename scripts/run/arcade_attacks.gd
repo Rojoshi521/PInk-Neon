@@ -231,6 +231,9 @@ func _advance(dt: float) -> void:
 	flash_time = .17
 	flashes = tiles.duplicate()
 	var victim := _tile(boss.player)
+	if not pit and active in ["scan","whip","signal"]:
+		var street := get_tree().get_first_node_in_group("street_terrain")
+		if street and street.reactions.short_circuit(tiles): return
 	var contact: bool = victim in tiles and not boss._protected_target() and absf(boss.height-boss.player.height)<48
 	var data: Array = MOVES[active]
 	EnemyAudio.play(boss,"rampage_hit" if pit else "prism_ray",EnemyAudio.Lane.BOSS)

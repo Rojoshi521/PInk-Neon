@@ -2,6 +2,7 @@ extends Node
 ## Local, non-positional feedback. Separate pools keep fast attacks from
 ## interrupting a cast or masking the start of a passive cue.
 const BANK = preload("res://art/audio/player.res")
+const FLOW = preload("res://art/audio/neon_flow.res")
 const LIMITS := [4, 4, 4]
 enum Lane { ATTACK, TRAIT, CAST }
 const BUS := &"Player SFX"
@@ -44,10 +45,15 @@ func cast(id: String, repeat := false) -> void:
 	_play(id,Lane.CAST,-8.0 if repeat else -2.5,1.09 if repeat else 1.0)
 
 
-func _play(id: String, lane: Lane, gain: float, pitch: float) -> void:
+func flow_rank(rank: int):
+	var pitch: float = [1.,.75,.89,1.,1.19,1.50,1.][rank]
+	_play("activate" if rank==6 else "rank",Lane.TRAIT,-3. if rank==6 else -7.,pitch,FLOW)
+
+
+func _play(id: String, lane: Lane, gain: float, pitch: float, bank := BANK) -> void:
 	if silent_simulation or Settings.player_volume <= 0 or not is_inside_tree():
 		return
-	if not BANK.clips.has(id):
+	if not bank.clips.has(id):
 		push_warning("Missing player cue: " + id)
 		return
 	var pool: Array = pools[lane]
@@ -59,7 +65,7 @@ func _play(id: String, lane: Lane, gain: float, pitch: float) -> void:
 		pool.append(voice)
 	var speaker: AudioStreamPlayer = pool[index]
 	next_voice[lane] = (index+1) % LIMITS[lane]
-	speaker.stream = BANK.clips[id]
+	speaker.stream = bank.clips[id]
 	speaker.pitch_scale = pitch
 	speaker.volume_db = gain + linear_to_db(Settings.player_volume / 100.0)
 	speaker.play()

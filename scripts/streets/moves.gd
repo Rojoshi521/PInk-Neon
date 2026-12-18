@@ -204,12 +204,7 @@ func conduct():
 	var floor_map = a.get_tree().get_first_node_in_group("street_terrain")
 	if not floor_map: return
 	var at: Vector2i = floor_map.world_key(a.global_position)
-	for x in range(-2,3):
-		for y in range(-2,3):
-			var key := at+Vector2i(x,y)
-			var tile: Dictionary = floor_map.tiles.get(key,{})
-			if tile.get("kind")=="water" and absf(tile.lift-a.height)<15. and ((floor_map.world_center(key)-a.global_position)*ISO).length()<=270.:
-				floor_map.conduct(key)
+	floor_map.reactions.area(a.global_position,a.height,270.,"electric",floor_map.reactions.begin(at,false))
 
 
 func slide(step: Vector2):

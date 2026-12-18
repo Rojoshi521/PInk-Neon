@@ -131,7 +131,7 @@ func length(i: int) -> float:
 
 
 func dmg_mult() -> float:
-	var m := Run.mult("ability_dmg")
+	var m: float = Run.mult("ability_dmg") * player.flow.POWER[player.flow.rank]
 	if overdrive_time > 0.0:
 		m *= 1.3
 	return m
@@ -150,7 +150,7 @@ const DAMAGE := {
 func damage_for(id: String) -> float:
 	if id == "rupture":
 		var w: String = player.weapon() if player.weapon() != "" else player.weapon_slots[1]
-		return player.weapon_stats[w].damage * 2.5 * Run.mult("dmg")
+		return player.weapon_stats[w].damage * 2.5 * Run.mult("dmg") * player.flow.POWER[player.flow.rank]
 	var value: float = DAMAGE.get(id,0.0) * dmg_mult()
 	if id == "spectral_pulse" and player.last_light_color == "red":
 		value *= 1.5
@@ -203,7 +203,7 @@ func _physics_process(delta: float) -> void:
 		rate *= 1.0 + player.exposure / 100.0 * Run.power("photonic_charge")
 	if player.debuffs.has("slow_dash"):
 		rate /= player.debuff_strength["slow_dash"]
-	var aug_rate := rate                 # augments only:
+	var aug_rate := rate * (1.1 if "charged" in Run.mutation_perks else 1.)
 	if overdrive_time > 0.0:
 		overdrive_time -= delta
 		aug_rate *= 3.0                  # Neural Overdrive
@@ -591,8 +591,9 @@ func _activate(id: String, eff: float, target) -> void:
 			d2.radius = 180.0 * area_mult()
 			_world().add_child(d2)
 			d2.global_position = p.global_position
-			p.start_dash(Input.get_vector("move_left", "move_right", "move_up", "move_down"))
+			p.start_dash(Input.get_vector("move_left", "move_right", "move_up", "move_down"),"Afterimage")
 		"velocity":
+			p.velocity_origin = p.global_position
 			p.velocity_time = 6.0 * dur() * eff
 			p._say("VELOCITY", "orange")
 		# ---- red
@@ -697,6 +698,7 @@ func _blink(landing: Array) -> void:
 	var spot: Vector2 = landing[0]
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
 	CastFX.play(_world(), "exit", p.global_position - Vector2(0,p.height))
+	if p.global_position.distance_to(spot)>32.: p.flow.finish("Blink")
 	p.global_position = spot
 	p.reset_physics_interpolation()
 	p.on_piece = landing[1]
@@ -941,6 +943,7 @@ func _beacon_return() -> void:
 	CastFX.play(_world(), "recall", _beacon.global_position - Vector2.DOWN * _beacon.mount_height)
 	var p = player
 	Explosion.blast(_world(), p.global_position, 70.0, 0.0, Color(1.0, 0.6, 0.2), {})
+	if p.global_position.distance_to(_beacon.global_position)>32.: p.flow.finish("Recall")
 	p.global_position = _beacon.global_position
 	p.reset_physics_interpolation()
 	p.velocity = Vector2.ZERO

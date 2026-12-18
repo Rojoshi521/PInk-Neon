@@ -9,6 +9,7 @@ func _run():
 	var settings = root.get_node("Settings")
 	settings.loading = true
 	settings.run_volume = 100
+	settings.boss_volume = 100
 	var music = load("res://scripts/run/run_music.gd").new()
 	music.silent_simulation = false
 	root.add_child(music)
@@ -26,9 +27,21 @@ func _run():
 			assert(absf(v.get_playback_position()-time) < .04)
 			assert((v.volume_db > -30) == (j <= i))
 	_check(meter,"layers")
+	var p = load("res://scenes/player.tscn").instantiate()
+	root.add_child(p)
+	p.set_physics_process(false)
+	p.flow.drive = 8.
+	await create_timer(.4).timeout
+	assert(music.drive.playing and music.drive.volume_db > -20)
+	p.flow.drive = 0.
+	await create_timer(1.3).timeout
+	assert(not music.drive.playing)
 	for id in ["rampage","prism","rgb01"]:
 		music.fight(id)
+		p.flow.drive = 8.
 		await create_timer(.68).timeout
+		assert(music.drive.playing and is_equal_approx(music.drive.pitch_scale,{"rampage":1.,"prism":138./144.,"rgb01":168./144.}[id]))
+		p.flow.drive = 0.
 		assert(music.boss.stream == music.bank.clips[id])
 		assert(music.layers[0].volume_db < -43)
 		music.boss.seek(music.boss.stream.get_length()-.22)
@@ -50,6 +63,7 @@ func _run():
 	assert(music.layers[0].volume_db < -50)
 	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
 	music.queue_free()
+	p.queue_free()
 	await create_timer(.4).timeout
 	print("Score OK")
 	quit()

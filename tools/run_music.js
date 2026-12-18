@@ -123,6 +123,34 @@ function wav(path,l,r){
 // F minor. The second half changes the bass progression and answers the opening motif.
 const chords=[[29,53,56,60,67],[25,53,56,61,65],[32,51,56,60,63],[27,51,55,58,65],[22,53,56,58,61],[24,51,55,60,63]];
 const motif=[72,79,77,75,72,68,70,67, 65,68,72,75,77,79,80,75];
+// node tools/run_music.js --flow, then pack_flow.gd. Keep the cues and
+// additional stem separate so existing tracks need no re-encoding.
+if(process.argv.includes('--flow')){
+  begin(144,1);
+  pluck(0,65,.43,-.16,.34);pluck(.095,72,.33,.18,.46);
+  render('rank');
+  begin(144,1);
+  [53,60,65,68,72,79].forEach((n,i)=>pluck(i*.105,n,.35,i%2?.28:-.28,1.12));
+  sweep(0,.56,.24,true);kick(.54,.76);
+  render('activate',.92,true);
+  for(const [name,note] of [['flow',72],['steel',69],['circuit',71]]){
+    begin(144,4);
+    for(let bar=0;bar<4;bar++){
+      const b=bar*4;
+      for(let j=0;j<16;j++){
+        const t=b+j/4;
+        if(j%4)hat(t,j%4===2?.094:.048,false,j%2?-.55:.55);
+        if([0,3,6,8,11,14].includes(j)){
+          pluck(t,note+(j===11&&bar%2?12:j===0||j===8?-12:0),.18,j%2?-.46:.46,.54);
+        }
+      }
+      bongo(b+.5,true,.43);bongo(b+2.75,false,.42);
+      if(bar===3)sweep(b+3,1,.13,true);
+    }
+    render(name,1.1,true);
+  }
+  process.exit(0);
+}
 const layers=[];
 for(let stage=0;stage<5;stage++){
   begin(144,64);

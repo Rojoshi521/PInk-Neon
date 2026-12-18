@@ -8,6 +8,14 @@ const W := Grid.W
 const INK := Color("0d1020")
 # Detail along the sill, light, reflected colour, repeating skyline.
 const THEMES := {
+	"Chemical Refinery":["pipes","f977ce","aa648d",["plant","grid","factory","freezer"]],
+	"Cryogenic Storage":["canal","7effff","6592dc",["freezer","relay","garage","freezer"]],
+	"Power Substation":["coils","ffe251","9787bd",["grid","plant","relay","grid"]],
+	"Waste Processing Plant":["freight","b9f446","81a857",["salvage","garage","salvage","factory"]],
+	"Hydroponics Laboratory":["leaves","52ffca","60b0ab",["pharmacy","clinic","hut","museum"]],
+	"Fuel Depot":["pipes","ffad37","b46353",["garage","plant","factory","repair"]],
+	"Magnetic Foundry":["coils","ec84ff","8267bd",["factory","tower","grid","relay"]],
+	"Reactor District":["runway","ff5c67","c05c99",["plant","tower","relay","plant"]],
 	"Street":["windows","ff93be","897db8",["corner","diner","flats","grocery","corner_flats"]],
 	"Arcade":["pixels","53ebff","b686e6",["arcade","electronics","arcade","store"]],
 	"Casino":["marquee","ffcc70","db83bc",["hotel","bar","bank","hotel"]],

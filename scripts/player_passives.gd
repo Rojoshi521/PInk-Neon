@@ -230,7 +230,7 @@ func frame_targets(delta: float) -> void:
 			if not _hostile(foe) or not _framed(foe, cone, bodies):
 				continue
 			var cap := 40. if Run.skill("sharp_eye") else 25.
-			var held := minf(8. if Run.skill("sharp_eye") else FOCUS_CAP, focus.get(foe, 0.0) + delta)
+			var held := minf(8. if Run.skill("sharp_eye") else FOCUS_CAP, focus.get(foe, 0.0) + delta*(2. if p.flow.drive>0. else 1.))
 			if focus_percent(held) >= cap and focus_percent(focus.get(foe,0.0)) < cap:
 				p.sfx.cue("perfect_focus",1.2)
 			next[foe] = held
@@ -249,7 +249,12 @@ func frame_targets(delta: float) -> void:
 	if Run.skill("film_roll"):
 		p.ammo.rifle = p.mag_size("rifle")
 		p.reload_timer = 0.
+	var street := get_tree().get_first_node_in_group("street_terrain")
+	var chain := {}
+	if street: chain = street.reactions.begin(street.world_key(p.global_position),true)
 	for foe in ready:
+		if street:
+			street.reactions.react(street.at(foe.global_position,foe.height),"frost",chain)
 		var duration := .5 if foe.is_elite or foe.get("is_boss") == true else 1.5
 		if Run.skill("stop_motion"):
 			duration *= 1.5

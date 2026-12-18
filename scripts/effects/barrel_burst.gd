@@ -4,6 +4,7 @@ extends Node2D
 const ISO := Vector2(1,.5)
 const TICK := .5
 const TYPES := {
+	"transformer":{"color":"69f3ff","radius":300.,"damage":32.,"note":"Discharges into connected water and heated metal"},
 	"drum": {"color":"83baff","radius":268.,"damage":32.,"note":"Knocks enemies back and staggers them"},
 	"chemical": {"color":"ff55a3","radius":270.,"damage":18.,"note":"Breaks armor and boosts damage taken for 6s"},
 	"fuel": {"color":"46ffe9","radius":355.,"damage":110.,"note":"Heavy blast • ignites oil and chains to nearby barrels"},
@@ -14,6 +15,7 @@ const TYPES := {
 var kind := "drum"
 var lift := 0.
 var player_credit := false
+var chain := {}
 var age := 0.
 var ticks := 0
 var radius: float
@@ -21,13 +23,17 @@ var tint: Color
 var duration: float
 
 
-static func damage_barrels(source: Node2D, center: Vector2, r: float, level: float, damage: float, credit := false) -> void:
+static func damage_barrels(source: Node2D, center: Vector2, r: float, level: float, damage: float, credit := false, origin_chain := {}) -> void:
+	var street := source.get_tree().get_first_node_in_group("street_terrain")
+	if not origin_chain and street and street.get_world_2d()==source.get_world_2d():
+		origin_chain = street.reactions.begin(street.world_key(center),credit)
 	if damage <= 0:
 		return
 	# The cell picker renders separate worlds in the same SceneTree.
 	for target in source.get_tree().get_nodes_in_group("breakable_barrel"):
 		if target.get_world_2d() == source.get_world_2d():
-			target.blast_hit(center,r,level,damage,credit)
+			if origin_chain and street and not street.reactions.valid(origin_chain,street.world_key(target.global_position)): continue
+			target.blast_hit(center,r,level,damage,credit,origin_chain)
 
 
 func _ready() -> void:
@@ -44,15 +50,23 @@ func _ready() -> void:
 	if audio:
 		audio.play(self,"h3_blast",audio.Lane.SPECIAL,.055,.86 if kind=="fuel" else 1.18)
 	var ground := global_position + Vector2.DOWN*lift
-	damage_barrels(self,ground,radius,lift,spec.damage,player_credit)
-	if kind in ["fuel","fire"]:
-		get_tree().call_group("street_terrain","blast",ground,radius,lift)
+	var street := get_tree().get_first_node_in_group("street_terrain")
+	if street and street.get_world_2d()==get_world_2d():
+		chain = street.reactions.barrel(self,ground,chain)
+		if chain: damage_barrels(self,ground,radius,lift,spec.damage,player_credit,chain)
+	else:
+		damage_barrels(self,ground,radius,lift,spec.damage,player_credit)
 	_pulse(spec.damage,true)
 
 
 func _pulse(amount: float, initial: bool) -> void:
 	var ground := global_position + Vector2.DOWN*lift
-	var info := {"kind":"barrel","player":player_credit,"source_name":kind.capitalize()+" barrel"}
+	var info := {"kind":"barrel","player":player_credit,"source_name":"Transformer" if kind=="transformer" else kind.capitalize()+" barrel","environment":true,"chain":chain}
+	amount *= chain.get("multiplier",1.)
+	info.incendiary = kind in ["fire","fuel","drum"]
+	info.electric = kind=="transformer"
+	var city := get_tree().get_first_node_in_group("mutation_city")
+	if player_credit and city and city.amplified(ground): amount *= 1.5
 	for foe in get_tree().get_nodes_in_group("npc"):
 		if foe.get("dead")==true or not foe.has_method("hit") or foe.get_world_2d()!=get_world_2d():
 			continue

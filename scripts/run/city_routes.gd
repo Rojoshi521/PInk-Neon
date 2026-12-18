@@ -20,6 +20,7 @@ var stations := []
 var entrances := {}
 var subway_blocks := {}
 var rooftop_blocks := {}
+var flow_stops := {}
 const Bonuses = preload("res://scripts/map/cell_bonuses.gd")
 var choices := []
 var selected := 0
@@ -173,12 +174,37 @@ func build(cell: Node2D):
 					station.visited = true
 					subway_blocks[other].visited = true
 	processed += 1
+	# Prefer a boarding point at a wall exit, off the central through lanes.
+	# The wall can disappear on expansion, so keep a separate floor stop.
+	var curb := {}
+	if sites:
+		curb = sites.front()
+		var gap := INF
+		for path in links:
+			if path.kind!="Wall run" or not block.is_ancestor_of(path.a.wall): continue
+			for end in [path.a,path.b]:
+				var candidate := nearest(end,sites)
+				var separation := dist(candidate.pos,end.pos)
+				if separation<gap:
+					curb = candidate
+					gap = separation
+		if grid==Vector2i.ZERO and not roof:
+			# A first-round circuit even on a flat starting block.
+			var far := {}
+			var best := 650.
+			for site in sites:
+				var span := dist(site.pos,curb.pos)
+				if span>best:
+					best = span
+					far = site
+			if far: link("Jump pad",far,curb,false)
+	_connect_street(grid,roof,curb)
 	if not roof:
 		# Street blocks can still supply an approach to a neighboring roof.
 		if roofs and sites and not has_station:
-			var near := nearest(sites.front(),roofs)
-			if dist(near.pos,sites.front().pos)<2450 and not links.any(func(l): return l.kind=="Elevator" and l.b==near):
-				link("Jump pad",sites.front(),near,false)
+			var near := nearest(curb,roofs)
+			if dist(near.pos,curb.pos)<2450 and not links.any(func(l): return (l.kind=="Elevator" and l.b==near) or (l.kind=="Grind" and l.b==curb and l.a==near)):
+				link("Jump pad",curb,near,false)
 		return
 	if top and sites:
 		mark_drop(top,deck)
@@ -190,7 +216,7 @@ func build(cell: Node2D):
 			if roofs.size()%2==1:
 				link("Elevator",bottom,roof)
 			else:
-				link("Jump pad",bottom,roof,false)
+				link("Jump pad",curb,roof,false)
 	if roofs:
 		var neighbor := nearest(roof,roofs)
 		var gap := dist(roof.pos,neighbor.pos)
@@ -210,6 +236,26 @@ func build(cell: Node2D):
 				if not links.any(func(l): return l.kind=="Zip line" and l.a==end and l.b==roof):
 					link("Zip line",end,roof)
 	roofs.append(roof)
+
+
+func _connect_street(grid: Vector2i, roof: Dictionary, curb: Dictionary):
+	if not curb and not roof: return
+	var hub: Dictionary = roof if roof else curb
+	# Raised pairs already have a skyline link. Give street-level blocks one
+	# continuous grind to a joined neighbor instead of leaving a gap.
+	var best := 2850.
+	var start := {}
+	for other in Bonuses.adjacent(director.layout.pieces,grid):
+		if not flow_stops.has(other): continue
+		var entry: Dictionary = flow_stops[other]
+		if roof and entry.raised: continue
+		var distance := dist(hub.pos,entry.stop.pos)
+		if distance<440. or distance>=best or absf(hub.lift-entry.stop.lift)>96.: continue
+		if not clear(entry.stop): continue
+		best = distance
+		start = entry.stop
+	if start: link("Grind",start,hub)
+	flow_stops[grid] = {"stop":hub,"raised":not roof.is_empty()}
 
 
 func _station_site(cell: Node2D, sites: Array, roof: Dictionary) -> Dictionary:
@@ -283,10 +329,43 @@ func build_walls(rim, list: Array):
 		var wall := WallRun.new()
 		if not wall.install(self,rim.borders[side],-rim.position.y,list):
 			wall.free()
+	if director.arena and rim.get_parent()==director.arena:
+		var id: String = director.arena.get_meta("cell_id","")
+		if id.begins_with("boss/"): _arena_circuit(id.get_file())
+
+
+func _arena_circuit(id: String):
+	# Two opposing runs and two one-way launches form a loop around or
+	# across the attack lanes. The endpoints already passed wall safety checks.
+	var runs := arena_links.filter(func(l): return l.kind=="Wall run")
+	if runs.size()<2: return
+	var first: Dictionary = runs[1 if id in ["prism","pinch","crescendo"] else 0]
+	var second := {}
+	var widest := 0.
+	for path in runs:
+		var gap := dist(first.a.pos+first.b.pos,path.a.pos+path.b.pos)
+		if gap>widest:
+			widest = gap
+			second = path
+	if not second: return
+	var ends := [second.a,second.b]
+	var cross_center := id in ["rummage","toxolotl","madame_static","rgb01"]
+	if (dist(first.b.pos,ends[0].pos)>dist(first.b.pos,ends[1].pos))!=cross_center:
+		ends.reverse()
+	for pair in [[first.b,ends[0]],[ends[1],first.a]]:
+		var a := stop(pair[0].pos,pair[0].deck)
+		var b := stop(pair[1].pos,pair[1].deck)
+		if dist(a.pos,b.pos)<410.: continue
+		var launch := {"kind":"Jump pad","a":a,"b":b,"both":false}
+		arena_links.append(launch)
+		transit.pads[point(a)] = point(b)
+		director.arena.tree_exiting.connect(func():
+			arena_links.erase(launch)
+			transit.pads.erase(point(a)),CONNECT_ONE_SHOT)
 
 
 func available(p) -> bool:
-	return p and not p.dead and not p._vaulting and p.dash_timer<=0 and p.thrust_time<=0 and director.terrain.ride==Vector2.INF and director.phase in [director.Phase.FIGHT,director.Phase.CHEST]
+	return p and not p.dead and not p._vaulting and p.dash_timer<=0 and p.slide_left<=0 and p.thrust_time<=0 and director.terrain.ride==Vector2.INF and director.phase in [director.Phase.FIGHT,director.Phase.CHEST]
 
 
 func close_to(p, place: Dictionary) -> bool:
@@ -316,6 +395,17 @@ func scan(p):
 			choices.append({"kind":route.kind,"a":route.b,"b":route.a})
 	if not choices or choices.front().a.pos!=old or selected>=choices.size():
 		selected = 0
+		if choices.size()>1 and p.flow.points>0 and choices.front().kind!="Subway":
+			# Prefer a move boarding right underfoot over a nearby wall whose
+			# wider use radius happens to include this corner. C still cycles.
+			var nearest_stop := INF
+			for i in choices.size():
+				var route: Dictionary = choices[i]
+				var gap := dist(route.a.pos,p.global_position)
+				if gap>=nearest_stop: continue
+				if p.flow.can_chain(route.kind,route.b.get("contact",route.b.pos)) and clear(route.b):
+					selected = i
+					nearest_stop = gap
 
 
 func _physics_process(delta: float):
@@ -360,7 +450,7 @@ func use(route: Dictionary) -> bool:
 	var p = director._player()
 	if not available(p) or not close_to(p,route.a):
 		return false
-	if director.arena and route.kind!="Wall run": return false
+	if director.arena and route.kind!="Wall run" and route not in arena_links: return false
 	if route.kind=="Wall run":
 		var wall = route.a.wall
 		if not director.arena:
@@ -494,6 +584,8 @@ func _labels():
 		label += "  M%02d" % route.a.id
 	else:
 		label += "  L%d" % roundi(route.b.lift/CB.Elevation.STEP)
+	if p.flow.drive<=0. and p.flow.can_chain(route.kind,route.b.get("contact",route.b.pos)):
+		label += "  +%d FLOW" % (1 if route.kind=="Drop" else 2)
 	if choices.size()>1:
 		label += "    [C]  %d/%d" % [selected+1,choices.size()]
 	var origin: Vector2 = p.global_position+Vector2(-240,100.-p.height)

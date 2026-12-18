@@ -253,9 +253,13 @@ var kills := 0
 # remaining HP, after absorption, armor, crits and vulnerability.
 var damage_rows := {}
 var damage_total := 0.
+var environment_damage := 0.
+var environment_kills := 0
+var mutation_perks := {}
 var damage_closed := false
 const EQUIPMENT_DAMAGE := {"rail":"rail_cannon","turret":"sentry_turret","nanite":"nanite_canister","explosive":"seeker_drone"}
 const DAMAGE_LABELS := {"echo":"Double Exposure","flash":"Flash Point","melee":"Impact Dash",
+	"flow_slash":"Overdrive slash","flow_wave":"Overdrive shockwave",
 	"companion":"Hive Mind","drop":"Landing impact","light":"Light burst","cascade":"Critical cascade",
 	"revive":"Game Over","gold_afterimage":"Afterimage (gold)"}
 
@@ -294,7 +298,12 @@ func record_damage(amount: float, info: Dictionary) -> void:
 	var id: String = info.get("effect",info.get("controlled_by",info.get("source",kind)))
 	var category := "EFFECT"
 	var label: String = DAMAGE_LABELS.get(id,id.capitalize())
-	if info.has("weapon"):
+	if info.get("environment",false) or kind=="barrel":
+		category = "TERRAIN"
+		label = info.get("source_name","Barrel" if kind=="barrel" else "Terrain")
+		id = label
+		environment_damage += amount
+	elif info.has("weapon"):
 		category = "WEAPON"
 		id = info.weapon
 		label = CHARACTERS[character].weapons.get(id,{}).get("label",id.capitalize())
@@ -308,9 +317,6 @@ func record_damage(amount: float, info: Dictionary) -> void:
 	elif info.get("ability",false) or info.has("controlled_by") or id=="mirror_field":
 		category = "ABILITY"
 		label = AugDB.get_aug(id).get("name",id.capitalize())
-	elif kind=="barrel":
-		label = info.get("source_name","Barrel")
-		id = label
 	var key := category+"/"+id
 	if not damage_rows.has(key):
 		damage_rows[key] = {"category":category,"label":label,"damage":0.}
@@ -328,6 +334,7 @@ func equip_augment(slot: int, id: String) -> void:
 
 
 func new_run(hero := "", focus := "") -> void:
+	mutation_perks.clear()
 	mastery.save()
 	prestige = ""
 	transcendent = false
@@ -339,6 +346,8 @@ func new_run(hero := "", focus := "") -> void:
 	combat_seconds = 0.0
 	damage_rows.clear()
 	damage_total = 0.
+	environment_damage = 0.
+	environment_kills = 0
 	damage_closed = false
 	enemy_time = 1.0
 	gold.clear()

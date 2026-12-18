@@ -24,6 +24,7 @@ var bonus_rng := RandomNumberGenerator.new()
 const Expansion = preload("res://scripts/map/city_expansion.gd")
 var city_nav := preload("res://scripts/run/city_navigation.gd").new()
 var life := preload("res://scripts/run/city_life.gd").new()
+var mutations := preload("res://scripts/run/mutation_city.gd").new()
 var routes := preload("res://scripts/run/city_routes.gd").new()
 var terrain := preload("res://scripts/run/street_terrain.gd").new()
 var resting := false
@@ -96,6 +97,7 @@ func _ready() -> void:
 	add_to_group("run_director")
 	add_child(terrain)
 	add_child(life)
+	add_child(mutations)
 	add_child(routes)
 	add_child(unlocks)
 	add_child(music)
@@ -308,6 +310,7 @@ func _attach(piece: Dictionary, at: Vector2i, finish := true) -> void:
 	terrain.generator.populate(terrain,node,rng.seed)
 	routes.add_block(node)
 	life.register(node)
+	mutations.register(node,piece,at)
 	city_nav.register(self, at, node)
 	_tag_vaultable(node)
 	if not finish:
@@ -492,6 +495,7 @@ func _start_round() -> void:
 		title = "%s  /  %s" % [piece.rarity.to_upper(),piece.location.to_upper()]
 		if piece.kind!="Standard":
 			title += "  /  "+piece.kind.to_upper()
+	if piece.has("mutation"): title = mutations.Rules.DATA[piece.mutation][0].to_upper()+"  /  "+title
 	_banner("ROUND %d" % Run.round_num, title if Run.round_num == 1 else "NEW PIECE: " + title)
 	var player := _player()
 	if player:
@@ -514,6 +518,7 @@ func _start_round() -> void:
 	if stations.bounty == "elite":
 		for i in 3:
 			roster.push_front(Difficulty.elite_pool(Run.round_num).pick_random())
+	mutations.begin(roster)
 	_spawn_wave(roster)
 	# Retry the same wave after a late bake. Never pay out for an empty map.
 	if alive.is_empty():
@@ -526,6 +531,7 @@ func _start_round() -> void:
 			return
 		await _rebake_nav()
 		_spawn_wave(roster)
+	mutations.started()
 	_apply_wave_combos(player,piece.get("unlocks",[]))
 	var rival := "" if event=="gridlock" else rivals.roll(Run.round_num,rival_chance)
 	rivals.spawn(self,rival)
@@ -609,6 +615,7 @@ func _spawn_wave(roster: Array) -> void:
 		e.respawn_time = 0.0
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
+		e.set_meta("roster_id",kind)
 		get_parent().add_child(e)
 		events.modify(e)
 		if exploration_enabled:
@@ -717,6 +724,7 @@ func on_convoy_escape(truck: Node):
 
 
 func on_enemy_down(npc: Node) -> void:
+	mutations.down(npc)
 	stations.on_enemy_down(npc)
 	if not alive.has(npc):
 		return
@@ -755,6 +763,8 @@ func finish_defeat() -> void:
 
 
 func _round_cleared() -> void:
+	terrain.reactions.settle(true)
+	mutations.finish()
 	award_mastery(Run.mastery.WAVE)
 	Run.mastery.save()
 	events.finish(true)
@@ -793,6 +803,9 @@ func _round_cleared() -> void:
 	if arena:
 		MenuAudio.play("reward")
 		_banner("BOSS DEFEATED", "+1 SKILL POINT    /    P  SKILL TREE    /    E  OPEN CHEST")
+	elif mutations.pending:
+		var bonus: String = mutations.Rules.DATA[mutations.pending][0].to_upper()
+		_banner("AREA CLEARED","E  CLAIM "+bonus+" REWARD"+(" AND OPEN CHEST" if has_chest else " AND CONTINUE"))
 	elif has_chest:
 		_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
 	else:
@@ -850,6 +863,8 @@ func chest_opened() -> void:
 	if arena:
 		picker = preload("res://scripts/run/gold_picker.gd").offer(self,Run.roll_gold(3),"BOSS REWARD  /  CHOOSE ONE")
 		await picker.done
+	elif mutations.pending!="":
+		await mutations.claim()
 	if rivals.bounty!="":
 		var chip := rivals.reward_chip()
 		rivals.bounty = ""
@@ -936,6 +951,7 @@ func _offer_map(allow_rest: bool) -> void:
 	pp.generator = terrain.generator
 	pp.map_seed = rng.seed
 	Bonuses.deal(layout.pieces,sites,city_perks,combo_counts)
+	mutations.Rules.deal(layout.pieces,sites,Run.round_num,rng.seed,Run.mutation_perks)
 	for at in layout.pieces:
 		pp.existing[at] = PieceBuilder.levels(layout.pieces[at])
 		pp.locations[at] = layout.pieces[at].get("location","Street")

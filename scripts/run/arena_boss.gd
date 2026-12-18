@@ -336,7 +336,16 @@ func _hazards(p: Vector2,t: float) -> void:
 					player.light_hit(hue,null)
 		"mortar":
 			for i in 3:
-				if t > RGB.MORTAR_IMPACT+i*.29 and p.distance_to(aim.rotated((i-1)*.46)*306) < 81:
+				if t<=RGB.MORTAR_IMPACT+i*.29 or struck.has(i): continue
+				var target := aim.rotated((i-1)*.46)*306.
+				if not struck.has(i+10):
+					struck[i+10] = true
+					var street := get_tree().get_first_node_in_group("street_terrain")
+					if street and street.reactions.redirect_mortar(self,global_position+target*ISO*rig.scale.x):
+						struck[i] = true
+						if dead: return
+						continue
+				if p.distance_to(target) < 81:
 					_strike(i,12,"explosive")
 		"nest":
 			for i in 5:

@@ -11,6 +11,8 @@ extends "res://scripts/effects/effect_pool.gd"
 const Sparks = preload("res://scripts/effects/sparks.gd")
 
 var direction := Vector2.RIGHT
+static var sequence := 0
+var shot_id := 0
 var speed := 2600.0
 var max_distance := 1800.0
 var damage := 10.0
@@ -57,6 +59,8 @@ func _reset_effect():
 
 
 func _ready() -> void:
+	sequence += 1
+	shot_id = sequence
 	reset_physics_interpolation()
 	var source = info.get("attacker")
 	if is_instance_valid(source) and source.has_method("terrain_attack"):
@@ -83,6 +87,11 @@ func _physics_process(delta: float) -> void:
 			height_rate = (100 + seeking.height - height) / maxf(offset.length(), speed * delta)
 			rotation = direction.angle()
 	var enemy: bool = not info.get("player", false)
+	if enemy and "time" in Run.mutation_perks: delta *= .9
+	if not enemy and "gravity" in Run.mutation_perks: delta *= 1.1
+	var terrain = get_tree().get_first_node_in_group("street_terrain")
+	if terrain and terrain.director and terrain.director.mutations.live:
+		delta *= terrain.director.mutations.projectile(self,global_position+Vector2.DOWN*height,delta,enemy)
 	if enemy:
 		delta *= Run.enemy_time            # Time Fracture slows enemy shots
 		for f in get_tree().get_nodes_in_group("stasis_field"):
@@ -101,7 +110,6 @@ func _physics_process(delta: float) -> void:
 		if _traveled>=max_distance: _retire()
 		return
 	var ground := global_position + Vector2(0.0, height)
-	var terrain = get_tree().get_first_node_in_group("street_terrain")
 	if terrain:
 		terrain.steer(self,ground,delta)
 	var step := direction * distance
@@ -139,6 +147,8 @@ func _physics_process(delta: float) -> void:
 				lit.position = ground + direction*limit*t
 				hit = lit
 	if terrain and terrain.director and damage>0:
+		if not enemy and terrain.director.mutations.live:
+			terrain.director.mutations.shot(self,ground,hit.position if hit else ground+step,height)
 		terrain.director.life.shot(ground,hit.position if hit else ground+step,height)
 	if not hit.is_empty():
 		var hit_distance := ground.distance_to(hit.position)

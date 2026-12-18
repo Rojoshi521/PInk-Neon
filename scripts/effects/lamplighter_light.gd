@@ -103,6 +103,7 @@ func hit(damage: float, _point: Vector2, _dir: Vector2, info := {}) -> void:
 		return
 	hp -= damage
 	if hp <= 0:
+		get_tree().call_group("street_terrain","fixture_burst",global_position,mount_lift,colour,true)
 		var hero = get_tree().get_first_node_in_group("player")
 		if hero and hero.has_method("on_light_destroyed"):
 			hero.on_light_destroyed(self)

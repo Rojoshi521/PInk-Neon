@@ -4,7 +4,7 @@ const INK := Color("0a0919")
 const STEP := preload("res://scripts/map/elevation.gd").STEP
 const COLORS := {"enemy":"ff5267","elite":"ff993e","boss":"ff365e","rival":"ff70cd",
 	"loot":"98f792","shop":"53e7dc","station":"ffce60","subway":"ffce60","hole":"fc9843",
-	"landmark":"ffce60","hazard":"ff603b","district":"d59aff","secret":"e296ff",
+	"landmark":"ffce60","mutation":"d7a1ff","hazard":"ff603b","district":"d59aff","secret":"e296ff",
 	"objective":"fff083","exit":"57ffe1","chest":"ffd552","supply":"52ffc2","pin":"ff64c4"}
 const GLYPH := {"loot":"+","shop":"$","station":"M","subway":"M","hazard":"!",
 	"district":"D","secret":"?","supply":"+","objective":"!"}
@@ -20,7 +20,7 @@ static func permanent(d) -> Dictionary:
 	var out := []
 	var terrain = d.terrain
 	for t in terrain.tiles.values():
-		if t.kind in ["clinic","garden"]:
+		if t.kind in ["clinic","garden"] and not t.has("reaction"):
 			out.append(mark("supply",terrain.world_center(t.key),t.lift,"Healing station" if t.kind=="clinic" else "Regenerative garden"))
 			out[-1].surface = t.kind
 	var cache := {"fixed":out, "stations":[], "machines":[]}
@@ -64,6 +64,8 @@ static func collect(d, cache := {}) -> Array:
 		var label: String
 		if t.charge > now:
 			label = "Live current"
+		elif t.has("reaction"):
+			label = terrain.Reactions.LABELS[t.reaction]
 		elif t.burn > now:
 			label = "Burning oil"
 		elif warning and terrain.Tile.warning(t,now):
@@ -73,8 +75,14 @@ static func collect(d, cache := {}) -> Array:
 		else:
 			continue
 		out.append(mark("hazard",terrain.world_center(t.key),t.lift,label))
+		if t.get("reaction") in ["bloom","pulse"]: out[-1].kind = "supply"
 		out[-1].surface = t.kind
 	if not d.arena:
+		if d.get("mutations") and d.mutations.live:
+			for z in d.mutations.zones.values():
+				out.append(mark("mutation",z.center,z.lift,d.mutations.Rules.DATA[z.id][0]))
+				out[-1].description = "Cleared" if z.paid else d.mutations.Rules.DATA[z.id][2]
+				for link in z.links: out[-1].description += "  /  "+d.mutations.Rules.LINKS[link][0]
 		for room in d.secrets.rooms:
 			if room.spent or room.markers.is_empty():
 				continue
@@ -188,6 +196,10 @@ static func icon(c: CanvasItem, p: Vector2, kind: String, large := false, above 
 		return
 	c.draw_circle(p,r+2,INK)
 	match kind:
+		"mutation":
+			for i in 3:
+				var arm := right.rotated(i*PI/3.)
+				c.draw_line(p-arm,p+arm,tint,2.,true)
 		"landmark":
 			var star := PackedVector2Array()
 			for i in 10:

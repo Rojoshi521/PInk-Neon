@@ -70,10 +70,13 @@ func _run():
 	check(p.thrust_time > 4.9 and p.abilities.charges[4] == 0, "Q did not start five-second flight")
 	await frames(22)
 	check(is_equal_approx(p.velocity.x, base * 1.5), "Expected 50% speed boost")
-	await frames(96)
-	check(p.position.x > 90 and p.position.x < 250, "Must cross vent and stop at tall wall")
+	# Check the actual fixture. Its current isometric footprint stops the
+	# rider farther from the vent than older street art did.
+	await frames(110)
+	var contact = p.get_last_slide_collision()
+	check(p.position.x > 90 and contact!=null and contact.get_collider().get_meta("street_kit","")=="kit:power", "Must cross vent and stop at tall wall")
 	Input.action_release("move_right")
-	await frames(160)
+	await frames(146)
 	check(p.abilities.blackout_time == 0, "Blackout should expire")
 	check(p.thrust_time > 0, "Pack expired early")
 	p.velocity = Vector2.ZERO

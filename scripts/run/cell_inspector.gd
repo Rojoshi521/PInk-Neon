@@ -84,7 +84,7 @@ func _draw():
 	label(647,153,"TERRAIN & INTERACTIONS",23,MINT)
 	y = 198
 	var types := terrain(piece)
-	var step := mini(45,440/maxi(1,types.size()))
+	var step := mini(45,(274 if piece.has("mutation") else 440)/maxi(1,types.size()))
 	for key in types:
 		var tint := Color(Paint.COLORS[key])
 		Metro.stop(self,Vector2(657,y-7),tint,7)
@@ -93,6 +93,23 @@ func _draw():
 		y += step
 	if types.is_empty():
 		label(647,y,"Clear floor",21,DIM)
+	if piece.has("mutation"):
+		var data = preload("res://scripts/map/mutations.gd")
+		var info: Array = data.DATA[piece.mutation]
+		var color := data.tint(piece.mutation)
+		y = 497
+		label(647,y,info[0].to_upper()+"    /    "+data.grade(piece.mutation),21,color,500)
+		label(647,y+29,info[2],19,Metro.WHITE,500)
+		label(647,y+56,"On clear   /   "+piece.get("mutation_reward",info[3]),19,color,500)
+		var shown := []
+		for key in data.LINKS:
+			var row: Array = data.LINKS[key]
+			if piece.mutation not in [row[1],row[2]]: continue
+			var partner: String = row[1] if piece.mutation==row[2] else row[2]
+			var active: bool = key in piece.mutation_links.values()
+			var copy: String = row[0]+"  /  "+row[3] if active else "Pair with "+data.DATA[partner][0]+" for "+row[0]
+			label(647,y+91+shown.size()*31,copy,19,Color(row[4]) if active else DIM,500)
+			shown.append(key)
 	label(1234,153,"ON PLACEMENT",23,MINT)
 	label(1234,196,Rules.tier_text(piece),22,ink,500)
 	y = 235

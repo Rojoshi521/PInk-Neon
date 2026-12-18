@@ -118,7 +118,10 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 	var feature := "water" if location=="Water" else ""
 	if Builder.Locations.SPECS.has(location):
 		feature = Builder.Locations.SPECS[location].surface
-	if feature and not patch(stamps,free,feature,lift) and free:
+	var spec: Dictionary = Builder.Locations.SPECS.get(location,{})
+	if spec.has("mix"):
+		mixed_patch(stamps,free,spec,origin,lift)
+	elif feature and not patch(stamps,free,feature,lift) and free:
 		put(stamps,free.keys()[0],feature,lift)
 		free.erase(free.keys()[0])
 	if piece.get("sector",0)==0:
@@ -132,6 +135,7 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 		if piece.get("rarity")=="Rare" and not patch(stamps,free,"flux",lift) and free:
 			put(stamps,free.keys()[0],"flux",lift)
 			free.erase(free.keys()[0])
+	preload("res://scripts/map/mutations.gd").plan(piece,free,stamps,lift,origin)
 	# Alternate a second patch onto open streets. A featured surface or
 	# corridor already supplies the interaction for its block.
 	var slots := 2 if count%2==1 and landing==Vector2.INF else 1
@@ -156,6 +160,32 @@ func plan(piece: Dictionary, grid: Vector2i, map_seed: int):
 	count += 1
 	piece.terrain_count = count
 	piece.terrain_next = next
+
+
+## Follow the tank out to adjoining free tiles, keeping one slot for rarity.
+func mixed_patch(stamps: Array, free: Dictionary, spec: Dictionary, origin: Vector2i, lift: float):
+	var anchor := Vector2(origin)+Vector2(spec.barrel[1],spec.barrel[2])
+	var previous := {}
+	var frontier := {}
+	var kinds: Array = spec.mix.duplicate()
+	if free.size()<=kinds.size():
+		kinds.erase(spec.surface)
+		kinds.push_front(spec.surface)
+	for kind in kinds:
+		if free.size()<=1 and previous: break
+		if not free: break
+		# Grow a single connected patch until cover or the central lanes cut it off.
+		var choices := frontier.keys() if frontier else free.keys()
+		var key: Vector2i = choices.reduce(func(a,b): return a if anchor.distance_squared_to(a)<anchor.distance_squared_to(b) else b)
+		if previous and previous.kind=="belt" and Vector2(previous.key).distance_to(key)==1.:
+			previous.axis = key-previous.key
+		var tile := put(stamps,key,kind,lift)
+		free.erase(key)
+		frontier.erase(key)
+		for dir in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.UP,Vector2i.LEFT]:
+			if free.has(key+dir): frontier[key+dir] = true
+		anchor = Vector2(key)
+		previous = tile
 
 
 func clear_tile(local: Vector2i, cell: Dictionary) -> bool:

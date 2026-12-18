@@ -247,7 +247,8 @@ func _barrel(poly: PackedVector2Array, key: String, level: int):
 	var spec: Dictionary = CB.Barrel.Burst.TYPES[key]
 	var tint := Color(spec.color)
 	_polygon(poly,tint.darkened(.52),tint)
-	details.area(poly,key.capitalize()+" barrel","Shoot to break. "+spec.note,tint,level)
+	var title := "Transformer" if key=="transformer" else key.capitalize()+" barrel"
+	details.area(poly,title,"Shoot to break. "+spec.note,tint,level)
 
 
 func preview_cover(cell: Dictionary, origin: Vector2, level: int):
@@ -268,7 +269,8 @@ func preview_cover(cell: Dictionary, origin: Vector2, level: int):
 			var tile: Vector2 = Vector2(prop[1],prop[2])+dir*span*.5
 			poly.append(view.project(origin+CB.tile_pos(tile.x,tile.y),level*CB.Elevation.STEP))
 		if key.trim_prefix("city:") in CB.City.BARRELS and not CB.scenery_only(prop):
-			_barrel(poly,key.trim_prefix("city:"),level)
+			var transformer: bool = cell.get("name")=="Power Substation" and key=="city:drum"
+			_barrel(poly,"transformer" if transformer else key.trim_prefix("city:"),level)
 		else:
 			_polygon(poly,Color("161329"),Color("746988"))
 			details.area(poly,title,"Cover",Color("b1a2ca"),level)

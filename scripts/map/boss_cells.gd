@@ -56,7 +56,12 @@ static func make(id: String) -> Dictionary:
 				["kit:stall",.3,.35,1,0], ["kit:booth",2.6,.12,1,0],
 				["kit:booth",.12,2.6,1,1],
 				Locations.prop("vending",1.55,.15,161), Locations.prop("dispenser",.15,1.55,168),
-				Locations.prop("vending",5.7,.1,176), Locations.prop("dispenser",.1,5.7,180)]
+				Locations.prop("vending",5.7,.1,176), Locations.prop("dispenser",.1,5.7,180),
+				Locations.prop("frost",.85,2.9,89), Locations.prop("fire",7.15,5.1,89)]
+		"pinch":
+			cell.props = [Locations.prop("fire",2,1.9,89),Locations.prop("toxic",6,6.1,89)]
+		"crescendo":
+			cell.props = [Locations.prop("fuel",.25,2.9,89),Locations.prop("fuel",7.75,5.1,89)]
 		"rummage":
 			# Junk piles at the rim leave all eight interactive lids accessible.
 			cell.props = [
@@ -101,7 +106,7 @@ static func make(id: String) -> Dictionary:
 				["rise:stairs2",6,2.75,1,0],
 				["kit:capacitor",.55,5.35,1,1], ["kit:solar",2.15,7.7,1,0],
 				Locations.prop("dish",7.75,2.1,210), ["kit:capacitor",7.7,6.05,1,0],
-				Locations.prop("fire",.3,4.82,94), Locations.prop("fire",3.25,7.75,94)]
+				Locations.prop("fire",.85,4.82,94), Locations.prop("fire",7.15,5.15,94)]
 	cell.props.append_array(Terrain.lamps(id))
 	return cell
 

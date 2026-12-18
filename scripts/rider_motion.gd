@@ -225,7 +225,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 	var target_pace := 1. if sprint else 0.
 	pace = lerpf(pace,target_pace,1.-exp(-19.*delta)) if delta>0 else target_pace
 	low = move_toward(low,1. if state=="crouch" else 0.,delta*10.)
-	if sprint or state in ["dash","crouch"] or shot>0 or vaulting:
+	if sprint or state in ["dash","crouch","slide"] or shot>0 or vaulting:
 		skid = 0.
 	if state=="grind":
 		phase = fposmod(phase+delta*2.6,1.)
@@ -257,6 +257,10 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 		travel = look
 		stride = 0.
 		skid = 0.
+	if state=="slide":
+		next = "slide"
+		travel = look
+		stride = 0.
 	if next=="dash":
 		if action!="dash" or dash_restart:
 			# A collision may already have removed the launch velocity.
@@ -285,7 +289,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 		drive = (target-momentum).limit_length()
 	_transition(next,delta)
 	var baked := state=="crouch" and not trio
-	visible = not vaulting and (next in ["dash","grind"] or remaining>0 or (not baked and (stride>0 or skid>0 or shot>0 or reload_phase>=0 or cast_time>0 or special>0 or low>0)))
+	visible = not vaulting and (next in ["dash","grind","slide"] or remaining>0 or (not baked and (stride>0 or skid>0 or shot>0 or reload_phase>=0 or cast_time>0 or special>0 or low>0)))
 	p.sprite.self_modulate.a = 0. if visible else 1.
 	if path in ILLUSTRATIONS:
 		var renderer = ILLUSTRATIONS[path]
@@ -300,7 +304,7 @@ func step(p, delta: float, state: String, direction: Vector2, reload_t: float, v
 			illustration.damage_flash = p.hurt_flash
 		if path=="meltdown" and "trio" in p and p.trio:
 			illustration.heat = p.trio.heat
-		var armed := weapon!="" and (shot>0 or state not in ["dash","crouch","sprint"])
+		var armed := weapon!="" and (shot>0 or state not in ["dash","crouch","sprint","slide"])
 		draw_weight = move_toward(draw_weight,float(armed),1. if delta<=0 or shot>0 else delta*9.)
 		visible = true
 		p.sprite.self_modulate.a = 0.
@@ -362,6 +366,11 @@ func _transition(next: String, dt: float) -> void:
 	var old_extension := dash_extension
 	dash_extension = float(next=="dash")
 	_pose()
+	if next=="slide":
+		hip = Vector2(-travel.x*13.,-26.)
+		pitch = -travel.x*.38
+		reach = Vector2(travel.x*17.,9.)
+		stance = .15
 	if next=="wall":
 		# Boots follow the wall while the armed torso keeps its aim and recoil.
 		hip = Vector2(-travel.x*9.,-55.+5.*cos(phase*TAU*2.))
@@ -544,7 +553,7 @@ func _panel(frames: SpriteFrames, facing: String) -> void:
 		clip = "run_unarmed" if panel_weapon=="" else ("run" if panel_weapon=="pistol" else "run_rifle")
 	sheet = frames.get_frame_texture(clip+"_"+facing,0).base_texture
 	edge = []
-	planted = dash_extension<=0 and low<=0 and action not in ["dash","grind"] and stride<=0 and skid<=0 and cast_time<=0 and not run
+	planted = dash_extension<=0 and low<=0 and action not in ["dash","grind","slide"] and stride<=0 and skid<=0 and cast_time<=0 and not run
 	mirror = 1.
 	art_scale = 1.
 	if trio:
@@ -724,6 +733,13 @@ func _leg(which: int, near: bool) -> void:
 		ankle = deck*which*31.-Vector2(0,11)
 		knee = socket.lerp(ankle,.45)+Vector2(look.x*17.+deck.x*which*7.,-6.)
 		turn = atan2(deck.y*signf(deck.x),absf(deck.x))
+	if action=="slide":
+		# Leading heel out, trailing knee folded beneath the hips.
+		var front_leg := which==(-1 if travel.x<0 else 1)
+		var advance := 60. if front_leg else -24.
+		ankle = Vector2(travel.x*advance+which*absf(travel.y)*18.,travel.y*advance*.30-10.)
+		knee = socket.lerp(ankle,.48)+Vector2(travel.x*(3. if front_leg else 34.),-10. if front_leg else 6.)
+		turn = travel.x*(-.55 if front_leg else .38)
 	var shadow := Color.WHITE if near or front>.9 else Color(.70,.67,.79)
 	var width := 19. if hero in ["hotwire","protagonist","photographer"] else 17.
 	if hero=="highscore": width = 20.

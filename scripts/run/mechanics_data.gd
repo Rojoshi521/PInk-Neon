@@ -118,6 +118,16 @@ static func rider_rows(id: String, player) -> Array:
 			line += "   ·   %d rounds   ·   %ss reload (R or empty)" % [player.get(key+"_mag"),player.get(key+"_reload")]
 		rows.append([w.label,line])
 	rows.append(["How to play",RIDER_TIPS[id]])
+	var flow = preload("res://scripts/neon_flow.gd")
+	rows.append(["Neon Flow   /   All riders","Hold Space to sprint after dashing. Tap Alt during a sprint to slide. Use Ctrl to vault or drop, V for a marked route, C to change routes and F on a street rail or vent. Slides, dashes and traversal block light effects until you land."])
+	rows.append(["Chain moves within 3 seconds","Earn 1 point for a dash, vault, slide, drop or movement skill. Wall runs, grinds, ziplines and jump pads earn 2. Dodge an attack during a dash for 2 extra points. Get a kill within 1s of landing for 1 extra point."])
+	rows.append(["Keeping your chain","The timer waits for you to land. Repeating a dash or reversing a route earns nothing. Damage costs 2 points. After 3s the meter drains one point at a time. Shooting keeps your chain intact."])
+	for rank in range(1,7):
+		var stats := PackedStringArray()
+		for pair in [[flow.SPEED[rank]-1.,"speed"],[flow.POWER[rank]-1.,"damage"],[flow.RECHARGE[rank]-1.,"dash recharge"],[flow.CRIT[rank],"crit chance"]]:
+			if pair[0]>0.: stats.append("+%d%% %s" % [roundi(pair[0]*100.),pair[1]])
+		rows.append(["%s   /   %s   ·   %d points" % [flow.GRADE[rank],flow.TITLE[rank],flow.THRESHOLD[rank]],"   ·   ".join(stats)])
+	rows.append(["S+   /   "+hero.name,"Overdrive lasts 8s, then resets the chain. Dash through enemies to slash them. Land from a traversal to release a shockwave. "+flow.RIDER_EFFECT[id]])
 	for passive_id in hero.passives:
 		var stat: Array = Run.PASSIVE_UPGRADES[passive_id]
 		var base := Riders.format_effect(passive_id,stat[0],8.)
@@ -221,7 +231,10 @@ static func light_rows(id: String, p, npc) -> Array:
 		"purple":["Dash recharge takes %d× as long for %d seconds." % [p.light_cooldown_slow,p.light_cooldown_time],"Triggers a special ability. The effect depends on the enemy."],
 		"green":["Holsters your weapon and cancels reloading. Draw your weapon again to fight.","Armor reduces incoming damage by %d%% for %d seconds. Repeated exposure refreshes the timer." % [roundi(npc.light_armor*100),npc.light_armor_time]],
 	}
-	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects trigger on entry and repeat while you stay in the light. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."],["Travel","Dashes, wall runs, zip lines, grinds and jumps block light effects and exposure until you land. Velocity and the Thruster Pack protect you while active. Check the landing zone before you go."]]
+	var breaks := {"red":"Leaves fire, ignites oil and slime, and melts ice.","blue":"Freezes enemies, water and slime. Cools hot metal with a blast.",
+		"green":"Heals nearby riders, makes gardens bloom or turns slime poisonous.","orange":"Knocks enemies back and shatters glass.",
+		"purple":"Pulls enemies and spills inward for 3 seconds.","pink":"Repeats nearby reactions, including healing."}
+	return [["On you",effects[id][0]],["On standard enemies",effects[id][1]],["Exposure","At 100 exposure, harmful effects become %d%% stronger until exposure falls below 70." % roundi((p.overexposed_mult-1)*100)],["Light sources","Effects repeat while inside. A color change triggers the new effect immediately. Bosses ignore ordinary light buffs."],["Travel","Dashes, wall runs, zip lines, grinds and jumps block light effects until landing. Velocity and the Thruster Pack also protect you."],["When destroyed",breaks[id]]]
 
 
 static func chip_rows(data: Dictionary) -> Array:
@@ -305,6 +318,19 @@ const PAVEMENT := {
 }
 
 
+const REACTION_TIPS := {
+	"oil":"Each link raises damage, up to double at six. Your chains pay 3, 6 or 10 Scrap at four, five or six links. A kill adds one point to active Flow once per chain.",
+	"water":"An Arc Mine stuns enemies in the pool. Fire creates cover, frost freezes the water and chemicals weaken armor. Step on a garden next to water to expand its reach.",
+	"slime":"Fire makes burning sludge. Current stuns in pulses. Chemicals weaken armor. Freeze the sludge and shoot it to scatter shards.",
+	"ice":"Fire melts ice into water. Electrify the puddle, or hit it with fire again to raise a steam cloud.",
+	"shock":"Electricity overloads nearby metal, reverses flux fields and discharges healing stations. Shoot a blue transformer to set off a power surge.",
+	"belt":"Shoot a tank at the intake to carry hazards down the belt. Shoot a toxic cloud to detonate it.",
+	"heat":"Fire heats the plate instantly. Frost or electricity triggers a blast and disables it briefly.",
+	"glass":"Explosions shatter the glass. Interrupt Crescendo by breaking a panel during a sonic attack.",
+	"gravity":"Wells also pull in gas, fire and loose Scrap. Flux fields reverse the pull every two seconds.",
+}
+
+
 static func terrain_entries() -> Array:
 	var entries := []
 	for id in Stations.ITEMS.keys()+["exchange"]:
@@ -366,10 +392,12 @@ static func terrain_entries() -> Array:
 		entries.append({"id":id,"name":info[0],"caption":info[1],"price":price,"tag":"Special terrain","tint":Station.MINT if price=="Free" else Station.GOLD,"stats":stats,"effects":rows,"desc":words})
 	for id in PAVEMENT:
 		var item: Array = PAVEMENT[id]
+		var rows := [["Interaction",item[3]],["Tactics",item[4]]]
+		if id in REACTION_TIPS: rows.append(["Chain reactions",REACTION_TIPS[id]])
 		entries.append({"id":id,"name":item[0],"price":item[2],"tag":"Street terrain","surface":true,
 			"tint":Color(preload("res://scripts/map/terrain_paint.gd").COLORS[id]),
 			"stats":[["Effect",item[1]],["Trigger",item[2]],["Location","City"]],
-			"effects":[["Interaction",item[3]],["Tactics",item[4]]],"desc":item[3]+" "+item[4]})
+			"effects":rows,"desc":item[3]+" "+item[4]+" "+REACTION_TIPS.get(id,"")})
 	return entries
 
 

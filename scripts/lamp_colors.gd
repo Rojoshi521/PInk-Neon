@@ -61,6 +61,8 @@ var mount_lift := 0.0
 var colour := ""
 var atlas_light := false   # Cell-run fixtures share a shader across their y-sorted slices.
 var _grid_dark := false
+var mutation_dark := false
+var mutation_speed := 1.
 var _grid_color := ""
 var _wait := 0.0
 var _tween: Tween
@@ -157,11 +159,12 @@ func _process(delta: float) -> void:
 	if _forced_time > 0.0:
 		_forced_time -= delta
 		return
+	if mutation_dark: return
 	if _grid_dark or _grid_color != "":
 		if not _grid_dark and colour != _grid_color:
 			_set_colour(_grid_color)
 		return
-	_wait -= delta
+	_wait -= delta*mutation_speed
 	if _wait > 0.0:
 		return
 	_wait = randf_range(min_time, max(min_time, max_time))
@@ -360,7 +363,7 @@ func _set_bounce(f: float) -> void:
 
 # 0 = light off, 1 = fully on. The lamp art stays; only the beam and the light dim.
 func _set_power(p: float) -> void:
-	if _grid_dark:
+	if _grid_dark or mutation_dark:
 		p = 0.0
 	if atlas_light:
 		_sprite.material.set_shader_parameter("power", p)
@@ -409,6 +412,9 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	var city = get_tree().get_first_node_in_group("city_life")
 	if city:
 		city.debris(global_position+Vector2.DOWN*mount_lift,mount_lift)
+	if not decorative:
+		get_tree().call_group("street_terrain","fixture_burst",global_position+Vector2.DOWN*mount_lift,mount_lift,colour,info.get("player",false))
+		get_tree().call_group("mutation_city","lamp_down",global_position+Vector2.DOWN*mount_lift,mount_lift,colour)
 	if not decorative and info.get("player", false):
 		var p := get_tree().get_first_node_in_group("player")
 		if p and p.has_method("on_light_destroyed"):
@@ -426,7 +432,14 @@ func switch_off(seconds: float) -> void:
 
 
 func is_broken() -> bool:
-	return destroyed or _off_time > 0.0 or _grid_dark
+	return destroyed or _off_time > 0.0 or _grid_dark or mutation_dark
+
+
+func outage(dark: bool):
+	if destroyed or mutation_dark==dark: return
+	mutation_dark = dark
+	if _tween: _tween.kill()
+	_set_power(0. if is_broken() else 1.)
 
 
 ## Keep generator power separate from damage and temporary ability timers.
@@ -448,7 +461,7 @@ func set_grid(dark: bool, tint: String) -> void:
 
 
 func _switch_on() -> void:
-	if destroyed: return
+	if destroyed or _grid_dark or mutation_dark: return
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()
