@@ -1,6 +1,7 @@
 extends RefCounted
 ## One chain per rider. Only completed moves open the next three-second window.
 signal promoted(rank: int)
+signal completed(kind: String, accepted: bool)
 
 const WINDOW := 3.
 const DECAY := .65
@@ -138,6 +139,7 @@ func finish(kind: String, origin := Vector2.INF, destination := Vector2.INF) -> 
 	# ends of a single cable cannot award every second ride.
 	_last_action = kind
 	_last_stop = origin
+	completed.emit(kind,eligible)
 	if drive>0. or not eligible: return false
 	var aerial := kind in ["Wall run","Grind","Zip line","Jump pad","Drop","Vault","Kinetic slam","Thruster pack","Launchpad"]
 	landing = LANDING if aerial else 0.

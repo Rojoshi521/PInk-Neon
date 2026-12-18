@@ -105,6 +105,16 @@ func _physics_process(delta: float) -> void:
 				scale_factor = minf(scale_factor,echo.kit.bullet_speed_at(global_position+Vector2.DOWN*height))
 		delta *= scale_factor
 	# Keep both teams' range independent of the length of the final tick.
+	if enemy and (Run.chip_set(19) or Run.chip_set(21) or Run.chip_set(26)):
+		var rider = get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets"):
+			var start := global_position+Vector2.DOWN*height
+			var factor: float = rider.sets.projectile(self,start,start+direction*speed*delta)
+			if factor<=0.:
+				_retire()
+				return
+			delta *= factor
+	elif not enemy and Run.chip_set(4,2): delta *= 1.1
 	var distance := minf(speed * delta, max_distance - _traveled)
 	if distance<=0.:
 		if _traveled>=max_distance: _retire()
@@ -146,6 +156,9 @@ func _physics_process(delta: float) -> void:
 				var t := global_position.distance_to(lit.position)/visible_step.length()
 				lit.position = ground + direction*limit*t
 				hit = lit
+	if not enemy and info.has("weapon") and Run.character=="photographer" and Run.chip_set(14):
+		var photographer = get_tree().get_first_node_in_group("player")
+		if photographer and photographer.get("sets"): photographer.sets.image_hit(self,ground,hit.position if hit else ground+step)
 	if terrain and terrain.director and damage>0:
 		if not enemy and terrain.director.mutations.live:
 			terrain.director.mutations.shot(self,ground,hit.position if hit else ground+step,height)

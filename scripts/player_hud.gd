@@ -538,7 +538,7 @@ func _draw_synergy_list(font: Font, y: float) -> void:
 		draw_rect(Rect2(Vector2(x, y - 11), Vector2(10, 10)), c if t > 0 else Color(c, 0.4))
 		_text(font, Vector2(x + 16, y), txt, 14, c if t > 0 else Color(c, 0.6), 3)
 		y += 20.0
-	_text(font, Vector2(x, y + 4), "TAB  Loadout     H  Synergies", 12, Color(1, 0.8, 0.9, 0.6), 3)
+	_text(font, Vector2(x, y + 4), "TAB  Loadout     H  Synergies + Sets", 12, Color(1, 0.8, 0.9, 0.6), 3)
 
 
 # Ascension powers (12 points of one colour): their charge or time left, above the abilities.

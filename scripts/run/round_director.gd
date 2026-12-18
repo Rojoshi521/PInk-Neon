@@ -235,12 +235,17 @@ func _spawn_wave(z: int) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var nav_map := get_world_2d().navigation_map
 	var used: Array = []
-	for kind in _roster():
+	var roster := _roster()
+	if player and player.get("sets"): player.sets.prepare_hunt(roster,"")
+	for kind in roster:
 		var spot = _spawn_spot(z, player, nav_map, used)
 		if spot == null:
 			continue
 		used.append(spot)
-		var e = load(ENEMY_SCENES[kind]).instantiate()
+		var id: String = "overseer" if kind=="bounty_hunter" else kind
+		var e = load(ENEMY_SCENES[id]).instantiate()
+		if kind=="bounty_hunter": player.sets.enlist(e)
+		e.set_meta("roster_id",id)
 		e.respawn_time = 0.0
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
@@ -289,10 +294,13 @@ func on_enemy_down(npc: Node) -> void:
 
 
 func _round_cleared() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player and player.get("sets"):
+		player.sets.finish_round()
+		if player.dead: return
 	phase = Phase.CHEST
 	music.clear()
 	_banner("AREA CLEARED", "A CHEST HAS DROPPED - OPEN IT WITH E")
-	var player := get_tree().get_first_node_in_group("player") as Node2D
 	Pickup.bank(player)
 	# the chest lands near the player, on open ground
 	var nav_map := get_world_2d().navigation_map
@@ -314,6 +322,8 @@ func _round_cleared() -> void:
 func chest_opened() -> void:
 	phase = Phase.PICKING
 	_banner_t = 0.0
+	var player := get_tree().get_first_node_in_group("player")
+	if player and player.get("sets") and player.sets.bounty: await player.sets.claim(self)
 	var picker := ChipPicker.new()
 	picker.prepare_chest()
 	picker.picked.connect(_on_chips_picked)

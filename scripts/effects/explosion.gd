@@ -20,6 +20,13 @@ var _t := 0.0
 
 static func blast(parent: Node, where: Vector2, r: float, dmg: float, col: Color, hit_info := {}, against_player := false) -> Node2D:
 	var e = take(load("res://scripts/effects/explosion.gd"))
+	if hit_info.get("player",false) and parent.is_inside_tree():
+		var rider = parent.get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets") and rider.sets.pair(10):
+			r *= 1.15
+			if hit_info.get("kind","")=="chain_reaction" and rider.sets.full(10):
+				dmg *= rider.sets.reaction_mult()
+				hit_info["ignite"] = true
 	e.radius = r
 	e.damage = dmg
 	e.color = col
@@ -65,6 +72,9 @@ func _hurt() -> void:
 			chain = street.reactions.begin(street.world_key(global_position),info.get("player",false))
 			var element := "electric" if info.get("electric",false) else "blast"
 			street.reactions.area(global_position,lift,radius+80.,element,chain)
+			if info.get("ignite",false):
+				street.reactions.area(global_position,lift,radius+80.,"electric",chain)
+				preload("res://scripts/effects/barrel_burst.gd").damage_barrels(self,global_position,radius,lift,9999.,true,chain)
 			if info.get("player",false):
 				get_tree().call_group("mutation_city","area_damage",global_position,lift,radius,damage)
 		if get_tree().has_group("breakable_barrel"):

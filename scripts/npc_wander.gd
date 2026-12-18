@@ -125,6 +125,7 @@ var root_timer := 0.0            # Tether Mine: can't move (can still shoot)
 var stasis_timer := 0.0          # Stasis Projector: everything he does is slowed right down
 var scramble_timer := 0.0        # Signal Scrambler: shoots wildly, doesn't answer gunshots
 var emp_timer := 0.0             # EMP Grenade: light buffs don't work on him
+var _set_slow := 1.
 
 ## Paints the sprite toward a solid color (used for the red blink when hit).
 const HIT_SHADER := """
@@ -265,6 +266,16 @@ func _physics_process(delta: float) -> void:
 	# (including damage over time) keep ticking on the enemy clock.
 	var elapsed := delta
 	delta *= mutation_haste
+	_set_slow = 1.
+	if not dead and (has_meta("set_time") or has_meta("set_slow")):
+		var rider = get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets"):
+			if get_meta("set_time",0.)>rider.sets.time and rider.sets.full(19): _set_slow = .3
+			elif get_meta("set_slow",0.)>rider.sets.time and rider.sets.full(18): _set_slow = .5
+			else:
+				remove_meta("set_time")
+				remove_meta("set_slow")
+	delta *= _set_slow
 	delta *= Run.enemy_time           # Time Fracture slows enemies down
 	root_timer = maxf(root_timer - delta, 0.0)
 	stasis_timer = maxf(stasis_timer - delta, 0.0)
@@ -295,6 +306,20 @@ func _physics_process(delta: float) -> void:
 		_update_light_buffs(delta)
 		_update_animation(delta)
 		return
+	if not dead and player and (Run.chip_set(1) or Run.chip_set(5)) and player.get("sets"):
+		var effects = player.sets
+		if effects.full(1) and get_meta("blind_until",0.)>effects.time:
+			velocity = Vector2.ZERO
+			nameplate.status = "BLINDED"
+			_update_animation(delta)
+			return
+		var lure: Dictionary = effects.decoy
+		if lure and not effects.boss(self) and effects.near(self,lure.pos,lure.h,lure.r):
+			nameplate.status = "DECOY"
+			if global_position.distance_to(lure.pos)>90.: _move_to(lure.pos,chase_speed,delta)
+			else: velocity = Vector2.ZERO
+			_update_animation(delta)
+			return
 	match state:
 		State.WANDER: _wander(delta)
 		State.ALERT: _alert(delta)
@@ -949,7 +974,7 @@ func _speed_mult() -> float:
 		s *= 2.0
 	if root_timer > 0.0:
 		return 0.0                     # Tether Mine
-	return s * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0) * (1.3 if buffs.has("adrenaline") else 1.0)
+	return s * _set_slow * Run.enemy_time * (0.25 if stasis_timer > 0.0 else 1.0) * (1.3 if buffs.has("adrenaline") else 1.0)
 
 
 func _update_light_buffs(delta: float) -> void:
@@ -1025,6 +1050,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 			if info.has("weapon"):
 				info = info.duplicate()
 			damage = real_player.passives.resolve_hit(self, damage, info)
+			if real_player.get("sets") and real_player.sets.enabled: damage = real_player.sets.outgoing(self,damage,info)
 		damage *= _player_damage_mult()
 	damage = _absorb_damage(damage, point)
 	if damage <= 0.0:
@@ -1044,6 +1070,7 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	health = maxf(health - damage, 0.0)
 	Run.record_damage(hp_before-health,info)
 	if from_player and real_player and real_player.get("dead")!=true:
+		if real_player.get("sets") and real_player.sets.enabled: real_player.sets.damage_dealt(self,hp_before-health,info)
 		if "moon" in Run.mutation_perks: real_player.heal((hp_before-health)*.02)
 		if health>0. and real_player.get("breach_ready") and not info.get("environment",false):
 			real_player.breach_ready = false

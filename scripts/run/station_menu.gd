@@ -300,6 +300,18 @@ func _chip_label(data: Dictionary) -> String:
 	return "%s   ×%d/%d" % [data.name, data.stack, Run.STACK_LIMIT]
 
 
+func _set_warning(give: Array) -> String:
+	var lost := []
+	for n in Run.set_counts:
+		var current: int = Run.set_counts[n]
+		if current<2: continue
+		var left := current
+		for id in Run.Sets.ALL[n][1]:
+			if Run.has(id) and give.count(id)>=Run.copies(id): left -= 1
+		if left<current: lost.append("%s %d/3 → %d/3" % [Run.Sets.ALL[n][0],current,left])
+	return "   /   " + ", ".join(lost) if lost else ""
+
+
 func _stock() -> void:
 	_page("Choose a microchip")
 	var ids: Array = body.get_meta("stock", [])
@@ -309,7 +321,12 @@ func _stock() -> void:
 	body.set_meta("stock", ids)
 	for id in ids:
 		var data := Run.chip_details(id, true)
-		_option(_chip_label(data), _description(data), _buy.bind(id),PRICE,Chips.ink(data.color), "chip", data)
+		var detail := _description(data)
+		if not Run.has(id):
+			for n in Run.Sets.matching(id,Run.set_counts):
+				if Run.set_counts.has(n):
+					detail += "   /   %s %d/3" % [Run.Sets.ALL[n][0],Run.set_counts[n]+1]
+		_option(_chip_label(data), detail, _buy.bind(id),PRICE,Chips.ink(data.color), "chip", data)
 	if ids.is_empty():
 		feedback.text = "All chips collected."
 	else:
@@ -353,12 +370,12 @@ func _fence(id: String) -> void:
 		detail = "You cannot collect this chip again this run."
 	elif id == "capacitor":
 		detail = "Remove the most recent extra charge from %s." % Run.SLOT_KEYS[Run.capacitor_slots.back()]
-	_option("Sell one for %d Scrap" % SELL, detail, _sell.bind(id),0,GOLD, "chip", chip)
+	_option("Sell one for %d Scrap" % SELL, detail+_set_warning([id]), _sell.bind(id),0,GOLD, "chip", chip)
 	for other in Run.chip_ids():
 		var data := Run.chip_details(other)
 		if data.color == chip.color and (other != id or Run.copies(id) >= 2):
 			var title: String = "Fuse two copies" if other == id else "Fuse with " + data.name
-			_option(title, "Trade both for a different random %s chip." % chip.color, _fuse.bind(id,other),0,Chips.ink(data.color), "chip", data)
+			_option(title, "Trade both for a different random %s chip." % chip.color+_set_warning([id,other]), _fuse.bind(id,other),0,Chips.ink(data.color), "chip", data)
 	_back()
 
 
@@ -630,7 +647,7 @@ func _fuel(hue: String, selected: Array):
 	_page("Select %s chips   /   %d of %d" % [hue,selected.size(),n])
 	var names := ", ".join(selected.map(func(id): return Chips.get_chip(id).name))
 	if selected.size()==n:
-		_option("Confirm fusion","Consume "+names,_gold_fuse.bind(hue,selected),0,GOLD)
+		_option("Confirm fusion","Consume "+names+_set_warning(selected),_gold_fuse.bind(hue,selected),0,GOLD)
 	else:
 		feedback.text = names
 		for id in Run.chip_ids():

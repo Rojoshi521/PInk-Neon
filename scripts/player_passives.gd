@@ -253,6 +253,7 @@ func frame_targets(delta: float) -> void:
 	var chain := {}
 	if street: chain = street.reactions.begin(street.world_key(p.global_position),true)
 	for foe in ready:
+		if p.get("sets"): p.sets.photo(foe)
 		if street:
 			street.reactions.react(street.at(foe.global_position,foe.height),"frost",chain)
 		var duration := .5 if foe.is_elite or foe.get("is_boss") == true else 1.5

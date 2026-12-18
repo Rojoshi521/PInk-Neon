@@ -133,6 +133,14 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not _asking_ability and not _reveal and not salvage and copy_pool.size()<=3:
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			for card in _cards:
+				if card is Card and card.hover and card.recipes.size()>1:
+					var direction := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+					card.recipe_index = posmod(card.recipe_index+direction,card.recipes.size())
+					get_viewport().set_input_as_handled()
+					return
 	if copy_pool.size()>3 and not _asking_ability:
 		var shift := 0
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -238,3 +246,23 @@ func _draw_back() -> void:
 	_root.draw_string(Metro.font(), Vector2(view.x / 2.0 - w / 2.0, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color(1.0, 0.35, 0.8, 0.85 + 0.15 * sin(_t * 3.0)))
 	var w2 := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	_root.draw_string(font, Vector2(view.x / 2.0 - w2 / 2.0, y + 61), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.7))
+	if _asking_ability or _reveal or salvage>0: return
+	for card in _cards:
+		if not card is Card or not card.hover or not card.recipes: continue
+		var n: int = card.recipes[card.recipe_index]
+		var projected: int = Run.set_counts.get(n,0)+int(not Run.has(card.data.id))
+		var set_data: Array = Run.Sets.ALL[n]
+		var labels := []
+		for id in set_data[1]:
+			labels.append(("✓ " if Run.has(id) else "+ " if id==card.data.id else "○ ")+Run.chip_details(id).name)
+		var at := view*.5+Vector2(-615,333)
+		var tint: Color = Card.SetArt.colors(n)[0]
+		_root.draw_rect(Rect2(at,Vector2(1230,144)),Color("16112a"))
+		_root.draw_rect(Rect2(at,Vector2(5,144)),tint)
+		Card.SetArt.emblem(_root,at+Vector2(80,72),n,54,_t)
+		_root.draw_string(font,at+Vector2(165,39),"%s  %d/3    /    " % [set_data[0].to_upper(),projected]+"    ".join(labels),HORIZONTAL_ALIGNMENT_LEFT,1045,20,tint)
+		if card.recipes.size()>1 and copy_pool.size()<=3:
+			_root.draw_string(font,at+Vector2(13,139),"Scroll  %d/%d" % [card.recipe_index+1,card.recipes.size()],HORIZONTAL_ALIGNMENT_CENTER,134,16,Color.WHITE)
+		var copy: String = Run.Sets.effect(n,Run.character) if projected==3 else set_data[2]
+		_root.draw_multiline_string(font,at+Vector2(165,80),copy,HORIZONTAL_ALIGNMENT_LEFT,1030,21,3,Color.WHITE)
+		break

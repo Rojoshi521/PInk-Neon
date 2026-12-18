@@ -37,7 +37,7 @@ func _input(event: InputEvent) -> void:
 		if tab:
 			close()
 		elif event.is_action_pressed("synergies") and not synergies.search.has_focus():
-			if synergies.category == synergies.Data.SYNERGY_TAB:
+			if synergies.category in [synergies.Data.SYNERGY_TAB,synergies.Data.SET_TAB]:
 				_hide_synergies()
 			else:
 				synergies.show_synergies()
@@ -263,7 +263,17 @@ func open() -> void:
 	if offset:
 		for i in Run.Gold.CAP:
 			_gold_slot(i)
-	_label(panel,"MICROCHIPS    /    %d INSTALLED" % Run.chips.size(),Vector2(62,343+offset),530,18,PINK)
+	_label(panel,"MICROCHIPS    /    %d INSTALLED" % Run.chips.size(),Vector2(62,343+offset),320,18,PINK)
+	var recipes := Button.new()
+	recipes.text = "  SETS   %d / 36" % Run.set_counts.values().count(3)
+	recipes.position = Vector2(368,337+offset)
+	recipes.size = Vector2(178,36)
+	Metro.button(recipes,2,14)
+	MenuAudio.watch(recipes)
+	recipes.pressed.connect(func():
+		_show_guide()
+		if synergies: synergies._switch(synergies.Data.SET_TAB))
+	panel.add_child(recipes)
 	if Run.chip_focus:
 		_label(panel,"FOCUS  /  "+Run.chip_focus.to_upper(),Vector2(564,343+offset),280,18,Run.ChipDB.ink(Run.chip_focus))
 	else:
@@ -360,7 +370,12 @@ func _inspect(button: Button, kind: String, data: Dictionary, slot: int) -> void
 	y += description.get_minimum_size().y + 20
 	if slot < 0:
 		if data.has("bad"):
-			_label(detail,data.bad,Vector2(24,y),296,18,PINK,true)
+			var downside := _label(detail,data.bad,Vector2(24,y),296,18,PINK,true)
+			y += downside.get_minimum_size().y+15.
+		for n in Run.Sets.matching(data.id,Run.set_counts):
+			var count: int = Run.set_counts[n]
+			_label(detail,"%d/3    %s" % [count,Run.Sets.ALL[n][0]],Vector2(24,y),296,16,MINT if count==3 else col if count==2 else DIM)
+			y += 25.
 		return
 	var rows := ["Cooldown    %.1f s" % abilities.length(slot),
 		"Charges       %d / %d" % [abilities.charges[slot],abilities.max_charges(slot)]]

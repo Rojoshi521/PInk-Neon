@@ -21,6 +21,7 @@ const EqDB = preload("res://scripts/run/equipment_db.gd")
 const EQ := 4                            # the equipment slot
 
 var player: Node
+var _drone_target := Vector2.INF
 var slots: Array = ["", "", "", "", ""]  # four augment IDs, then the equipment ID
 var charges := [1, 1, 1, 1, 1]
 var cd_left := [0.0, 0.0, 0.0, 0.0, 0.0] # seconds until the next charge comes back
@@ -64,6 +65,7 @@ func _sync_chip_bonuses() -> void:
 	cd_left[EQ] *= equip / _equipment_scale
 	_equipment_scale = equip
 	var augments := Run.mult("ability_cd")
+	if Run.chip_set(6,2): augments *= .95
 	for i in EQ:
 		cd_left[i] *= augments / _augment_scale
 		var count := Run.capacitor_slots.count(i)
@@ -160,7 +162,8 @@ func damage_for(id: String) -> float:
 
 
 func area_mult() -> float:
-	return Run.mult("ability_area") * (1.25 if overdrive_time > 0.0 else 1.0)
+	var delivery: bool = player and player.get("sets") and player.sets.casting
+	return Run.mult("ability_area") * (1.25 if overdrive_time > 0.0 else 1.0) * (1.25 if delivery else 1.)
 
 
 func dur() -> float:
@@ -168,7 +171,7 @@ func dur() -> float:
 
 
 func rng() -> float:
-	return Run.mult("ability_range")
+	return Run.mult("ability_range") * (1.2 if Run.chip_set(19,2) and player and player.sets.still>=1. else 1.)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -204,6 +207,9 @@ func _physics_process(delta: float) -> void:
 	if player.debuffs.has("slow_dash"):
 		rate /= player.debuff_strength["slow_dash"]
 	var aug_rate := rate * (1.1 if "charged" in Run.mutation_perks else 1.)
+	if player.get("sets") and player.sets.enabled:
+		if player.sets.active("snack3"): aug_rate *= 1.4
+		if player.sets.stand>0.: aug_rate *= 3.
 	if overdrive_time > 0.0:
 		overdrive_time -= delta
 		aug_rate *= 3.0                  # Neural Overdrive
@@ -264,6 +270,9 @@ func use(i: int) -> void:
 			player._say("NO LANDING", "orange")
 			return
 	player.motion.cast(id,ChipDB.COLORS[a.color])
+	if player.get("sets"):
+		player.sets.casting = player.sets.extra_area
+		player.sets.extra_area = false
 	Run.augments_used += 1
 	charges[i] -= 1
 	if cd_left[i] <= 0.0:
@@ -288,9 +297,12 @@ func use(i: int) -> void:
 	if "copy_paste" in Run.gold:
 		_repeat(id,1.,.5)
 	# Only a committed augment use counts. Automatic repeats bypass use().
+	if player.get("sets"):
+		player.sets.casting = false
+		if player.sets.enabled: player.sets.augment(id)
 	if Run.has("stem_cells") and _clock + 0.000001 >= _stem_cells_ready_at:
 		_stem_cells_ready_at = _clock + 5.0
-		player.heal(player.max_health * Run.power("stem_cells"))
+		player.heal(player.max_health * Run.power("stem_cells") * _healing_bonus())
 	if id != "neural_echo" and id != "reboot_aug" and id != "deja_vu":
 		last_id = id
 	if Run.syn("purple", 2):
@@ -367,6 +379,7 @@ func _info() -> Dictionary:
 
 ## Where the mouse points, on the floor.
 func mouse_floor() -> Vector2:
+	if _drone_target.is_finite(): return _drone_target
 	return player.aim_point() + Vector2(0, 80.0 + player.height)
 
 
@@ -431,6 +444,25 @@ func _world() -> Node:
 
 # ---------------------------------------------------------------- the augments
 
+func _healing_bonus() -> float:
+	return 1.15 if Run.chip_set(28,2) else 1.
+
+
+# Autonomous casts must not dash the rider, spend charges or count as inputs.
+func drone_cast(id: String,target) -> void:
+	_drone_target = target.global_position
+	if id in ["kinetic_slam","afterimage_aug"]:
+		var info := _info()
+		info.source = id
+		Explosion.blast(_world(),_drone_target,200.*area_mult(),damage_for(id)*.5,LIGHT_TINT.orange,info)
+	elif id=="execution":
+		player.sets.deal(target,damage_for(id)*.5,20)
+		CastFX.play(_world(),id,_drone_target-Vector2.DOWN*(104.+target.height))
+	else:
+		_activate(id,.5,target)
+	_drone_target = Vector2.INF
+
+
 func _activate(id: String, eff: float, target) -> void:
 	if id in ["spectral_pulse","life_drain","contagion","repulsion","singularity","neural_hijack",
 			"kinetic_slam","rupture","bullet_storm","deathmark","ricochet_array","execution"] and player.has_method("terrain_attack"):
@@ -467,7 +499,7 @@ func _activate(id: String, eff: float, target) -> void:
 			match col:
 				"blue": p.add_overshield(30.0 * eff, 6.0)
 				"purple": reduce_all(2.0)
-				"green": p.heal(15.0 * eff)
+				"green": p.heal(15.0 * eff * _healing_bonus())
 				"pink":
 					for n in get_tree().get_nodes_in_group("npc"):
 						if n.get("dead") != true and n.global_position.distance_to(p.global_position) < r:
@@ -486,7 +518,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p._say("FALSE REALITY", "pink")
 		# ---- green
 		"cellular_repair":
-			p.add_hot(p.max_health * 0.3 * eff, 6.0)
+			p.add_hot(p.max_health * 0.3 * eff * _healing_bonus(), 6.0)
 			p.statuses.clear()
 			p._say("CELLULAR REPAIR", "green")
 		"life_drain":
@@ -616,7 +648,7 @@ func _activate(id: String, eff: float, target) -> void:
 			p.storm_time = 5.0 * dur() * eff
 			p._say("BULLET STORM", "red")
 		"deathmark":
-			target.deathmark_timer = 8.0 * dur()
+			target.deathmark_timer = maxf(target.deathmark_timer,8.0 * dur() * eff)
 			StatusFX.attach(target, id)
 			p._say("DEATHMARK", "red")
 		"ricochet_array":
@@ -804,6 +836,8 @@ func use_equipment() -> void:
 	player.sfx.cast(id)
 	Run.augments_used += 1
 	charges[EQ] -= 1
+	if Run.chip_set(20,2):
+		for j in filled(): _reduce(j,1.)
 	if cd_left[EQ] <= 0.0:
 		cd_left[EQ] = length(EQ)
 	var p = player

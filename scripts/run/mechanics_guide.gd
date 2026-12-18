@@ -3,6 +3,7 @@ const Metro = preload("res://scripts/metro_ui.gd")
 signal closed
 
 const Data = preload("res://scripts/run/mechanics_data.gd")
+const SetArt = preload("res://scripts/run/set_art.gd")
 const Art = preload("res://scripts/run/choice_art.gd")
 const PINK := Color("ff5ea3")
 const MINT := Color("62ebdf")
@@ -79,6 +80,8 @@ func _button(value: String) -> Button:
 
 func _ready():
 	catalog = Data.catalog()
+	if live:
+		catalog[Data.SET_TAB].sort_custom(func(a,b): return Run.set_counts.get(a.number,0)>Run.set_counts.get(b.number,0))
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color("090618fa")
@@ -91,10 +94,10 @@ func _ready():
 	_place(self,back,Rect2(1510,38,310,62))
 	back.pressed.connect(func(): closed.emit())
 	var tab_x := 100.
-	var widths := [173,145,128,118,154,162,173,213,164,120,164]
+	var widths := [164,137,119,111,146,154,165,205,154,112,152,110]
 	for i in Data.Categories.size():
 		var tab := _button("  "+Data.Categories[i].to_upper())
-		Metro.button(tab,i,12 if i in [0,4,5,6,7,8,10] else 13)
+		Metro.button(tab,i%11,11 if i in [0,4,5,6,7,8,10] else 12)
 		_place(self,tab,Rect2(tab_x,132,widths[i]-12,69))
 		tab_x += widths[i]
 		tab.pressed.connect(_switch.bind(i))
@@ -142,6 +145,7 @@ func _prestiges(hero: String):
 
 
 func _input(event: InputEvent):
+	if not is_visible_in_tree() or is_queued_for_deletion(): return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		closed.emit()
@@ -192,6 +196,8 @@ func _filter(value: String):
 		if not value.strip_edges().is_empty() and words.findn(value.strip_edges()) < 0:
 			continue
 		var caption: String = row.caption if category==7 and row.id in ["microchips","workbench"] else row.name
+		if category==Data.SET_TAB:
+			caption = "     "+caption+("   ·   %d/3" % Run.set_counts.get(row.number,0) if live else "")
 		if category==Data.SYNERGY_TAB:
 			caption = row.id.to_upper()+"    /    "+row.spectrum.sub if not live else "%s    /    %d %s" % [row.id.to_upper(),Run.synergy_points(row.id),"point" if Run.synergy_points(row.id)==1 else "points"]
 		var b := _button(("        " if category==Data.SYNERGY_TAB else "      ")+caption)
@@ -208,7 +214,10 @@ func _filter(value: String):
 			var normal := _tint(row)
 			b.mouse_entered.connect(func(): cost.add_theme_color_override("font_color",Metro.INK))
 			b.mouse_exited.connect(func(): cost.add_theme_color_override("font_color",Metro.INK if b.get_index()==index else normal))
-		if category==Data.SYNERGY_TAB:
+		if category==Data.SET_TAB:
+			var number: int = row.number
+			b.draw.connect(func():SetArt.emblem(b,Vector2(30,30),number,21.))
+		elif category==Data.SYNERGY_TAB:
 			var hue := _tint(row)
 			b.draw.connect(func(): Metro.stop(b,Vector2(19,42),hue,10))
 		else:
@@ -244,6 +253,9 @@ func _select(i: int):
 	if category==7:
 		selected.get_child(0).add_theme_color_override("font_color",Metro.INK)
 	selected.add_theme_stylebox_override("normal",_style(Metro.PINK,Metro.PINK))
+	if category==Data.SET_TAB:
+		_set_detail(row)
+		return
 	if category==Data.SYNERGY_TAB:
 		_synergy_detail(row,tint)
 		return
@@ -464,6 +476,40 @@ func _event_icon(stage: Control, id: String, tint: Color):
 		for x in 11:
 			if EVENT_ICONS[id][y] & (1<<(10-x)):
 				stage.draw_rect(Rect2(center+Vector2(x-5,y-5)*13-Vector2(6,6),Vector2(12,12)),tint.lerp(WHITE,.45-y*.04))
+
+
+func _set_detail(row: Dictionary):
+	var n: int = row.number
+	var recipe: Array = Run.Sets.ALL[n]
+	var count: int = Run.set_counts.get(n,0) if live else 0
+	var col: Color = row.tint
+	var crest := _panel(detail,Rect2(36,32,200,180),Color("100d20"),LINE)
+	crest.draw.connect(func():SetArt.emblem(crest,Vector2(100,90),n,81.))
+	_label(detail,"SET %02d     /     %s"%[n,row.tag.to_upper()],Rect2(269,40,850,35),20,col)
+	_label(detail,row.name.to_upper(),Rect2(266,79,857,72),44,WHITE)
+	_label(detail,("%d / 3 INSTALLED"%count if count<3 else "SET COMPLETE") if live else "Collect three different chips in a single run.",Rect2(269,154,850,45),23,MINT)
+	for i in 3:
+		var id: String = recipe[1][i]
+		var data: Dictionary = Run.ChipDB.get_chip(id)
+		var active: bool = live and Run.has(id)
+		var hue := Run.ChipDB.ink(data.color)
+		var tile := _panel(detail,Rect2(36+i*371,242,355,173),Color("100d20"),hue if active else LINE)
+		tile.draw.connect(func():SetArt.chip(tile,id,Vector2(49,56),31.))
+		_label(tile,"INSTALLED" if active else (data.color.to_upper() if not live else "MISSING"),Rect2(102,17,238,34),16,MINT if active else SOFT)
+		var title: String = Run.chip_details(id).name if live else data.name
+		var px := mini(22,int(230./maxf(1.,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x)*22))
+		_label(tile,title,Rect2(102,52,238,35),px,hue)
+		var btn := _button("  VIEW CHIP")
+		_place(tile,btn,Rect2(17,105,321,48))
+		btn.pressed.connect(_show_item.bind(id,3))
+	for i in 2:
+		var ink := MINT if count>=2+i else col
+		_label(detail,["2 / 3    PAIR BONUS","3 / 3    SET PASSIVE"][i]+("     •    ACTIVE" if count>=2+i else ""),Rect2(42,440+i*105,1040,43),21,ink)
+		if i==0: _label(detail,recipe[2],Rect2(42,488,1070,42),23,WHITE)
+	var body := RichTextLabel.new()
+	body.add_theme_font_size_override("normal_font_size",23)
+	body.text = Run.Sets.effect(n,Run.character) if live or n!=14 else "\n".join(Run.Sets.SIGNATURE.values())
+	_place(detail,body,Rect2(42,593,1088,161))
 
 
 func _synergy_detail(row: Dictionary, tint: Color):

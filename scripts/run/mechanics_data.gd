@@ -6,7 +6,8 @@ const Chips = preload("res://scripts/run/chip_db.gd")
 const Augments = preload("res://scripts/run/augment_db.gd")
 const Equipment = preload("res://scripts/run/equipment_db.gd")
 const Difficulty = preload("res://scripts/run/difficulty.gd")
-const Categories := ["Characters", "Enemies", "Lights", "Chips", "Augments", "Equipment", "City Events", "Special Terrain", "Synergies", "Rooms", "Districts"]
+const Categories := ["Characters", "Enemies", "Lights", "Chips", "Augments", "Equipment", "City Events", "Special Terrain", "Synergies", "Rooms", "Districts", "Sets"]
+const SET_TAB := 11
 const Rooms = preload("res://scripts/run/secret_rooms.gd")
 const SYNERGY_TAB := 8
 const CityEvents = preload("res://scripts/run/city_events.gd")
@@ -190,7 +191,19 @@ static func catalog() -> Array:
 		chips.append({"id":id,"name":item[0].to_upper(),"tag":"Legendary gold","color":"gold","tint":Run.Gold.COLOR,"desc":item[2]})
 	var abilities := _rider_items(Augments.BY_RIDER,Augments.get_aug)
 	var gadgets := _rider_items(Equipment.STARTERS,Equipment.get_eq)
-	return [heroes,foes,lights,chips,abilities,gadgets,event_entries(city_chance()),terrain_entries(),synergy_entries(),journal_entries(),district_entries()]
+	return [heroes,foes,lights,chips,abilities,gadgets,event_entries(city_chance()),terrain_entries(),synergy_entries(),journal_entries(),district_entries(),set_entries()]
+
+
+static func set_entries() -> Array:
+	var rows := []
+	for n in Run.Sets.ALL:
+		var data: Array = Run.Sets.ALL[n]
+		var names: Array = data[1].map(func(id): return Chips.get_chip(id).name)
+		if n==14: names.append_array(Run.Sets.SIGNATURE.values())
+		rows.append({"id":str(n),"number":n,"name":data[0],"tag":Run.Sets.category(n),
+			"desc":" ".join(names)+" "+data[2]+" "+data[3]+" "+" ".join(Run.Sets.hues(n)),
+			"tint":preload("res://scripts/run/set_art.gd").colors(n)[0]})
+	return rows
 
 
 static func _rider_items(kits: Dictionary, lookup: Callable) -> Array:

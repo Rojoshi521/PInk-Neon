@@ -92,7 +92,8 @@ func _process(delta: float) -> void:
 		return
 	var d := p.global_position - global_position
 	d.y *= 2.0                      # the floor is squashed: measure in floor distance
-	if d.length() > pickup_radius or absf(p.height - lift) >= 40.0:
+	var reach := pickup_radius*(1.4 if p.get("sets") and p.sets.pair(23) else 1.)
+	if d.length() > reach or absf(p.height - lift) >= 40.0:
 		return
 	var message: String = p.apply_buff(kind, true)
 	if message == "":

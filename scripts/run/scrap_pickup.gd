@@ -15,6 +15,7 @@ var phase := 0.0
 
 static func drop_for(npc: Node2D, actor: Node2D, economy: bool, extra := 0) -> void:
 	var bonus := 15 if Run.has("wanted") and npc.get("is_elite") == true else 0
+	if Run.chip_set(36,2) and npc.get("is_elite")==true: bonus += 10
 	if npc.get("bonus_scrap") != null:
 		bonus += int(npc.bonus_scrap)
 	if not economy and bonus == 0:
@@ -108,7 +109,7 @@ func _process(delta: float) -> void:
 	if distance<=COLLECT_RADIUS:
 		queue_free()
 		_credit(player,value)
-	elif distance<=PULL_RADIUS*(1.75 if "gravity" in Run.mutation_perks else 1.):
+	elif distance<=PULL_RADIUS*(1.75 if "gravity" in Run.mutation_perks else 1.)*(1.4 if Run.chip_set(23,2) else 1.):
 		global_position += offset*minf(1.,1250.*delta/distance)
 
 

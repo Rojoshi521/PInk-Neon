@@ -36,6 +36,9 @@ func blast_hit(center: Vector2, radius: float, lift: float, amount: float, playe
 func hit(amount: float, _point: Vector2, _dir: Vector2, info := {}) -> void:
 	if durability <= 0 or amount <= 0:
 		return
+	if info.get("player",false):
+		var rider = get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets") and rider.sets.pair(32): amount *= 2.
 	durability -= amount
 	if durability > 0:
 		var street := get_tree().get_first_node_in_group("street_terrain")

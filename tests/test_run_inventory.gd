@@ -38,6 +38,14 @@ func _run():
 	if DisplayServer.get_name() != "headless":
 		for k in 5: await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_jpg("res://tests/results/loadout.jpg",.96)
+	for button in inv.panel.get_children():
+		if button is Button and button.text.contains("SETS"):
+			button.pressed.emit()
+			break
+	assert(inv.synergies and inv.synergies.category==inv.synergies.Data.SET_TAB)
+	assert(inv.synergies.entries.size()==36 and inv.synergies.entries[0].number==20)
+	_key(KEY_ESCAPE)
+	assert(not inv.synergies and paused)
 	_key(KEY_ESCAPE)
 	assert(not paused)
 	_key(KEY_TAB)

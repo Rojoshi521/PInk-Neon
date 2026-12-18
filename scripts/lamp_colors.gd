@@ -383,6 +383,8 @@ const Sparks = preload("res://scripts/effects/sparks.gd")
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if destroyed or damage <= 0.:
 		return
+	var rider = get_tree().get_first_node_in_group("player") if info.get("player",false) else null
+	if rider and rider.get("sets") and rider.sets.pair(32): damage *= 2.
 	_hp -= damage
 	if _hp > 0.0:
 		return
@@ -392,6 +394,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	s.color = LIGHT.get(colour, Color.WHITE)
 	s.count = 16
 	get_parent().add_child(s)
+	if not decorative and rider and rider.get("sets"): rider.sets.breaking(self)
 	destroyed = true
 	if _tween: _tween.kill()
 	_set_power(0.)

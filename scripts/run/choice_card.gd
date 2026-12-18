@@ -19,6 +19,12 @@ var panel := Control.new()
 var hover := false
 var progress := 0.0
 var lift := 0.0
+var recipes := []
+var spin := 0.
+var projected := 0
+var recipe_index := 0
+var completion := false
+const SetArt = preload("res://scripts/run/set_art.gd")
 
 
 func setup(number: int, category: String, item: Dictionary, key: String, dimensions: Vector2, target := false) -> void:
@@ -34,7 +40,7 @@ func setup(number: int, category: String, item: Dictionary, key: String, dimensi
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	mouse_entered.connect(MenuAudio.hover)
 	mouse_entered.connect(func(): hover = true)
-	mouse_exited.connect(func(): hover = false)
+	mouse_exited.connect(func(): hover = false; recipe_index = 0)
 	panel.size = size
 	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	panel.modulate.a = 0
@@ -42,6 +48,13 @@ func setup(number: int, category: String, item: Dictionary, key: String, dimensi
 	add_child(panel)
 	portrait = Art.new()
 	var side := 212.0 if compact else (222.0 if kind == "chip" else 258.0)
+	if kind=="chip" and data.has("id"):
+		recipes = Run.Sets.matching(data.id,Run.set_counts)
+		if recipes:
+			var owned: int = Run.set_counts.get(recipes[0],0)
+			projected = owned+int(not Run.has(data.id))
+			completion = projected==3 and owned==2
+			if owned: side = 176.
 	portrait.setup(kind, data, side)
 	portrait.position = Vector2((size.x - side) * .5, 57)
 	panel.add_child(portrait)
@@ -54,6 +67,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	spin += delta
+	if recipes and projected>=2: panel.queue_redraw()
 	var target := 1.0 if hover else 0.0
 	if progress >= 1.0 and lift == target:
 		return
@@ -142,6 +157,20 @@ func _paint() -> void:
 			_text(font, _synergy(), edge - 30, 17, accent)
 		else:
 			_text(font, "%s   /   %ds CD   /   +1 %s" % [key_label, int(data.cd), String(data.color).to_upper()], edge - 30, 18, accent)
+	if recipes and Run.set_counts.has(recipes[0]):
+		var n: int = recipes[0]
+		var tint: Color = SetArt.GOLD if completion else SetArt.colors(n)[0]
+		var width := 2.2+1.2*sin(spin*4.)
+		if projected>=2:
+			panel.draw_polyline(shell,Color(tint,.8),width+1.,true)
+			if completion:
+				var f := fmod(spin*.56,1.)
+				for i in 4: panel.draw_line(shell[i].lerp(shell[i+1],f),shell[i].lerp(shell[i+1],minf(1.,f+.25)),Color.WHITE,4.,true)
+		var y := edge-(79. if not data.has("bad") else 37.)
+		panel.draw_rect(Rect2(14,y-22,size.x-28,43),Color(tint,.12))
+		SetArt.emblem(panel,Vector2(43,y),n,19,spin)
+		var prefix := "COMPLETE   " if completion else ("ACTIVE   " if projected==3 else "")
+		_text(font,"%s%s   %d/3"%[prefix,Run.Sets.ALL[n][0].to_upper(),projected],y+6,16,tint,mid+19,size.x-100)
 
 
 func _synergy() -> String:

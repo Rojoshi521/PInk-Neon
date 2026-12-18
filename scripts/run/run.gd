@@ -256,6 +256,14 @@ var damage_total := 0.
 var environment_damage := 0.
 var environment_kills := 0
 var mutation_perks := {}
+const Sets = preload("res://scripts/run/chip_sets.gd")
+var set_counts := {}
+var set_missing := {}
+var death_wish_used := false
+var hunt_due := 0
+var hunter_wins := 0
+var set_run := 0
+signal set_completed(number: int)
 var damage_closed := false
 const EQUIPMENT_DAMAGE := {"rail":"rail_cannon","turret":"sentry_turret","nanite":"nanite_canister","explosive":"seeker_drone"}
 const DAMAGE_LABELS := {"echo":"Double Exposure","flash":"Flash Point","melee":"Impact Dash",
@@ -334,6 +342,12 @@ func equip_augment(slot: int, id: String) -> void:
 
 
 func new_run(hero := "", focus := "") -> void:
+	set_run += 1
+	death_wish_used = false
+	hunt_due = 0
+	hunter_wins = 0
+	set_counts.clear()
+	set_missing.clear()
 	mutation_perks.clear()
 	mastery.save()
 	prestige = ""
@@ -594,6 +608,10 @@ func mult(stat: String) -> float:
 	return maxf(0.05, 1.0 + add(stat))
 
 
+func chip_set(n: int, needed := 3) -> bool:
+	return set_counts.get(n,0)>=needed
+
+
 func _rebuild() -> void:
 	_mods.clear()
 	_copies.clear()
@@ -612,6 +630,15 @@ func _rebuild() -> void:
 				continue
 			_mods[k] = _mods.get(k, 0.0) + float(c.mods[k]) * copies(id)
 	# Saved selections only contribute once the current loadout is confirmed.
+	var old_sets := set_counts
+	set_counts = Sets.progress(_copies)
+	set_missing = {}
+	for n in set_counts:
+		if set_counts[n]==2:
+			for id in Sets.ALL[n][1]:
+				if not has(id): set_missing[id] = true
+	if not chip_set(36): hunt_due = 0
+	elif hunt_due==0: hunt_due = round_num+5
 	_gear_color = ""
 	_augment_points.clear()
 	if loadout_done:
@@ -634,6 +661,8 @@ func _rebuild() -> void:
 		for stat in bonuses:
 			_mods[stat] = _mods.get(stat,0.) + PrestigeDB.bonus(prestige,stat,transcendent)
 	chips_changed.emit()
+	for n in set_counts:
+		if chip_set(n) and old_sets.get(n,0)<3: set_completed.emit(n)
 
 
 ## How many chips of this colour you have.
@@ -732,6 +761,16 @@ func roll_chips(count: int) -> Array:
 			order[id] = true
 		normal = order.keys()
 	corrupted.shuffle()
+	# One extra chance per missing final piece, independent of color focus.
+	# Move the winner forward within its pool without changing corruption odds.
+	for pool in [normal,corrupted]:
+		if not pool or not set_missing: continue
+		var eligible: Array = pool.filter(func(id):return id in set_missing)
+		if eligible and randf()<float(eligible.size())/(pool.size()+eligible.size()):
+			var id: String = eligible.pick_random()
+			pool.erase(id)
+			if is_same(pool,corrupted): pool.push_back(id)
+			else: pool.push_front(id)
 	var picked := []
 	for i in count:
 		if not corrupted.is_empty() and (randf() < 0.12 or normal.is_empty()):

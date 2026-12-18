@@ -320,6 +320,11 @@ func deal(actor, kind: String, power: float, chain: Dictionary, dir := Vector2.Z
 
 
 func burst(pos: Vector2,lift: float,kind: String,radius: float,damage: float,chain: Dictionary):
+	if chain.get("credit",false) and street.is_inside_tree():
+		var rider = street.get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets") and rider.sets.pair(10):
+			radius *= 1.15
+			damage *= rider.sets.reaction_mult()
 	flash(pos,lift,kind,radius)
 	for actor in targets():
 		if within(actor,pos,lift,radius):

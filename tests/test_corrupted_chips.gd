@@ -137,11 +137,12 @@ func _wanted() -> void:
 	run.new_run()
 
 
-func _live(path: String, director_name: String) -> void:
+func _live(path: String, director_name: String, pair_bonus := true) -> void:
 	run.new_run()
 	run.augments = ["spectral_pulse"]
 	run.loadout_done = true
-	run.add_chips(["wanted", "high_roller"])
+	run.add_chip("wanted")
+	if pair_bonus: run.add_chip("high_roller")
 	var level = load(path).instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -166,11 +167,13 @@ func _live(path: String, director_name: String) -> void:
 	var pickup = load("res://scripts/run/scrap_pickup.gd")
 	var drops: Array = level.get_children().filter(func(n): return n.get_script() == pickup)
 	var amount := 20 if cell else 15
+	if pair_bonus: amount += 10 # Public Enemy, two different pieces.
 	_check(drops.size() == 1 and drops[0].value == amount, "Wanted bonus drop in " + director_name)
 	actor.global_position = elite.global_position
 	await process_frame
 	await process_frame
 	_check(run.scrap == before + amount, "Collecting Wanted bonus in " + director_name)
+	if not pair_bonus: run.add_chip("high_roller")
 	if cell:
 		run.round_num = 2 # First city chip chest.
 	for n in director.alive.duplicate():
@@ -212,6 +215,8 @@ func _run() -> void:
 	world.free()
 	await process_frame
 	await _live("res://scenes/levels/cell_run.tscn", "CellDirector")
+	await _live("res://scenes/levels/cell_run.tscn", "CellDirector", false)
 	await _live("res://scenes/levels/alley.tscn", "RoundDirector")
+	await _live("res://scenes/levels/alley.tscn", "RoundDirector", false)
 	print("Corrupted chips: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures or checks < 70 else 0)

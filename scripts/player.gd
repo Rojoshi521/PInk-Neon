@@ -168,6 +168,7 @@ var dash_cooldown_timer := 0.0
 var dash_direction := Vector2.ZERO
 var trail_timer := 0.0
 var flow := preload("res://scripts/neon_flow.gd").new()
+@onready var sets := preload("res://scripts/run/set_effects.gd").new()
 @onready var flow_fx := preload("res://scripts/effects/flow_trail.gd").new()
 const SLIDE_TIME := .38
 var slide_left := 0.
@@ -399,6 +400,7 @@ func _ready() -> void:
 	abilities.name = "Abilities"
 	abilities.player = self
 	add_child(abilities)
+	add_child(sets)
 	var inventory := preload("res://scripts/run/run_inventory.gd").new()
 	inventory.name = "RunInventory"
 	inventory.abilities = abilities
@@ -412,6 +414,7 @@ func _wear(hero: String):
 
 func _apply_character() -> void:
 	flow.reset()
+	if sets.is_node_ready(): sets.sync()
 	_wear(Run.character)
 	# The player already exists when the run's character picker opens.
 	# New scenes (including later rounds) also need the selected frames.
@@ -500,6 +503,7 @@ func _physics_process(delta: float) -> void:
 
 	motion.brake(input_dir,velocity,sprint_speed)
 	_update_run(delta, crouching)
+	if sets.enabled: sets.motion(delta,sprinting and not _vaulting,input_dir)
 	if _vaulting:
 		if state == "wall":
 			update_facing(dash_direction)
@@ -541,6 +545,7 @@ func _physics_process(delta: float) -> void:
 			target_speed = crouch_speed
 		elif sprinting:
 			target_speed = sprint_speed
+			if sets.pair(17): target_speed *= 1.15
 		elif aiming_down:
 			target_speed = walk_speed * (1.0 - 3.0 * Run.power("strafe") if Run.has("strafe") else aim_move_speed)
 		target_speed *= _speed_mods(input_dir)
@@ -839,6 +844,7 @@ func update_shooting(delta: float) -> void:
 		if reload_timer <= 0.0:
 			ammo[weapon()] = mag_size(weapon())
 			sfx.cue("loaded")
+			sets.reload_done()
 	elif not trio.specialized() and Input.is_action_just_pressed("reload") and ammo.get(weapon(), 0) < mag_size(weapon()):
 		start_reload()
 
@@ -856,6 +862,7 @@ func update_shooting(delta: float) -> void:
 		current_spread = Run.CLAMP_ARC * 0.5
 	elif trio.hero == "swarm":
 		current_spread = 18.0 if aiming_down else 28.0
+	if sets.pair(7) and velocity.length_squared()>25. and trio.hero!="hotwire": current_spread *= .75
 
 	if not can_shoot() or reload_timer > 0.0:
 		return
@@ -971,6 +978,7 @@ func fire(stats: Dictionary) -> void:
 	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
 	var w := weapon()
+	if sets.enabled: fire_timer /= sets.rate()
 	if trio.specialized():
 		fire_timer /= trio.rate()
 		if trio.hero == "hotwire":
@@ -1009,7 +1017,9 @@ func fire(stats: Dictionary) -> void:
 
 	var rate: float = path.rate
 	_spawn_bullet(dir, stats, shot_mult, muzzle_global, start_height, rate, sure_hit)
-	gold_fx.attack(dir,stats.damage*Run.mult("dmg")*shot_mult*weapon_damage_mult())
+	var attack_power: float = stats.damage*Run.mult("dmg")*shot_mult*weapon_damage_mult()
+	if sets.enabled: sets.fired(dir,attack_power)
+	gold_fx.attack(dir,attack_power)
 	if (passives.primed and Run.skill("showdown")) or (trio.combo >= 5 and Run.skill("multiball")):
 		for offset in [-.14,.14]:
 			_spawn_bullet(dir.rotated(offset),stats,shot_mult*.6,muzzle_global,start_height,rate,sure_hit)
@@ -1101,6 +1111,7 @@ func start_dash(input_dir: Vector2, kind := "Dash") -> void:
 	_dash_origin = global_position
 	_flow_hits.clear()
 	flow.begin_dash()
+	if sets.enabled: sets.dash()
 	_dash_clear = global_position
 	_dash_deck = on_piece
 	sfx.cue("dash_" + Run.character,.06)
@@ -1124,6 +1135,7 @@ func start_dash(input_dir: Vector2, kind := "Dash") -> void:
 		trio.cooling = 2.*Run.mult("mag")
 	dash_timer = dash_time * (1.45 if terrain_kind=="ice" else 1.)
 	if "frozen" in Run.mutation_perks: dash_timer *= 1.15
+	if not in_light and sets.pair(11): dash_timer *= 1.15
 	motion.dash_restart = true
 	dash_charges -= 1
 	if dash_charge_timer <= 0.0:
@@ -1170,11 +1182,12 @@ func _end_dash() -> void:
 	if _ghosting:
 		_ghosting = false
 		for n in get_tree().get_nodes_in_group("npc"):
-			remove_collision_exception_with(n)
+			if n not in sets.ghosted: remove_collision_exception_with(n)
 
 
 # Impact Dash: enemies he dashes through take a hit.
 func _update_dash_hits() -> void:
+	if sets.full(32): sets.charge_terrain()
 	var discharge := Run.syn("orange", 3)
 	# orange Major: the dash leaves a damaging trail
 	if discharge:
@@ -1202,6 +1215,7 @@ func _update_dash_hits() -> void:
 				n.hit(_phase_damage, n.global_position - Vector2(0, 100), dash_direction, {"player": true, "ability": true, "kind": "ability", "source": "phase_dash", "dash": true})
 			if n.has_method("stagger"):
 				n.stagger(0.6 if discharge else 0.4, dash_direction * 260.0)
+			if sets.enabled: sets.dashed(n)
 
 
 func update_facing(input_dir: Vector2) -> void:
@@ -1354,6 +1368,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if invulnerable > 0.0:
 		if dash_timer>0. and damage>0. and kind in ["bullet","melee","beam","explosive"] and not info.get("player",false):
 			flow.dodge()
+			sets.dodge()
 		if dash_timer > 0.0 and kind == "bullet" and not info.get("player", false):
 			passives.dodge(direction)
 		return
@@ -1375,6 +1390,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if damage > 0:
 		Run.hits_taken += 1
 		flow.hurt()
+		sets.wounded()
 		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	var source = info.get("attacker")
 	var origin: String = info.get("source_name","")
@@ -1412,6 +1428,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		shield -= s2
 		var spill := damage - s2
 		damage = reserves.on_damage(self, spill)
+		if shield<=0.: sets.broken()
 		if spill > damage:
 			circuit_breaker_triggered.emit(spill - damage, origin)
 		soaked += s2
@@ -1445,14 +1462,17 @@ signal elevator_motion(feet: Vector2)
 func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null, origin := "Unknown") -> void:
 	var before := health
 	health = maxf(health - damage, 0.0)
+	if sets.stand>0.: health = 1.
 	if health < before and not big:
 		Run.hits_taken += 1
 		flow.hurt()
+		sets.wounded()
 		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
 	if rebirth_time > 0.0:
 		health = maxf(health, 1.0)        # green Ascension: can't die during Rebirth
 	damage_source_recorded.emit(before - health, kind, origin)
 	health_lost.emit(before - health, kind, attacker)
+	sets.hit_health()
 	if big:
 		blink_timer = hit_blink_time
 		shake_timer = hit_shake_time
@@ -1495,13 +1515,15 @@ func _fatal() -> void:
 		invulnerable = 1.0
 		_say("LIFE SUPPORT", "green")
 		return
-	if not gold_fx.rewind() and not trio.revive():
+	if not gold_fx.rewind() and not trio.revive() and not sets.fatal():
 		_go_down()
 
 
 ## How much of a hit gets through, from chips and armor (1 = all of it).
 func _incoming_mult(kind: String) -> float:
 	var m := Run.mult("dmg_taken")
+	if sets.pair(21) and velocity.length_squared()<25.: m *= .85
+	if sets.cores.has(0): m *= .75
 	if "military" in Run.mutation_perks: m *= .9
 	if passives.lone and Run.skill("duel_guard"):
 		m *= .8
@@ -1574,11 +1596,14 @@ func _healing_rate() -> float:
 
 ## Biological Overflow converts healing past full into bonus health.
 func heal(amount: float) -> void:
+	if sets.stand>0.: return
+	if in_light and sets.pair(9): amount *= 1.15
 	if dead or amount <= 0.0:
 		return
 	amount *= Run.mult("heal_recv") * _healing_rate()
 	var room := max_health - health
 	health = minf(max_health, health + amount)
+	if amount>room: sets.overflow(amount-room)
 	if amount > room and Run.syn("green", 3):
 		overheal = minf(overheal + (amount - room), max_health * 0.5)
 	# green Ascension: healing fills the Rebirth reserve
@@ -1598,7 +1623,7 @@ func restore_shield(amount: float) -> void:
 	var before := shield
 	shield = minf(maximum, shield + amount)
 	reserves.check_rearm(self)
-	if Run.has("symbiosis"):
+	if Run.has("symbiosis") and not sets.converting:
 		_symbiosis_charge += shield - before
 		# Keep partial progress across hits and tolerate fractional regen ticks.
 		var batches := floori((_symbiosis_charge + 0.000001) / 10.0)
@@ -1606,6 +1631,7 @@ func restore_shield(amount: float) -> void:
 			_symbiosis_charge = maxf(0.0, _symbiosis_charge - 10.0 * batches)
 			heal(Run.power("symbiosis") * batches)
 	if shield >= maximum:
+		if sets.full(22): sets.return_fire()
 		reserves.on_refill(self)
 
 
@@ -1911,12 +1937,21 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	var hit_info := {"player": true, "kind": "bullet", "weapon": weapon()}
 	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
 	var crit_margin: float = randf() - (crit_chance + Run.add("crit") + flow.CRIT[flow.rank])
+	if sets.enabled: crit_margin -= sets.crit_bonus()
 	if not in_light and "blackout" in Run.mutation_perks: crit_margin -= .2
 	var crit := sure_hit or crit_margin < (.15 if passives.lone and Run.skill("stalker") else 0.)
 	if crit:
 		dmg *= crit_multiplier * Run.mult("crit_dmg")
 	hit_info.crit = crit
 	hit_info.crit_margin = crit_margin
+	if sets.full(15): hit_info.set_aim = aim_point()
+	if sets.infusion: hit_info.infusion = sets.infusion
+	if sets.ready_rail:
+		sets.ready_rail = false
+		var rail = sets.launch(global_position,height,dir,dmg*3.,7)
+		rail.info.merge(hit_info)
+		rail.height_rate = rate
+		return
 	if trio.hero == "hotwire":
 		trio.sweep(dir, dmg, hit_info)
 		return
@@ -1939,6 +1974,8 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	elif trio.hero == "highscore":
 		bullet.info.pixel = true
 	bullet.pierce = 99 if onslaught_time > 0.0 else 0
+	if sets.infusion: bullet.color = Run.ChipDB.ink(sets.infusion)
+	if sets.infusion=="orange": bullet.pierce = maxi(bullet.pierce,3)
 	if (passives.quickdraw > 0 and weapon() == "pistol" and Run.skill("fan_fire")) or (aiming_down and Run.skill("long_shot")) or (passives.lone and Run.skill("last_stand")) or Run.skill("piercing_sting"):
 		bullet.pierce += 1
 	bullet.ricochet = Run.power("ricochet")
@@ -1953,6 +1990,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 func weapon_damage_mult() -> float:
 	var m := (1.0 + Run.power("momentum") * _momentum) * (1.0 + surge_amt)
 	m *= flow.POWER[flow.rank]
+	if sets.enabled: m *= sets.weapon_power()
 	if trio.hero == "highscore":
 		m *= (1.0 + trio.bonus() * .01) * (1.35 if trio.boost == "DAMAGE" else 1.0)
 	if not in_light:
@@ -1969,6 +2007,7 @@ func weapon_damage_mult() -> float:
 # Movement speed from chips and buffs.
 func _speed_mods(input_dir: Vector2) -> float:
 	var m: float = Run.mult("move") * (1.15 if Run.sky_bonus else 1.) * flow.SPEED[flow.rank]
+	if sets.enabled: m *= sets.speed()
 	if (passives.lone and Run.skill("hunter")) or (trio.heat >= 5 and Run.skill("momentum")):
 		m *= 1.15
 	if trio.boost == "SPEED":
@@ -1997,7 +2036,7 @@ func _speed_mods(input_dir: Vector2) -> float:
 		m *= 1.6                            # Velocity
 	if thrust_time > 0.0:
 		m *= 1.5                            # Thruster Pack
-	if _fire_slow > 0.0 and phantom_time <= 0.0 and velocity_time <= 0.0:
+	if _fire_slow > 0.0 and phantom_time <= 0.0 and velocity_time <= 0.0 and not sets.pair(18):
 		m *= 1.0 - Run.power("strafe") if Run.has("strafe") else 0.82
 	if Run.syn("orange", 2):
 		m *= 1.0 + 0.25 * _engine          # orange Advanced: Momentum Engine
@@ -2045,8 +2084,10 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		for l in get_tree().get_nodes_in_group("light_fixture"):
 			if l.is_lit() and l.covers(global_position, height):
 				in_light = true
+				if sets.enabled: sets.light_entered(l,delta)
 				break
 		if was_lit and not in_light:
+			if sets.enabled: sets.light_exit()
 			reserves.leave_light(self)
 	passives.tick(delta)
 	trio.tick(delta)
@@ -2063,14 +2104,20 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		overexposed = false
 	# your shield refills after a while without being hit
 	var ms := max_shield()
-	if shield < ms:
+	if shield < ms or (sets.full(29) and ms>0. and shield==ms and health<max_health):
 		var rate := 0.0
 		var delay := maxf(0.0, shield_delay - Run.power("jumpstart"))
 		if _since_hit >= delay:
 			rate = shield_regen * Run.mult("shield_regen")
 		if Run.has("static_shield") and velocity.length() < 5.0:
 			rate += Run.power("static_shield")
-		restore_shield(rate * delta)
+		if sets.pair(29): rate *= 1.1
+		if sets.pair(22) and sets.active("near"): rate *= 1.2
+		if shield>=ms:
+			sets.converting = true
+			heal(rate*delta*.5)
+			sets.converting = false
+		else: restore_shield(rate * delta)
 	elif shield > ms:
 		shield = ms
 	if overheal > 0.0 and mutation_time <= 0.0:
@@ -2085,8 +2132,13 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		regen *= 2.0                       # green Advanced
 	if rebirth_time > 0.0:
 		regen += max_health * 0.05         # green Ascension: Rebirth
-	if regen > 0.0 and health < max_health:
-		health = minf(max_health, health + regen * delta * _healing_rate())
+	if regen>0. and sets.stand<=0.:
+		if sets.pair(29): regen *= 1.1
+		if in_light and sets.pair(9): regen *= 1.15
+		var healed := regen * delta * _healing_rate()
+		var excess := healed-(max_health-health)
+		health = minf(max_health,health+healed)
+		if excess>0. and sets.enabled: sets.overflow(excess)
 	# bleeding and poison
 	_status_tick += delta
 	if _status_tick >= 0.5:
@@ -2237,8 +2289,11 @@ func _drop_impact():
 func on_kill(npc: Node, info: Dictionary) -> void:
 	Run.kills += 1
 	kill_recorded.emit(npc, info)
+	var kill_bonus := 1.2 if sets.pair(3) else 1.
 	if info.get("player", false):
 		flow.kill()
+	sets.killed(npc,info)
+	if info.get("player", false):
 		if info.get("environment",false):
 			Run.environment_kills += 1
 			flow.reaction_kill(info.get("chain",{}))
@@ -2252,9 +2307,9 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 	if onslaught_time > 0.0:
 		onslaught_time = minf(onslaught_time + 0.5, 12.0)
 	if Run.syn("green", 2):
-		heal(max_health * 0.01)
+		heal(max_health * 0.01 * kill_bonus)
 	if rebirth_time > 0.0:
-		heal(max_health * 0.05)
+		heal(max_health * 0.05 * kill_bonus)
 	if Run.syn("orange", 3) and info.get("dash", false) and dash_charges < max_dash_charges():
 		dash_charges += 1
 	if Run.syn("purple", 2) and info.get("ability", false) and abilities:
@@ -2270,7 +2325,7 @@ func on_kill(npc: Node, info: Dictionary) -> void:
 		get_parent().add_child(f)
 		f.global_position = npc.global_position
 	if Run.has("vampire"):
-		heal(Run.power("vampire"))
+		heal(Run.power("vampire")*kill_bonus)
 	if Run.has("momentum"):
 		_momentum = mini(_momentum + 1, 5)
 		_momentum_timer = 6.0
@@ -2323,6 +2378,7 @@ func on_crit(npc: Node = null) -> void:
 
 ## He shot out a light.
 func on_light_destroyed(light: Node) -> void:
+	if sets.enabled: sets.destroyed(light)
 	if Run.has("blackout"):
 		for l in get_tree().get_nodes_in_group("light_fixture"):
 			if l != light and l.has_method("switch_off") and l.global_position.distance_to(light.global_position) < 500.0:
@@ -2332,6 +2388,7 @@ func on_light_destroyed(light: Node) -> void:
 
 func on_round_start() -> void:
 	flow.reset()
+	sets.begin_round()
 	_round_flags.clear()
 	passives.reset()
 	trio.reset()
@@ -2384,6 +2441,7 @@ func _update_synergies(delta: float) -> void:
 
 # blue Major / Ascension: damage your shield soaked up
 func _on_absorbed(amount: float) -> void:
+	sets.absorb(amount)
 	if Run.syn("blue", 3):
 		reservoir += amount
 		if reservoir >= 100.0:
@@ -2600,6 +2658,7 @@ func phase_dash(eff: float) -> void:
 	dash_charges += 1                      # doesn't use up a normal dash
 	start_dash(dir,"Phase dash")
 	dash_timer = dash_time * 1.6
+	if not in_light and sets.pair(11): dash_timer *= 1.15
 	if "frozen" in Run.mutation_perks: dash_timer *= 1.15
 	invulnerable = maxf(invulnerable, dash_timer + 0.15)
 	if not _ghosting:

@@ -39,6 +39,12 @@ static func damage_barrels(source: Node2D, center: Vector2, r: float, level: flo
 func _ready() -> void:
 	var spec: Dictionary = TYPES[kind]
 	radius = spec.radius
+	if player_credit:
+		var rider = get_tree().get_first_node_in_group("player")
+		if rider and rider.get("sets") and rider.sets.pair(10):
+			radius *= 1.15
+			spec = spec.duplicate()
+			spec.damage *= rider.sets.reaction_mult()
 	tint = Color(spec.color)
 	duration = spec.get("time",0.)
 	z_as_relative = false

@@ -32,7 +32,7 @@ func _process(delta: float) -> void:
 		_tick -= 0.25
 		var amount := dps * 0.25
 		target.hit(amount, target.global_position - Vector2(0, 110), Vector2.ZERO, {"player": true, "ability": true, "kind": "ability", "source": "life_drain"})
-		player.heal(amount * 0.5)
+		player.heal(amount * 0.5 * (1.15 if Run.chip_set(28,2) else 1.))
 	queue_redraw()
 
 

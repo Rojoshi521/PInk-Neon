@@ -519,6 +519,7 @@ func _start_round() -> void:
 		for i in 3:
 			roster.push_front(Difficulty.elite_pool(Run.round_num).pick_random())
 	mutations.begin(roster)
+	if player and player.get("sets"): player.sets.prepare_hunt(roster,event)
 	_spawn_wave(roster)
 	# Retry the same wave after a late bake. Never pay out for an empty map.
 	if alive.is_empty():
@@ -611,11 +612,12 @@ func _spawn_wave(roster: Array) -> void:
 			e.configure(kind=="convoy",_ground_target(player))
 			events.vehicle = e
 		else:
-			e = _enemy_scene(kind).instantiate()
+			e = _enemy_scene("overseer" if kind=="bounty_hunter" else kind).instantiate()
+			if kind=="bounty_hunter": player.sets.enlist(e)
 		e.respawn_time = 0.0
 		e.max_health *= Run.enemy_health_mult()
 		e.position = spot
-		e.set_meta("roster_id",kind)
+		e.set_meta("roster_id","overseer" if kind=="bounty_hunter" else kind)
 		get_parent().add_child(e)
 		events.modify(e)
 		if exploration_enabled:
@@ -763,6 +765,10 @@ func finish_defeat() -> void:
 
 
 func _round_cleared() -> void:
+	var runner := _player()
+	if runner and runner.get("sets"):
+		runner.sets.finish_round()
+		if runner.dead: return
 	terrain.reactions.settle(true)
 	mutations.finish()
 	award_mastery(Run.mastery.WAVE)
@@ -865,6 +871,7 @@ func chest_opened() -> void:
 		await picker.done
 	elif mutations.pending!="":
 		await mutations.claim()
+	if _player().get("sets") and _player().sets.bounty: await _player().sets.claim(self)
 	if rivals.bounty!="":
 		var chip := rivals.reward_chip()
 		rivals.bounty = ""

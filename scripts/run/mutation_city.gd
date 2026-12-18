@@ -292,7 +292,7 @@ func area_damage(origin: Vector2,lift: float,radius: float,damage: float,dir := 
 
 
 func hurt(z: Dictionary,obj: Dictionary,damage: float):
-	obj.damage += damage
+	obj.damage += damage*(2. if Run.chip_set(32,2) else 1.)
 	obj.blink = clock+.12
 	if obj.damage>=HP[obj.kind]: destroy(z,obj)
 
