@@ -40,6 +40,8 @@ func _run():
 		times.append((Time.get_ticks_usec()-start)*.001)
 	times.sort()
 	print("Frame ms mean %.2f median %.2f p95 %.2f max %.2f" % [times.reduce(func(a,b):return a+b)/times.size(),times[90],times[171],times.back()])
+	if "--archive-compare" in OS.get_cmdline_user_args():
+		await compare_archives(run)
 	for method in [scene.get_node("LightEffects")._physics_process,scene.get_node("World")._process,d.terrain._physics_process,d.routes._physics_process]:
 		start = Time.get_ticks_usec()
 		for i in 100: method.call(0.)
@@ -47,3 +49,29 @@ func _run():
 	scene.queue_free()
 	for i in 4: await process_frame
 	quit()
+
+# Same scene and process, alternating the order to balance warm-up and
+# increasing enemy activity. Also exercise 1,440 extra damage events/sec.
+func compare_archives(run):
+	var session = run.archives.live
+	assert(session)
+	var series := [[],[]]
+	var stress := [[],[]]
+	var hit := {"player":true,"kind":"bullet","weapon":"pistol","crit":true}
+	for cycle in 4:
+		for enabled in [0,1,1,0]:
+			run.archives.live = session if enabled else null
+			for i in 60:
+				var start := Time.get_ticks_usec()
+				for j in 24: run.record_damage(1.,hit)
+				stress[enabled].append(Time.get_ticks_usec()-start)
+				await process_frame
+				series[enabled].append((Time.get_ticks_usec()-start)*.001)
+	run.archives.live = session
+	for enabled in 2:
+		var data: Array = series[enabled]
+		var work: Array = stress[enabled]
+		data.sort()
+		work.sort()
+		var n := data.size()
+		print("Archives %s, %d frames, mean %.3f ms, median %.3f ms, p95 %.3f ms, damage work median %d us" % ["ON" if enabled else "OFF",n,data.reduce(func(a,b):return a+b)/n,data[n/2],data[int(n*.95)],work[n/2]])

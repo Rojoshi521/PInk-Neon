@@ -16,6 +16,7 @@ extends CharacterBody2D
 const Nameplate = preload("res://scripts/nameplate.gd")
 const Pace = preload("res://scripts/pace.gd")
 const DamageNumber = preload("res://scripts/effects/damage_number.gd")
+const ImpactRules = preload("res://scripts/effects/impact_rules.gd")
 const Bullet = preload("res://scripts/effects/bullet.gd")
 const MuzzleFlash = preload("res://scripts/effects/muzzle_flash.gd")
 const FloatText = preload("res://scripts/effects/float_text.gd")
@@ -112,6 +113,25 @@ var _knock := Vector2.ZERO       # being pushed back
 var weak_timer := 0.0            # Takes more damage while weakened.
 var mark_timer := 0.0            # Parasite: hitting him heals you while > 0
 var _death_info := {}
+var impact_id := ""
+var impact_material := ""
+var impact_style := "bullet"
+var impact_direction := Vector2.RIGHT
+var impact_tier := 0
+var impact_critical := false
+var impact_power := 0.
+var next_fx := 0
+var hit_numbers := {}
+var death_shift := Vector2.ZERO
+var _standing := Transform2D.IDENTITY
+var _smoke := 0.
+var _launched := false
+var _launch_credit := false
+var _credit_frame := -10
+var _last_impact := -36
+var _last_shove := -36
+var _plate_broken := false
+var _impact_fx
 # Neural Augments used on him
 var confuse_timer := 0.0         # False Reality / Neural Hijack: fights other enemies instead of you
 var _hijacked := false
@@ -216,6 +236,9 @@ func terrain_attack() -> void:
 
 func _ready() -> void:
 	add_to_group("npc")
+	if Run.archives.live: Run.archives.live.encounter(self)
+	impact_id = ImpactRules.identity(self)
+	impact_material = ImpactRules.material(impact_id)
 	# Only enlarge damage sensors. FeetCollision still fits the same paths.
 	for sensor in [$Hitbox/Shape, $FeetHitbox/Shape]:
 		var shape: Shape2D = sensor.shape.duplicate()
@@ -238,6 +261,7 @@ func _ready() -> void:
 	shader.code = HIT_SHADER
 	hit_material = ShaderMaterial.new()
 	hit_material.shader = shader
+	hit_material.set_shader_parameter("flash_amount",0.)
 	hit_material.set_shader_parameter("artist_colors", use_artist_colors)
 	sprite.material = hit_material
 	agent = NavigationAgent2D.new()
@@ -299,10 +323,13 @@ func _physics_process(delta: float) -> void:
 		# Knocked off balance and pushed back for a moment.
 		stagger_timer -= delta
 		velocity = _knock
-		_knock = _knock.move_toward(Vector2.ZERO, 900.0 * delta)
+		var drag := 310. if terrain_kind=="ice" else 520. if terrain_kind=="slime" else 900.
+		_knock = _knock.move_toward(Vector2.ZERO,drag*delta)
+		var incoming := velocity
 		_keep_off_ledges(delta)
 		move_and_slide()
 		_update_height()
+		if _launched: _impact_collision(incoming)
 		_update_light_buffs(delta)
 		_update_animation(delta)
 		return
@@ -868,15 +895,29 @@ func _update_hit_feedback(delta: float) -> void:
 		elif "swing" in self and self.get("swing")>0.:
 			pose_id = "swing"
 		sprite.pose_blend.transition("down" if dead else pose_id,delta)
-	# Getting shot: blink red for an instant and shake.
-	blink_timer = maxf(blink_timer - delta, 0.0)
-	hit_material.set_shader_parameter("flash_amount", hit_blink_strength if blink_timer > 0.0 else 0.0)
-	shake_timer = maxf(shake_timer - delta, 0.0)
-	if shake_timer > 0.0:
-		var fade := shake_timer / hit_shake_time
-		sprite.position = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * fade + Vector2(0, -height) + recoil_offset
-	else:
-		sprite.position = Vector2(0, -height) + recoil_offset
+	if blink_timer>0.:
+		blink_timer = maxf(blink_timer-delta,0.)
+		var intensity := blink_timer/maxf(.001,hit_blink_time)
+		hit_material.set_shader_parameter("flash_amount",hit_blink_strength*intensity*Settings.hit_flash*.01)
+	sprite.position = Vector2(0,-height)+recoil_offset+death_shift
+	if shake_timer>0.:
+		shake_timer = maxf(shake_timer-delta,0.)
+		var fade := shake_timer/maxf(.001,hit_shake_time)
+		var jolt := fade*fade*(1.25+.45*sin(fade*11.))
+		sprite.position += impact_direction*hit_shake_strength*impact_power*jolt
+	if not dead and health<max_health*.24 and is_instance_valid(_impact_fx):
+		_smoke -= delta
+		if _smoke<=0.:
+			_smoke = .52+.03*(get_instance_id()%7)
+			_impact_fx.worn(self)
+
+
+func flash_tint(tint: Color,dir: Vector2,power: float):
+	impact_power = power
+	impact_direction = dir
+	hit_material.set_shader_parameter("flash_color",tint)
+	blink_timer = hit_blink_time
+	shake_timer = hit_shake_time
 
 
 # ---------------------------------------------------------------- light buffs
@@ -1022,11 +1063,10 @@ func _absorb_damage(damage: float, point: Vector2) -> float:
 		var soaked := minf(shield, damage)
 		shield -= soaked
 		damage = maxf(damage - soaked, 0.0)
-		var blue := DamageNumber.take(DamageNumber) as DamageNumber
-		blue.amount = int(round(soaked))
-		blue.color = Color(0.4, 0.75, 1.0)
-		get_parent().add_child(blue)
-		blue.global_position = point + Vector2(0, -10)
+		if is_instance_valid(_impact_fx):
+			_impact_fx.shield(self,point,impact_direction,soaked,shield<=0.)
+		else:
+			_plain_number(point,soaked,{},true)
 	return damage
 
 
@@ -1036,11 +1076,14 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 	if dead or (spectral_phase and info.get("kind")=="bullet" and not info.get("environment",false)):
 		return
 	var from_player: bool = info.get("player", false)
-	if buffs.has("bulwark"):
+	if buffs.has("bulwark") and armor_break_timer<=0.:
 		damage *= .65
 	if has_meta("plating") and armor_break_timer<=0.: damage *= .82
 	var real_player := get_tree().get_first_node_in_group("player")
 	if from_player:
+		if Run.training.active: Run.training.contact(info)
+		elif Run.archives.live: Run.archives.live.contact(info)
+		_credit_frame = Engine.get_physics_frames()
 		if "flood" in Run.mutation_perks and info.get("electric",false): damage *= 1.15
 		if "burning" in Run.mutation_perks and (info.get("incendiary",false) or info.get("kind")=="explosive"): damage *= 1.2
 		if real_player and real_player.get("debuffs") != null and real_player.debuffs.has("mutation"):
@@ -1052,6 +1095,9 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 			damage = real_player.passives.resolve_hit(self, damage, info)
 			if real_player.get("sets") and real_player.sets.enabled: damage = real_player.sets.outgoing(self,damage,info)
 		damage *= _player_damage_mult()
+	_impact_fx = real_player.get("impacts") if real_player else null
+	impact_direction = _direction.normalized()
+	var armored: bool = (armor_break_timer<=0. or info.get("crack",false)) and (armor>0. or buffs.has("light_armor") or buffs.has("bulwark") or has_meta("plating") or info.get("blocked",false))
 	damage = _absorb_damage(damage, point)
 	if damage <= 0.0:
 		if player and state != State.CHASE:
@@ -1068,6 +1114,11 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 		real_player.gold_fx.dealt(self,damage,health)
 	var hp_before := health
 	health = maxf(health - damage, 0.0)
+	var cracked: bool = armored and (info.get("crack",false) or info.get("rupture",false) or (not _plate_broken and health<=max_health*.35))
+	if cracked and health>0.:
+		_plate_broken = true
+		armor_break_timer = maxf(armor_break_timer,2.25)
+	if impact_material=="boss": Run.mastery.session.boss_damage(info)
 	Run.record_damage(hp_before-health,info)
 	if from_player and real_player and real_player.get("dead")!=true:
 		if real_player.get("sets") and real_player.sets.enabled: real_player.sets.damage_dealt(self,hp_before-health,info)
@@ -1076,19 +1127,18 @@ func hit(damage: float, point: Vector2, _direction: Vector2, info := {}) -> void
 			real_player.breach_ready = false
 			get_tree().call_group("mutation_city","repeat_hit",self,hp_before-health)
 	nameplate.health = health
-	blink_timer = hit_blink_time
-	shake_timer = hit_shake_time
 	if frozen_time <= 0 and String(sprite.animation).begins_with("hurt_"):
 		sprite.play()
 		sprite.frame = 0
-	var number := DamageNumber.take(DamageNumber) as DamageNumber
-	number.amount = int(round(damage))
-	if info.get("crit", false):
-		number.critical = true
-	elif info.get("ability", false):
-		number.color = Color(0.85, 0.55, 1.0)
-	get_parent().add_child(number)
-	number.global_position = point + Vector2(0, -10)
+	if is_instance_valid(_impact_fx):
+		_impact_fx.hit(self,point,_direction,info,damage,hp_before,armored,cracked)
+	else:
+		_plain_number(point,damage,info)
+		flash_tint(Color("ff3446"),impact_direction,1.)
+	if health>0. and from_player and not info.has("knockback") and Engine.get_physics_frames()-_last_shove>=17:
+		if info.get("clamp",false) or info.get("blast_fx",false):
+			_last_shove = Engine.get_physics_frames()
+			stagger(.23,impact_direction*(575. if info.get("clamp",false) else 495.))
 	if from_player:
 		_after_player_hit(damage, info, real_player)
 	if health <= 0.0:
@@ -1131,12 +1181,71 @@ func _in_light() -> bool:
 	return false
 
 
+func _plain_number(point: Vector2,amount: float,info: Dictionary,blue := false):
+	var label := DamageNumber.take(DamageNumber) as DamageNumber
+	label.amount = roundi(amount)
+	label.critical = info.get("crit",false)
+	if blue: label.color = Color("6ccaff")
+	elif info.get("ability",false): label.color = Color("d899ff")
+	get_parent().add_child(label)
+	label.global_position = point-Vector2.DOWN*10.
+
+
+# Only the first substantial, head-on collision during a launch counts. Use the
+# existing swept body contacts, never a city-wide proximity query.
+func _impact_collision(incoming: Vector2):
+	if incoming.length_squared()<260.*260. or stagger_timer<=0.:
+		_launched = false
+		return
+	for i in get_slide_collision_count():
+		var contact := get_slide_collision(i)
+		var speed := -incoming.dot(contact.get_normal())
+		if speed<250.: continue
+		var other := contact.get_collider()
+		if not is_instance_valid(other) or other.is_in_group("player"): continue
+		var enemy: bool = other.is_in_group("npc")
+		if enemy and (other.get("dead")==true or absf(other.height-height)>42.): continue
+		_launched = false
+		_knock = Vector2.ZERO
+		if Engine.get_physics_frames()-_last_impact<24: return
+		_last_impact = Engine.get_physics_frames()
+		var dir := incoming.normalized()
+		var info := {"player":_launch_credit,"environment":true,"kind":"collision","impact":"crash","source_name":"Collision"}
+		var amount := clampf(speed*.055,12.,48.)
+		if other.is_in_group("breakable_barrel"):
+			other.hit(maxf(20.,amount),contact.get_position(),dir,info)
+		# Resolve Human Bullet here before the contact is discarded on the next step.
+		if is_instance_valid(_impact_fx) and self in _impact_fx.rider.sets.marked:
+			var kit = _impact_fx.rider.sets
+			kit.marked.erase(self)
+			kit.pulse(2,global_position,height,146.)
+			if enemy: kit.deal(other,65.,2)
+			kit.deal(self,65.,2)
+			return
+		if enemy:
+			other.hit(amount,other.global_position-Vector2.DOWN*(other.height+72.),dir,info)
+			if not other.dead and other.has_method("stagger"): other.stagger(.15,dir*190.)
+		hit(amount,global_position-Vector2.DOWN*(height+72.),dir,info)
+		return
+
+
 ## Knocked off balance for a moment, pushed along `push` (pixels per second).
 func stagger(seconds: float, push := Vector2.ZERO) -> void:
 	if dead:
 		return
-	stagger_timer = maxf(stagger_timer, seconds if seconds > 0.0 else 0.2)
-	_knock = push * (1.8 if terrain_kind=="slime" else 1.)
+	if impact_material=="boss":
+		# Recoil the rig without displacing the arena boss or cancelling a telegraph.
+		if push!=Vector2.ZERO: flash_tint(Color("ffc66a"),push.normalized(),2.4)
+		stagger_timer = maxf(stagger_timer,minf(seconds,.10))
+		_knock = Vector2.ZERO
+		return
+	var mass := .58 if impact_id in ImpactRules.HEAVY or armor>=.25 else .75 if is_elite else 1.
+	var skid := terrain_kind in ["slime","ice"]
+	var duration := seconds if seconds>0. else .2
+	stagger_timer = maxf(stagger_timer,duration*(1.28 if skid and push!=Vector2.ZERO else 1.))
+	_knock = push*mass*(1.8 if terrain_kind=="slime" else 1.32 if terrain_kind=="ice" else 1.)
+	_launched = _knock.length_squared()>=380.*380.
+	_launch_credit = Engine.get_physics_frames()-_credit_frame<=1
 
 
 func _resume_frames() -> void:
@@ -1154,19 +1263,41 @@ func _go_down() -> void:
 	walking = false
 	_set_state(State.DOWN)
 	nameplate.status = ""
+	nameplate.hide()
 	# Stop blocking movement and bullets while down.
 	$FeetCollision.set_deferred("disabled", true)
 	$Hitbox/Shape.set_deferred("disabled", true)
 	$FeetHitbox/Shape.set_deferred("disabled", true)
 	var tween := create_tween()
-	tween.tween_property(self, "modulate", Color(1, 0.3, 0.4, 0.0), 0.6)
+	_standing = sprite.transform
+	if is_instance_valid(_impact_fx): _impact_fx.finish(self,tween)
+	else: tween.tween_property(self, "modulate", Color(1, 0.3, 0.4, 0.0), 0.6)
 	_on_eliminated()
 	if respawn_time > 0.0:
 		tween.tween_interval(respawn_time)
 		tween.tween_callback(_come_back)
+	elif has_meta("roster_id"):
+		# A permanent wave kill must leave the physics, navigation and NPC
+		# groups after its exit animation. Loot already lives in the world.
+		tween.tween_interval(.25)
+		tween.tween_callback(queue_free)
 
 
 func _come_back() -> void:
+	sprite.transform = _standing
+	death_shift = Vector2.ZERO
+	hit_numbers.clear()
+	_plate_broken = false
+	armor_break_timer = 0.
+	blink_timer = 0.
+	shake_timer = 0.
+	hit_material.set_shader_parameter("flash_amount",0.)
+	impact_critical = false
+	impact_tier = 0
+	_impact_fx = null
+	_launched = false
+	stagger_timer = 0.
+	_knock = Vector2.ZERO
 	confuse_timer = 0.0
 	_hijacked = false
 	infect_timer = 0.0
@@ -1180,6 +1311,7 @@ func _come_back() -> void:
 	_burst_left = 0
 	_rush_timer = 0.0
 	nameplate.health = health
+	nameplate.show()
 	dead = false
 	_set_state(State.WANDER)
 	_stop()
@@ -1329,4 +1461,5 @@ func infect(dps: float, seconds: float) -> void:
 		return
 	infect_dps = maxf(infect_dps, dps)
 	infect_timer = maxf(infect_timer, seconds)
+	Run.mastery.session.infected(self)
 	preload("res://scripts/effects/status_fx.gd").attach(self, "contagion")

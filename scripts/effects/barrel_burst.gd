@@ -71,6 +71,8 @@ func _pulse(amount: float, initial: bool) -> void:
 	amount *= chain.get("multiplier",1.)
 	info.incendiary = kind in ["fire","fuel","drum"]
 	info.electric = kind=="transformer"
+	info.impact = kind
+	info.crack = kind=="chemical" and initial
 	var city := get_tree().get_first_node_in_group("mutation_city")
 	if player_credit and city and city.amplified(ground): amount *= 1.5
 	for foe in get_tree().get_nodes_in_group("npc"):

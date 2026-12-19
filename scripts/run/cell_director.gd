@@ -19,6 +19,8 @@ const ChipPicker = preload("res://scripts/run/chip_picker.gd")
 const Bonuses = preload("res://scripts/map/cell_bonuses.gd")
 var city_perks := {}
 var combo_counts := {}
+var archive_notice := ""
+var archive_notice_time := 0.
 var _vegas_chest := false
 var bonus_rng := RandomNumberGenerator.new()
 const Expansion = preload("res://scripts/map/city_expansion.gd")
@@ -81,6 +83,8 @@ var boss_schedule := {}
 var _banner_text := ""
 var _banner_sub := ""
 var _banner_t := 0.0
+var _mastery_messages := []
+var _mastery_delay := 0.
 var _ui: CanvasLayer
 var _walls: StaticBody2D
 var stations
@@ -95,6 +99,7 @@ var unlocks := preload("res://scripts/run/synergy_unlock.gd").new()
 
 func _ready() -> void:
 	add_to_group("run_director")
+	Run.mastery.unlocked.connect(_mastery_notice)
 	add_child(terrain)
 	add_child(life)
 	add_child(mutations)
@@ -161,6 +166,8 @@ var wave_nav := preload("res://scripts/run/wave_navigation.gd").new()
 var _spawn_rng := RandomNumberGenerator.new()
 
 func _physics_process(delta: float) -> void:
+	if phase==Phase.FIGHT and Run.archives.live and not Run.archives.live.player.dead:
+		Run.archives.live.advance(delta)
 	if arena and phase==Phase.FIGHT:
 		_keep_inside_arena()
 	if phase==Phase.CHEST and districts.active=="" and events.supply_available:
@@ -264,6 +271,13 @@ func _rejoin_wave(enemy, actor):
 
 
 func _process(delta: float) -> void:
+	if archive_notice_time>0.: archive_notice_time -= delta
+	if _mastery_delay>0.: _mastery_delay -= delta
+	if _mastery_messages and _mastery_delay<=0. and _player():
+		var notice: Array = _mastery_messages.pop_front()
+		_player()._say(notice[0],notice[1])
+		MenuAudio.play("upgrade")
+		_mastery_delay = .78
 	if _banner_t > 0.0:
 		_banner_t -= delta
 	(_ui.get_node("Banner") as Control).queue_redraw()
@@ -304,6 +318,8 @@ func _attach(piece: Dictionary, at: Vector2i, finish := true) -> void:
 	var o := MapLayout.tile_origin(at)
 	node.position = CellBuilder.tile_pos(o.x, o.y)
 	node.set_meta("grid", at)
+	node.set_meta("archive_round",Run.round_num)
+	if Run.archives.live: Run.archives.live.block(piece)
 	_world().add_child(node)
 	last_piece = node
 	stations.register(node)
@@ -419,6 +435,7 @@ func _keep_inside_arena() -> void:
 
 func _relocate(point: Vector2, deck: Node = null) -> void:
 	var actor := _player()
+	if actor.get("impacts"): actor.impacts.reset()
 	actor.velocity = Vector2.ZERO
 	actor.dash_timer = 0.
 	actor.on_piece = deck
@@ -448,10 +465,13 @@ func _load_arena(cell: Dictionary) -> void:
 
 
 func _enter_arena(id: String) -> void:
+	if Run.archives.live: Run.archives.live.wave()
+	Run.training.encounter(id)
 	var cell := CellDB.BossCells.make(id)
 	await _load_arena(cell)
 	stations.start_round(arena)
 	_player().on_round_start()
+	Run.mastery.session.begin()
 	var boss := ArenaBoss.new()
 	boss.setup(id,arena)
 	boss.position = arena.get_node("BossStart").global_position
@@ -462,6 +482,7 @@ func _enter_arena(id: String) -> void:
 	_player().get_node("Camera2D").frame_boss(boss)
 	phase = Phase.FIGHT
 	music.fight(id)
+	_entrance()
 
 
 func _leave_arena() -> void:
@@ -474,6 +495,8 @@ func _leave_arena() -> void:
 	await _rebake_nav()
 
 func _start_round() -> void:
+	Run.archives.begin(self)
+	if Run.archives.live: Run.archives.live.wave()
 	phase = Phase.STARTING
 	_quiet_time = 0.0
 	_last_wave_hp = INF
@@ -500,9 +523,11 @@ func _start_round() -> void:
 	var player := _player()
 	if player:
 		player.on_round_start()
+	Run.mastery.session.begin()
 	var roster := Run.wave_roster()
 	events.begin(self,event,roster)
 	if event=="gridlock":
+		Run.training.encounter("gridlock")
 		roster.clear()
 		roster.append("gridlock")
 	elif event=="convoy":
@@ -539,6 +564,13 @@ func _start_round() -> void:
 	history.back()["rival"] = rival if is_instance_valid(rivals.active) else ""
 	phase = Phase.FIGHT
 	music.fight()
+	_entrance()
+
+
+func _entrance():
+	var p := _player()
+	if p and p.get("impacts"):
+		p.impacts.show_reward(Run.mastery.Slot.ENTRY,p.global_position-Vector2(0,p.height+78.),Vector2.RIGHT,.94)
 
 
 # Load the first opponents first, then feed the loader a few scenes at a
@@ -703,13 +735,25 @@ func register_reinforcement(caller: Node, guard: Node) -> void:
 		alive.append(guard)
 
 
+func _mastery_notice(hero: String, message: String):
+	if hero==Run.character and _player():
+		_mastery_messages.append([message,"purple"])
+
+
 func award_mastery(amount: int):
 	if Run.mastery.earn(Run.character,amount):
 		var rank := Run.mastery.rank(Run.character)
-		_player()._say("MASTERY %02d  /  %s" % [rank,Run.mastery.title(Run.character,0,rank).to_upper()],"pink")
-		MenuAudio.play("upgrade")
+		_mastery_messages.append(["MASTERY %02d  /  %s" % [rank,Run.mastery.title(Run.character,Run.mastery.RANK_SLOT[rank],rank).to_upper()],"pink"])
+
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and Run.archives.live:
+		Run.archives.finish(self,"Lost" if _player().dead else "Abandoned")
 
 func _exit_tree():
+	if Run.archives.live and Run.archives.live.director==self:
+		Run.archives.live.detach()
+		Run.archives.live = null
+	Run.mastery.session.active = false
 	if get_tree().process_frame.is_connected(_keep_loaded):
 		get_tree().process_frame.disconnect(_keep_loaded)
 	# Balance outstanding requests even if the player leaves during round one.
@@ -734,8 +778,12 @@ func on_enemy_down(npc: Node) -> void:
 		if events.active=="convoy": events.secure_convoy(npc)
 		if not arena and npc.get("height")!=null:
 			life.debris(npc.global_position,npc.height)
-		if npc is ArenaBoss or npc.get("boss_id")=="architect" or (events.active=="gridlock" and npc==events.vehicle): award_mastery(Run.mastery.BOSS)
-		elif npc.is_in_group("corrupted_rival"): award_mastery(Run.mastery.RIVAL)
+		if npc is ArenaBoss or npc.get("boss_id")=="architect" or (events.active=="gridlock" and npc==events.vehicle):
+			Run.mastery.session.boss(npc.get("boss_id") if npc.get("boss_id") else "gridlock")
+			award_mastery(Run.mastery.BOSS)
+		elif npc.is_in_group("corrupted_rival"):
+			Run.mastery.add(Run.character,"rivals")
+			award_mastery(Run.mastery.RIVAL)
 		else: award_mastery(Run.mastery.KILL)
 	rivals.defeated(npc)
 	alive.erase(npc)
@@ -760,6 +808,8 @@ func on_enemy_down(npc: Node) -> void:
 
 func finish_defeat() -> void:
 	if phase != Phase.LOST or has_node("RunSummary"): return
+	Run.archives.finish(self,"Lost")
+	Run.training.remember_run()
 	music.clear()
 	add_child(preload("res://scripts/run/run_summary.gd").new())
 
@@ -771,6 +821,8 @@ func _round_cleared() -> void:
 		if runner.dead: return
 	terrain.reactions.settle(true)
 	mutations.finish()
+	if Run.archives.live: Run.archives.live.cleared()
+	Run.mastery.session.clear_round(Run.round_num==VICTORY_ROUND and arena!=null)
 	award_mastery(Run.mastery.WAVE)
 	Run.mastery.save()
 	events.finish(true)
@@ -789,6 +841,10 @@ func _round_cleared() -> void:
 	var player := _player()
 	if Run.round_num == VICTORY_ROUND and arena:
 		phase = Phase.WON
+		Run.archives.finish(self,"Won")
+		Run.training.remember_run()
+		if player.get("impacts"):
+			player.impacts.show_reward(Run.mastery.Slot.VICTORY,player.global_position-Vector2(0,player.height+78.),Vector2.RIGHT,1.65)
 		music.clear(true)
 		player.invulnerable = 10.
 		MenuAudio.play("reward")
@@ -843,6 +899,9 @@ func _round_cleared() -> void:
 	chest.director = self
 	_world().add_child(chest)
 	chest.global_position = spot
+	if chest.golden and player and player.get("impacts") and player.impacts.finale:
+		var f = player.impacts.finale
+		chest.from_wreckage(f.pos,f.tint)
 
 
 ## Both exits and chests leave time for shops and optional encounters.
@@ -1143,6 +1202,13 @@ func _draw_banner(c: Control) -> void:
 	var view := c.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	events.draw_sky(c)
+	if archive_notice_time>0.:
+		var fade := clampf(minf((2.8-archive_notice_time)*6.,archive_notice_time*3.),0.,1.)
+		var p := Vector2(view.x-445.+(1.-fade)*80.,view.y-314.)
+		c.draw_rect(Rect2(p,Vector2(410,66)),Color(.08,.03,.16,.92*fade))
+		c.draw_rect(Rect2(p,Vector2(5,66)),Color(1.,.24,.64,fade))
+		c.draw_string(font,p+Vector2(16,26),"NEW PERSONAL BEST",HORIZONTAL_ALIGNMENT_LEFT,380,18,Color(1.,.8,.34,fade))
+		c.draw_string(font,p+Vector2(16,53),archive_notice,HORIZONTAL_ALIGNMENT_LEFT,380,19,Color(1.,1.,1.,fade))
 	var top := "ROUND %d / %d" % [Run.round_num, VICTORY_ROUND]
 	preload("res://scripts/run/combat_clock.gd").draw(c, int(Run.combat_seconds), Run.round_num)
 	if phase == Phase.FIGHT:
@@ -1177,6 +1243,11 @@ func _draw_banner(c: Control) -> void:
 	var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	c.draw_string_outline(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.85))
 	c.draw_string(font, Vector2(view.x / 2.0 - tw / 2.0, 100), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.75, 0.9))
+	var actor := _player()
+	if actor and actor.get("impacts") and actor.impacts.finale:
+		var fx = actor.impacts
+		fx.Paint.title(c,Vector2(view.x*.5,view.y*.23),fx.boss_name,fx.finale)
+		return
 	if _banner_t <= 0.0 and phase != Phase.WON:
 		return
 	var a := 1.0 if phase == Phase.WON else clampf(_banner_t / 0.5, 0.0, 1.0) * clampf((3.5 - _banner_t) / 0.25, 0.0, 1.0)

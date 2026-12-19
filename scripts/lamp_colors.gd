@@ -395,6 +395,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	s.count = 16
 	get_parent().add_child(s)
 	if not decorative and rider and rider.get("sets"): rider.sets.breaking(self)
+	if rider: Run.mastery.session.terrain()
 	destroyed = true
 	if _tween: _tween.kill()
 	_set_power(0.)

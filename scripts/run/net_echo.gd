@@ -508,7 +508,10 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}):
 	build.survive()
 
 func _absorb_damage(damage: float, point: Vector2) -> float:
-	damage -= build.reserves.absorb(damage)
+	var extra_shield: float = build.reserves.absorb(damage)
+	damage -= extra_shield
+	if extra_shield>0. and is_instance_valid(_impact_fx):
+		_impact_fx.shield(self,point,impact_direction,extra_shield,shield<=0. and build.reserves.total()<=0.)
 	var before := shield
 	damage = super._absorb_damage(damage,point)
 	if before>shield: damage = build.shield_hit(before-shield,damage)

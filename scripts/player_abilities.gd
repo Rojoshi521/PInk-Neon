@@ -270,10 +270,12 @@ func use(i: int) -> void:
 			player._say("NO LANDING", "orange")
 			return
 	player.motion.cast(id,ChipDB.COLORS[a.color])
+	if id!="kinetic_slam" and player.get("impacts"): player.impacts.spell(id,target)
 	if player.get("sets"):
 		player.sets.casting = player.sets.extra_area
 		player.sets.extra_area = false
 	Run.augments_used += 1
+	if Run.mastery.session.active: Run.mastery.add(Run.character,"casts")
 	charges[i] -= 1
 	if cd_left[i] <= 0.0:
 		cd_left[i] = length(i)
@@ -659,6 +661,7 @@ func _activate(id: String, eff: float, target) -> void:
 			foes.sort_custom(func(a1, b1): return a1.global_position.distance_to(p.global_position) < b1.global_position.distance_to(p.global_position))
 			for k in 6:
 				var orb = load("res://scripts/effects/homing_orb.gd").new()
+				orb.pinball = Run.character=="highscore" and Run.mastery.worn(Run.character,Run.mastery.Slot.AUG2)!=0
 				orb.target = foes[k % foes.size()] if not foes.is_empty() else null
 				orb.damage = damage_for(id) * eff
 				orb.velocity = Vector2.RIGHT.rotated(k * TAU / 6.0) * 500.0
@@ -685,6 +688,7 @@ func slam_landed(at: Vector2, dmg: float, r: float) -> void:
 	player.invulnerable = maxf(player.invulnerable, 0.35)
 	player.motion.cast("landing",LIGHT_TINT.orange)
 	player.sfx.cast("landing")
+	if player.get("impacts"): player.impacts.spell("kinetic_slam")
 	CastFX.play(_world(), "kinetic_slam", at, r)
 	var info := _info()
 	info["source"] = "kinetic_slam"

@@ -5,6 +5,7 @@ uniform bool ghostline = false;
 uniform bool flow = false;
 uniform int outfit = 0;
 uniform vec4 signature : source_color = vec4(1.0);
+uniform vec4 regalia : source_color = vec4(1.0);
 void fragment() {
 	// CanvasItem already applies the texture and modulate to COLOR.
 	vec4 c = COLOR;
@@ -22,6 +23,34 @@ void fragment() {
 			shadow = vec3(.16,.01,.23);
 			mid = vec3(.98,.10,.44);
 			high = vec3(1.,.83,.33);
+		} else if (outfit >= 15) {
+			shadow = vec3(.04,.025,.085);
+			mid = regalia.rgb * .46;
+			high = regalia.rgb;
+			if (outfit == 15) {
+				mid = signature.bgr * .57;
+				high = vec3(.81,.95,1.);
+			} else if (outfit == 25) {
+				mid = vec3(.40,.07,.62);
+				high = signature.rgb;
+			} else if (outfit == 35) {
+				mid = vec3(.88,.48,.12);
+				high = vec3(1.,.98,.81);
+			} else if (outfit == 36) {
+				mid = vec3(.47,.02,.14);
+				high = mix(signature.rgb,vec3(1.,.08,.22),step(.87,fract(UV.y*32.+TIME)));
+			} else if (outfit == 53) {
+				mid = mix(vec3(.12,.09,.29),signature.rgb,.43+.12*sin(TIME*3.+UV.y*36.));
+				high = mix(vec3(1.,.88,.54),vec3(1.),.45+.4*sin(TIME*4.+UV.x*20.));
+			} else if (outfit == 37) {
+				mid = .42 + .39*cos(vec3(.0,2.,4.)+UV.y*8.+TIME*2.);
+				high = mix(vec3(1.),mid,.34);
+			} else if (signature.g > .60 && signature.r > .95) {
+				mid = vec3(.82,.77,.69);
+				high = vec3(1.,.98,.91);
+			} else if (regalia.g>.65 && regalia.b<.42) {
+				mid = vec3(.19,.135,.21);
+			}
 		} else if (outfit == 10) {
 			shadow = signature.rgb * .14;
 			mid = signature.rgb * .87;
@@ -29,6 +58,10 @@ void fragment() {
 		}
 		vec3 dyed = mix(shadow,mid,smoothstep(.07,.50,l));
 		dyed = mix(dyed,high,smoothstep(.48,.87,l));
+		if (outfit >= 25) {
+			float line = abs(fract(UV.y*3.+UV.x-TIME*.43)-.5);
+			dyed += (1.-smoothstep(.014,.043,line))*high*.41;
+		}
 		if (outfit == 10) {
 			float band = abs(fract(UV.y + UV.x*.4 - TIME*.4)-.5);
 			dyed += (1.-smoothstep(.01,.075,band))*vec3(.68,.51,.21);

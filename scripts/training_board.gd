@@ -13,6 +13,9 @@ var amounts := {}
 var ranked := []
 var total := 0.
 var hits := 0
+var ttk := -1.
+var peak := 0.
+var status := 0.
 var crits := 0
 var biggest := 0.
 var clock := 0.
@@ -49,6 +52,8 @@ func record(damage: float, info: Dictionary) -> void:
 	biggest = maxf(biggest,damage)
 	recent.append(Vector2(clock,damage))
 	rolling += damage
+	peak = maxf(peak,rolling/WINDOW)
+	if info.get("infect",false) or info.get("rupture",false) or info.get("dot",false) or info.get("environment",false): status += damage
 	ranked = amounts.keys()
 	ranked.sort_custom(func(a,b): return amounts[a]>amounts[b])
 	queue_redraw()
@@ -99,5 +104,7 @@ func _draw() -> void:
 		draw_rect(Rect2(28,y+12,462,5),Color("342337"))
 		draw_rect(Rect2(28,y+12,462*share,5),tint)
 	draw_line(Vector2(26,647),Vector2(494,647),Color("623757"),2)
-	_text(28,686,"[F] RESET TRAINING",19,cyan)
-	_text(28,719,"[ESC] PAUSE",19,soft)
+	_text(28,686,"ACCURACY  %.1f%%"%Run.training.accuracy(),17,cyan)
+	_text(252,686,"TTK  "+("%.2f S"%ttk if ttk>=0. else "--"),17,cyan,235)
+	_text(28,719,"PEAK  %.1f DPS"%peak,16,soft)
+	_text(250,719,"STATUS  %.1f"%status,16,soft,237)

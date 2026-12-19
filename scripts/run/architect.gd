@@ -163,7 +163,7 @@ func _chase(delta: float):
 		if not phase_two and health<=max_health*.5:
 			_cast("rebuild")
 		elif action=="idle" or action=="arrival":
-			_cast((LATE if phase_two else ORDER)[sequence%4])
+			_cast(get_meta("rehearse",(LATE if phase_two else ORDER)[sequence%4]))
 			sequence += 1
 		else:
 			_cast("idle")

@@ -178,11 +178,13 @@ func _physics_process(delta: float) -> void:
 		if hit.collider is StaticBody2D and not hit.collider.is_in_group("breakable_barrel") and _bounce_wall(hit.normal, hit_distance, h_hit):
 			return
 		_impact(target, at, h_hit)
-		var sparks := Sparks.take(Sparks) as Sparks
-		sparks.global_position = at
-		sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
-		sparks.color = color
-		get_parent().add_child(sparks)
+		# A character hit already emits its own material-specific contact.
+		if not is_npc or not target.get("_impact_fx"):
+			var sparks := Sparks.take(Sparks) as Sparks
+			sparks.global_position = at
+			sparks.direction = direction.bounce(hit.normal) if hit.normal != Vector2.ZERO else -direction
+			sparks.color = color
+			get_parent().add_child(sparks)
 		if is_npc:
 			seeking = null
 			if info.get("pixel", false) and not info.has("bounced"):
@@ -237,6 +239,9 @@ func _bounce_wall(_normal: Vector2, _distance: float, _height: float) -> bool:
 
 
 func _draw() -> void:
+	if info.has("mastery_shot"):
+		preload("res://scripts/effects/mastery_fx.gd").shot(self,info.mastery_shot)
+		return
 	if info.get("pixel", false):
 		for i in 4:
 			draw_rect(Rect2(-i*15-10,-10,20,20),Color(color,1.0-i*.25))
@@ -297,6 +302,7 @@ func _ricochet(from_npc: Node, at: Vector2, factor := .6) -> void:
 	b.damage = damage * factor
 	b.color = color
 	b.info = info.duplicate()
+	b.info.ricocheted = true
 	b.height = 100.0
 	b.exclude = exclude.duplicate()
 	b.exclude.append(from_npc.get_rid())

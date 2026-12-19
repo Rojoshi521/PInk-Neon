@@ -127,6 +127,7 @@ func enter(g):
 	d.secrets.near = null
 	d.stations.time_left = 0.
 	Run.discover_district(active)
+	if Run.archives.live: Run.archives.live.districts.append({"round":Run.round_num,"id":active,"name":DATA[active][0]})
 	d.chest.process_mode = Node.PROCESS_MODE_DISABLED
 	d.chest._near = false
 	wave = 0
@@ -138,6 +139,8 @@ func enter(g):
 	field.tint = DATA[active][1]
 	d.arena.add_child(field)
 	d.phase = d.Phase.FIGHT
+	Run.mastery.session.begin()
+	d._entrance()
 	d.music.district(field.score())
 	if active=="zero":
 		d._banner("THE ARCHITECT","GHOSTLINE   /   LAST STOP")
@@ -154,6 +157,7 @@ func spawn():
 		"growth": roster = ["chemist","wretch","wretch","toad"]
 		"zero":
 			var boss = preload("res://scenes/characters/architect.tscn").instantiate()
+			Run.training.encounter("architect")
 			boss.arena = d.arena
 			boss.position = d.ARENA_ORIGIN+CB.tile_pos(2.35,4.65)
 			d.get_parent().add_child(boss)
@@ -185,6 +189,7 @@ func cleared():
 		finish(true)
 
 func finish(win: bool):
+	Run.mastery.session.active = false
 	if resolving: return
 	resolving = true
 	d.phase = d.Phase.STARTING
@@ -206,6 +211,7 @@ func finish(win: bool):
 		item.queue_free()
 	var msg := "Transit missed   /   Time expired"
 	if win:
+		Run.mastery.add(Run.character,"districts")
 		d.award_mastery(Run.mastery.DISTRICT)
 		Run.mastery.save()
 		msg = await reward(id)

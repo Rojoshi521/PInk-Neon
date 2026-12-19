@@ -2,12 +2,35 @@ extends Node2D
 ## The name and health bar floating above a character's head.
 ## The owner sets name_text, health and max_health; this just draws them.
 
-var name_text := ""
-var health := 100.0
-var max_health := 100.0
-var bar_width := 90.0
-var name_color := Color(1.0, 0.75, 0.9)
-var status := ""            # "!" = hunting you, "?" = looking for you, "" = nothing
+var name_text := "":
+	set(value):
+		if name_text==value: return
+		name_text = value
+		queue_redraw()
+var health := 100.0:
+	set(value):
+		if health==value: return
+		health = value
+		set_process(true)
+		queue_redraw()
+var max_health := 100.0:
+	set(value):
+		if max_health==value: return
+		max_health = value
+		queue_redraw()
+var bar_width := 90.0:
+	set(value):
+		bar_width = value
+		queue_redraw()
+var name_color := Color(1.0, 0.75, 0.9):
+	set(value):
+		name_color = value
+		queue_redraw()
+var status := "":            # "!" = hunting you, "?" = looking for you, "" = nothing
+	set(value):
+		if status==value: return
+		status = value
+		set_process(true)
 
 var _shown_health := 100.0   # the white "just lost" chunk shrinks down to the real health
 var _last_status := ""
@@ -18,6 +41,7 @@ func _ready() -> void:
 	z_index = 20          # always above characters and effects
 	z_as_relative = false
 	_shown_health = health
+	set_process(status!="")
 
 
 func _process(delta: float) -> void:
@@ -29,6 +53,7 @@ func _process(delta: float) -> void:
 		_last_status = status
 		_status_pop = 1.0
 	_status_pop = maxf(_status_pop - delta * 5.0, 0.0)
+	if _shown_health==health and not _status_pop: set_process(false)
 	queue_redraw()
 
 

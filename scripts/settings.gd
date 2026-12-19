@@ -60,6 +60,12 @@ var menu_music: bool:
 
 const SAVE_PATH := "user://settings.cfg"
 
+# Percentages are independent of the graphics preset and the camera master switch.
+const FEEDBACK := {"kick_strength":"CAMERA KICK","hitstop":"HITSTOP + SLOW MOTION","hit_flash":"HIT FLASH"}
+var kick_strength := 75
+var hitstop := 100
+var hit_flash := 85
+
 var screen_shake := true:
 	set(value):
 		screen_shake = value
@@ -85,6 +91,8 @@ func load_settings(path: String) -> void:
 		for key in Graphics.TITLES:
 			Graphics.set_level(key,int(cfg.get_value("graphics",key,2)))
 		screen_shake = cfg.get_value("game", "screen_shake", true)
+		for key in FEEDBACK:
+			set(key,clampi(int(cfg.get_value("game",key,get(key))),0,100))
 		loading = false
 
 
@@ -95,6 +103,7 @@ func save(path := SAVE_PATH) -> void:
 	for key in Graphics.TITLES:
 		cfg.set_value("graphics",key,Graphics.level(key))
 	cfg.set_value("game", "screen_shake", screen_shake)
+	for key in FEEDBACK: cfg.set_value("game",key,get(key))
 	cfg.set_value("audio", "menu_music", menu_music)
 	cfg.set_value("audio","master_volume",master_volume)
 	cfg.set_value("audio","music_volume",music_volume)

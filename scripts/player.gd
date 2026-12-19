@@ -109,6 +109,7 @@ const Walkable = preload("res://scripts/walkable.gd")
 
 ## Paints the sprite toward a solid color (the red blink when hit).
 @onready var mastery_aura := preload("res://scripts/effects/mastery_aura.gd").new()
+@onready var regalia := preload("res://scripts/effects/mastery_look.gd").new()
 
 # Handling shared by animation slot. Run.CHARACTERS supplies each weapon's profile.
 #   automatic:   true = hold the button to keep firing, false = one click per shot
@@ -169,6 +170,7 @@ var dash_direction := Vector2.ZERO
 var trail_timer := 0.0
 var flow := preload("res://scripts/neon_flow.gd").new()
 @onready var sets := preload("res://scripts/run/set_effects.gd").new()
+@onready var impacts := preload("res://scripts/effects/combat_impact.gd").new()
 @onready var flow_fx := preload("res://scripts/effects/flow_trail.gd").new()
 const SLIDE_TIME := .38
 var slide_left := 0.
@@ -221,6 +223,7 @@ var overshield_timer: float:
 		return maxf(reserves.timed_left if reserves.timed > 0.0 else 0.0,
 				reserves.glow_left if reserves.afterglow > 0.0 else 0.0)
 var shield_flash := 0.0             # 1 right after the shield blocks a hit, fades to 0 (the bubble flashes)
+var hit_numbers := {}
 var overheal := 0.0                 # Bonus health from Biological Overflow or Mutation
 var base_max_health := 150.0        # max health before chips
 var ammo := {}                      # weapon -> rounds left in the magazine
@@ -370,6 +373,7 @@ func _ready() -> void:
 	motion.scale = Vector2.ONE*2.
 	motion.self_modulate = Color(brightness,brightness,brightness)
 	add_child(mastery_aura)
+	regalia.attach(sprite)
 	Run.mastery.changed.connect(_wear)
 	sprite.self_modulate = Color(brightness, brightness, brightness)
 	passives.name = "Passives"
@@ -401,6 +405,7 @@ func _ready() -> void:
 	abilities.player = self
 	add_child(abilities)
 	add_child(sets)
+	add_child(impacts)
 	var inventory := preload("res://scripts/run/run_inventory.gd").new()
 	inventory.name = "RunInventory"
 	inventory.abilities = abilities
@@ -409,8 +414,11 @@ func _ready() -> void:
 
 func _wear(hero: String):
 	if hero!=Run.character: return
-	Run.mastery.style(hit_material,hero,Run.mastery.worn(hero,0))
-	mastery_aura.configure(hero,Run.mastery.worn(hero,2))
+	Run.mastery.style(hit_material,hero,Run.mastery.worn(hero,Run.mastery.Slot.OUTFIT))
+	mastery_aura.configure(hero,Run.mastery.worn(hero,Run.mastery.Slot.AURA))
+	regalia.wear(hero,Run.mastery.worn(hero,Run.mastery.Slot.OUTFIT),Run.mastery.worn(hero,Run.mastery.Slot.WEAPON))
+	var cone := get_node_or_null("AimCone")
+	if cone: cone.reticle.queue_redraw()
 
 func _apply_character() -> void:
 	flow.reset()
@@ -478,6 +486,7 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		grind_skate.hide()
 		return
+	Run.mastery.session.step(delta,trio.heat)
 	_update_buffs(delta)
 	var boosted := (thrust_time>0. or velocity_time>0.) and velocity.length_squared()>1600.
 	flow.tick(delta,_vaulting or grind_direction!=Vector2.ZERO or slide_left>0. or dash_timer>0. or boosted)
@@ -974,6 +983,7 @@ func shot_path(muzzle: Vector2) -> Dictionary:
 func fire(stats: Dictionary) -> void:
 	if trio.specialized() and not trio.ready_to_attack():
 		return
+	if Run.character=="protagonist" and weapon()!="pistol": Run.mastery.session.pistol_only = false
 	terrain_attack()
 	fire_timer = (rapid_fire if has_buff("gun") else 1.0) / stats.shots_per_second / Run.mult("fire_rate") \
 			/ (1.0 + 0.05 * _blood_rush) / (1.5 if onslaught_time > 0.0 else 1.0) / (1.75 if storm_time > 0.0 else 1.0)
@@ -1320,6 +1330,7 @@ func update_animation(delta: float) -> void:
 			sprite.set_frame_and_progress(frame % sprite.sprite_frames.get_frame_count(anim), progress)
 
 	motion.advance(self,delta)
+	if regalia.active: regalia.follow(self,delta)
 	var shake := Vector2.ZERO
 	if shake_timer > 0.0:
 		shake = Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * hit_shake_strength * (shake_timer / hit_shake_time)
@@ -1339,7 +1350,7 @@ func update_trail(delta: float) -> void:
 	trail_timer = 0.03
 	var ghost := motion.dash_ghost()
 	ghost.texture_filter = sprite.texture_filter
-	ghost.modulate = Run.mastery.trail(Run.character,Run.mastery.worn(Run.character,1),Time.get_ticks_msec()*.001)
+	ghost.modulate = Run.mastery.trail(Run.character,Run.mastery.worn(Run.character,Run.mastery.Slot.TRAIL),Time.get_ticks_msec()*.001)
 	ghost.modulate.a *= .62
 	get_parent().add_child(ghost)
 	ghost.global_transform = motion.global_transform
@@ -1353,6 +1364,7 @@ func update_trail(delta: float) -> void:
 ## info: what hit him - "kind" (bullet, beam, explosive, hazard, melee), "attacker", "bleed" /
 ## "poison" (damage per second it leaves), "knockback" (how hard it pushes him).
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
+	if Run.training.active and (Run.training.cfg.god or Run.training.cfg.incoming==0): return
 	if dead:
 		return
 	var kind: String = info.get("kind", "bullet")
@@ -1386,9 +1398,13 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		return
 	if damage > 0 and trio.block():
 		return
+	var unmitigated := damage
 	damage *= _incoming_mult(kind)
+	if Run.archives.live: Run.archives.live.values.prevented += maxf(0.,unmitigated-damage)
+	if Run.training.active: damage *= Run.training.cfg.incoming*.01
 	if damage > 0:
 		Run.hits_taken += 1
+		Run.mastery.session.untouched = false
 		flow.hurt()
 		sets.wounded()
 		trio.combo = trio.combo / 2 if Run.skill("save_state") else 0
@@ -1398,6 +1414,7 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 		origin = str(source.display_name)
 	if origin.is_empty():
 		origin = "Unknown"
+	if Run.archives.live: Run.archives.live.identify(source,origin)
 	if is_instance_valid(source) and source.get("buffs") != null and source.buffs.has("mutation"):
 		damage *= 1.3
 	if info.has("lab_slow"):
@@ -1435,14 +1452,11 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if soaked > 0.0:
 		shield_absorbed.emit(soaked, origin)
 		shield_flash = 1.0
-		var blue := DamageNumber.take(DamageNumber) as DamageNumber
-		blue.amount = int(round(soaked))
-		blue.color = Color(0.4, 0.75, 1.0)
-		get_parent().add_child(blue)
-		blue.global_position = point + Vector2(0, -10)
+		impacts.shield(self,point,direction,soaked,shield<=0. and overshield<=0.)
 		_on_absorbed(soaked)
 	if overheal > 0.0 and damage > 0.0:
 		var o := minf(overheal, damage)
+		if Run.archives.live: Run.archives.live.values.prevented += o
 		overheal -= o
 		damage -= o
 	if damage > 0.0:
@@ -1460,9 +1474,13 @@ signal zip_motion(progress: float, feet: Vector2)
 signal elevator_motion(feet: Vector2)
 
 func _lose_health(damage: float, point: Vector2, big: bool, kind: String, attacker = null, origin := "Unknown") -> void:
+	if Run.training.active and (Run.training.cfg.god or Run.training.cfg.incoming==0): return
 	var before := health
 	health = maxf(health - damage, 0.0)
 	if sets.stand>0.: health = 1.
+	if health<before:
+		Run.mastery.session.hp_loss = true
+		Run.mastery.session.untouched = false
 	if health < before and not big:
 		Run.hits_taken += 1
 		flow.hurt()
@@ -1547,6 +1565,7 @@ func armor() -> float:
 
 ## Damage over time and floor hazards (bleeding, poison, fire): goes straight to health.
 func take_status_damage(amount: float, kind: String, origin := "Unknown") -> void:
+	if Run.training.active: amount *= Run.training.cfg.incoming*.01
 	if kind=="poison" and poison_immune(): return
 	if "military" in Run.mutation_perks: amount *= .9
 	if dead or invulnerable > 0.0:
@@ -1603,6 +1622,7 @@ func heal(amount: float) -> void:
 	amount *= Run.mult("heal_recv") * _healing_rate()
 	var room := max_health - health
 	health = minf(max_health, health + amount)
+	if Run.archives.live: Run.archives.live.values.healing += minf(room,amount)
 	if amount>room: sets.overflow(amount-room)
 	if amount > room and Run.syn("green", 3):
 		overheal = minf(overheal + (amount - room), max_health * 0.5)
@@ -1612,7 +1632,9 @@ func heal(amount: float) -> void:
 
 
 func add_overshield(amount: float, seconds: float) -> void:
+	var previous := overshield
 	reserves.add_timed(amount, seconds)
+	if Run.archives.live: Run.archives.live.values.shields += maxf(0.,overshield-previous)
 
 
 ## Spawning, rewinds and stat changes bypass Symbiosis and Full Circuit.
@@ -1622,6 +1644,7 @@ func restore_shield(amount: float) -> void:
 		return
 	var before := shield
 	shield = minf(maximum, shield + amount)
+	if Run.archives.live: Run.archives.live.values.shields += shield-before
 	reserves.check_rearm(self)
 	if Run.has("symbiosis") and not sets.converting:
 		_symbiosis_charge += shield - before
@@ -1794,6 +1817,7 @@ func _say(text: String, colour: String) -> void:
 
 
 func _go_down() -> void:
+	Run.mastery.session.active = false
 	flow.reset()
 	flow_fx.hide()
 	hit_material.set_shader_parameter("flow",false)
@@ -1822,7 +1846,7 @@ func _update_hurt(delta: float) -> void:
 	blink_timer = maxf(blink_timer - delta, 0.0)
 	shake_timer = maxf(shake_timer - delta, 0.0)
 	hurt_flash = maxf(hurt_flash - delta * 3.0, 0.0)
-	hit_material.set_shader_parameter("flash_amount", hit_blink_strength if blink_timer > 0.0 else 0.0)
+	hit_material.set_shader_parameter("flash_amount", hit_blink_strength*Settings.hit_flash*.01 if blink_timer > 0.0 else 0.0)
 
 
 func _draw() -> void:
@@ -1935,6 +1959,10 @@ func start_reload() -> void:
 # One bullet, with the chips that change it (damage, crits, piercing, ricochet).
 func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vector2, start_height: float, rate: float, sure_hit := false) -> void:
 	var hit_info := {"player": true, "kind": "bullet", "weapon": weapon()}
+	if Run.training.active:
+		Run.training.add_shot(hit_info)
+		if Run.training.cfg.trial==0: hit_info.practice_aim = aim_point()
+	elif Run.archives.live: Run.archives.live.shot(hit_info)
 	var dmg: float = stats.damage * Run.mult("dmg") * shot_mult * weapon_damage_mult()
 	var crit_margin: float = randf() - (crit_chance + Run.add("crit") + flow.CRIT[flow.rank])
 	if sets.enabled: crit_margin -= sets.crit_bonus()
@@ -1953,6 +1981,8 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 		rail.height_rate = rate
 		return
 	if trio.hero == "hotwire":
+		hit_info.clamp = true
+		impacts.show_reward(Run.mastery.Slot.SHOT,global_position+dir*154.-Vector2.DOWN*(height+86.),dir,.18)
 		trio.sweep(dir, dmg, hit_info)
 		return
 	var bullet := Bullet.take(Bullet) as Bullet
@@ -1963,6 +1993,7 @@ func _spawn_bullet(dir: Vector2, stats: Dictionary, shot_mult: float, from: Vect
 	bullet.max_distance = weapon_range()
 	bullet.damage = dmg
 	bullet.info = hit_info
+	if Run.mastery.worn(Run.character,Run.mastery.Slot.SHOT): bullet.info.mastery_shot = Run.character
 	bullet.light_target = preload("res://scripts/lamp_colors.gd").target_at(self,aim_point())
 	if trio.hero == "swarm":
 		bullet.info.stinger = true
@@ -2137,6 +2168,7 @@ func _update_run(delta: float, _crouching: bool) -> void:
 		if in_light and sets.pair(9): regen *= 1.15
 		var healed := regen * delta * _healing_rate()
 		var excess := healed-(max_health-health)
+		if Run.archives.live: Run.archives.live.values.healing += healed-maxf(0.,excess)
 		health = minf(max_health,health+healed)
 		if excess>0. and sets.enabled: sets.overflow(excess)
 	# bleeding and poison
@@ -2287,6 +2319,8 @@ func _drop_impact():
 
 ## An enemy went down (from anything).
 func on_kill(npc: Node, info: Dictionary) -> void:
+	if Run.archives.live: Run.archives.live.killed(npc,info)
+	Run.mastery.session.killed(npc,info,self)
 	Run.kills += 1
 	kill_recorded.emit(npc, info)
 	var kill_bonus := 1.2 if sets.pair(3) else 1.
@@ -2388,6 +2422,7 @@ func on_light_destroyed(light: Node) -> void:
 
 func on_round_start() -> void:
 	flow.reset()
+	impacts.reset()
 	sets.begin_round()
 	_round_flags.clear()
 	passives.reset()
@@ -2464,7 +2499,9 @@ func _on_absorbed(amount: float) -> void:
 func _start_rebirth() -> void:
 	immortal_reserve = 0.0
 	rebirth_time = 8.0
+	var previous := health
 	health = minf(max_health, health + max_health * 0.4 * _healing_rate())
+	if Run.archives.live: Run.archives.live.values.healing += health-previous
 	statuses.clear()
 	_say("REBIRTH", "green")
 
@@ -2556,7 +2593,9 @@ func _update_augment_effects(delta: float) -> void:
 	if _hot_left > 0.0:
 		var h := minf(_hot_left, _hot_rate * delta)
 		_hot_left -= h
+		var previous := health
 		health = minf(max_health, health + h * _healing_rate())
+		if Run.archives.live: Run.archives.live.values.healing += health-previous
 	# Shield Surge: refill even while being hit
 	if surge_shield_time > 0.0 and shield < max_shield():
 		restore_shield(shield_regen * Run.mult("shield_regen") * delta)

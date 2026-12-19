@@ -151,6 +151,8 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}) -> void:
 	if rig.action == "shield" and rig.elapsed > .27 and rig.elapsed < 2.1:
 		if (-direction/ISO).normalized().dot(aim) > .32:
 			damage *= .1
+			info = info.duplicate()
+			info.blocked = true
 	super.hit(damage,point,direction,info)
 
 
@@ -202,6 +204,7 @@ func _chase(delta: float) -> void:
 	var move: String = pattern[sequence%pattern.size()]
 	if _ultimate_ready():
 		move = "blackout" if boss_id == "prism" else "meltdown"
+	if has_meta("rehearse"): move = get_meta("rehearse")
 	var reach: float = RANGES.get(move,280.)
 	var same_floor := absf(player.height-height) < 40
 	if offset.length() > reach or not same_floor:

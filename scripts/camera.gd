@@ -15,6 +15,30 @@ const HOLD_DELAY := 0.3 # Seconds a key must be held before continuous zooming s
 var target_zoom := 1.0
 var hold_time := 0.0
 var _shake := 0.0
+var _kick := Vector2.ZERO
+var _finish := Vector2.ZERO
+var _finish_left := 0.
+
+
+func impact(dir: Vector2,strength: float):
+	if not Settings.screen_shake or not Settings.kick_strength: return
+	_kick = (_kick+dir.normalized()*strength).limit_length(12.)
+
+
+func finish_boss(at: Vector2):
+	if not Settings.screen_shake or not Settings.kick_strength: return
+	if is_instance_valid(secondary_focus): _release_focus()
+	_finish = at
+	_finish_left = .85
+
+
+func reset_impact():
+	_kick = Vector2.ZERO
+	if _finish_left>0.:
+		_finish_left = 0.
+		_release_focus()
+
+
 var secondary_focus: Node2D
 var _intro_time := 0.
 
@@ -93,12 +117,23 @@ func _process(delta: float) -> void:
 		zoom = Vector2.ONE*framing
 		_frame_arena(smoothstep(0.,1.18,_intro_time))
 
+	if _finish_left>0.:
+		_finish_left = maxf(0.,_finish_left-delta)
+		var weight := smoothstep(0.,.47,_finish_left)*smoothstep(0.,.12,.85-_finish_left)*Settings.kick_strength*.01
+		var home := Vector2(0,get_parent().CAMERA_HEIGHT-get_parent().height)
+		var shift: Vector2 = (_finish-get_parent().global_position-home).limit_length(460.)
+		position = home+shift*weight
+		zoom *= 1.+.12*weight*delta*8.
 	# Screen shake: jiggle the view, fading out quickly.
 	if _shake > 0.0:
 		_shake = maxf(_shake - shake_fade * delta, 0.0)
 		offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	else:
 		offset = Vector2.ZERO
+	if not _kick.is_zero_approx():
+		offset += _kick
+		_kick = _kick.move_toward(Vector2.ZERO,delta*67.)
+	offset *= Settings.kick_strength*.01 if Settings.screen_shake else 0.
 
 
 

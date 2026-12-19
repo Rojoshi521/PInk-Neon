@@ -70,7 +70,7 @@ func _run():
 	var crit_voice = p.sfx.pools[1].filter(func(voice): return voice.stream==clips.critical_hit)
 	assert(crit_voice.size()==1 and crit_voice[0].playing,"Simultaneous crits should chime once")
 	var crits = world.get_children().filter(func(child): return "critical" in child and child.critical)
-	assert(crits.size()==3 and crits[0].color==Color("ff389f"))
+	assert(crits.size()==1 and crits[0].amount==15 and crits[0].color==Color("ff389f"),"Merge the three simultaneous critical hits")
 	target.free()
 	for hero in run.CHARACTERS:
 		run.character = hero

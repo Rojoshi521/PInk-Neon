@@ -48,6 +48,12 @@ func _run():
 		await create_timer(.49).timeout
 		assert(music.boss.playing and music.boss.get_playback_position() < 1.)
 		_check(meter,id)
+		music.impact_cut()
+		assert(music.boss.volume_db<=-79. and music.drive.volume_db<=-79.)
+		await create_timer(.17).timeout
+		assert(music.boss.volume_db<=-79.)
+		await create_timer(.56).timeout
+		assert(music.boss.volume_db> -30. and music.boss.playing)
 		music.clear()
 		await create_timer(1.24).timeout
 		assert(not music.boss.playing)

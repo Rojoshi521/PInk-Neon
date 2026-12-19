@@ -26,6 +26,11 @@ func _run():
 	await process_frame
 	check(panel.graphics.visible and not panel.sound.visible and panel.graphics.get_rect().end.y<=1080,"Graphics page")
 	var selected := {}
+	var levels := {"kick_strength":35,"hitstop":0,"hit_flash":70}
+	for key in levels:
+		var slider = panel.graphics.find_child(key,true,false)
+		slider.value = levels[key]
+		check(settings.get(key)==levels[key] and slider.is_visible_in_tree(),"Feedback slider "+key)
 	var row := 0
 	for key in Graphics.TITLES:
 		for level in 3:
@@ -42,12 +47,15 @@ func _run():
 	settings.loading = false
 	settings.save(path)
 	settings.loading = true
+	for key in levels: settings.set(key,100)
 	for key in Graphics.TITLES:
 		Graphics.set_level(key,1)
 	settings.load_settings(path)
 	settings.loading = true
 	for key in selected:
 		check(Graphics.level(key)==selected[key],"Setting did not round trip "+key)
+	for key in levels:
+		check(settings.get(key)==levels[key],"Feedback did not round trip "+key)
 	var escape := InputEventAction.new()
 	escape.action = "ui_cancel"
 	escape.pressed = true

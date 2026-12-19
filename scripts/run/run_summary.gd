@@ -74,6 +74,12 @@ func _draw_board():
 	board.draw_rect(Rect2(25,24,331,6),pink)
 	_text(board,Vector2(52,81),"RUN OVER",38,pink)
 	_text(board,Vector2(52,125),Run.CHARACTERS[Run.character].name.to_upper(),28,WHITE,280)
+	var mastery = Run.mastery
+	if mastery.session.run_id==Run.set_run and mastery.session.hero==Run.character:
+		var earned: int = mastery.points.get(Run.character,0)-mastery.session.starting_xp
+		var rank: int = mastery.rank(Run.character)
+		var gain := "MAX" if rank==mastery.MAX_RANK and earned==0 else "+%d XP"%earned
+		_text(board,Vector2(52,157),"MASTERY %02d   /   %s"%[rank,gain],18,Run.CHARACTERS[Run.character].accent.lightened(.25),280)
 	var seconds := int(Run.combat_seconds)
 	var stats := [["ROUND",str(Run.round_num)],["ELIMINATIONS",str(Run.kills)],["COMBAT TIME","%02d:%02d"%[seconds/60,seconds%60]],["TOTAL DAMAGE",_number(Run.damage_total)]]
 	for i in stats.size():
@@ -84,6 +90,10 @@ func _draw_board():
 		_text(board,Vector2(99,y+52),stats[i][1],37,WHITE,224)
 	_text(board,Vector2(52,652),"TERRAIN   %d KILLS" % Run.environment_kills,18,Color(COLORS.TERRAIN),280)
 	_text(board,Vector2(52,678),_number(Run.environment_damage)+" DAMAGE",18,WHITE,280)
+	if Run.archives.last_records:
+		_text(board,Vector2(52,721),"%d PERSONAL BESTS"%Run.archives.last_records.size(),17,Metro.ROUTE[1],280)
+	if Run.archives.last_awards:
+		_text(board,Vector2(52,755),"%d ARCHIVE AWARDS"%Run.archives.last_awards.size(),17,Metro.ROUTE[2],280)
 	_text(board,Vector2(396,89),"DAMAGE BREAKDOWN",43,WHITE)
 	_text(board,Vector2(397,129),"Enemy health removed after armor and shields",22,MUTED,-1.,HORIZONTAL_ALIGNMENT_LEFT,false)
 	for item in [[398,"SOURCE"],[584,"NAME"],[930,"SHARE"],[1194,"DAMAGE"]]:

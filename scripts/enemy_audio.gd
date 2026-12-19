@@ -2,12 +2,13 @@ extends Node
 ## Audio outlives the unit that emitted it, including kamikaze attacks.
 ## Use the source viewport's world so previews and the workshop pan correctly.
 const BANK = preload("res://art/audio/enemy.res")
+const IMPACTS = preload("res://art/audio/impacts.res")
 const BUS := &"Enemy SFX"
-enum Lane { ATTACK, SPECIAL, BOSS }
-const LIMITS := [10, 6, 5]
-const LEVELS := [-6.5, -4.5, -2.0]
-var pools := [[], [], []]
-var cursor := [0, 0, 0]
+enum Lane { ATTACK, SPECIAL, BOSS, CONTACT }
+const LIMITS := [10, 6, 5, 8]
+const LEVELS := [-6.5, -4.5, -2.0, -8.0]
+var pools := [[], [], [], []]
+var cursor := [0, 0, 0, 0]
 var recent := {}
 var variation := RandomNumberGenerator.new()
 var silent_simulation := DisplayServer.get_name() == "headless"
@@ -38,6 +39,7 @@ func play(source: Node2D, id: String, lane := Lane.SPECIAL, gap := .065, pitch :
 
 func at(source: Node2D, point: Vector2, id: String, lane := Lane.SPECIAL, gap := .065, pitch := 1.0) -> void:
 	var clips: Dictionary = preload("res://art/audio/player.res").clips if id.begins_with("echo/") else BANK.clips
+	if lane==Lane.CONTACT: clips = IMPACTS.clips
 	var clip := id.trim_prefix("echo/")
 	if not clips.has(clip):
 		push_warning("Missing enemy sound: " + id)

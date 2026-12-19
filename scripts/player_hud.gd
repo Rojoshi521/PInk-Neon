@@ -80,7 +80,7 @@ func _draw() -> void:
 	if Run.enemy_time < 1.0:
 		draw_rect(Rect2(Vector2.ZERO, view), Color(0.5, 0.2, 0.9, 0.12))
 	# Red flash around the screen edges when hit.
-	var flash: float = player.hurt_flash
+	var flash: float = player.hurt_flash*Settings.hit_flash*.01
 	if flash > 0.0:
 		var edge := 90.0
 		for i in 6:
@@ -132,6 +132,8 @@ func _draw() -> void:
 			top = orr.position.y - 6.0
 		_text(font, sr.position + Vector2(sr.size.x + 10, 10), sl, 16, Color(0.6, 0.85, 1.0))
 
+	if preload("res://scripts/effects/mastery_card.gd").paint(self,Run.character,player.sprite.sprite_frames,Vector2(pos.x,top-57.),246.,Time.get_ticks_msec()*.001):
+		top -= 60.
 	# Active buffs: their picture with the seconds left, in a row above.
 	var x := pos.x
 	for kind in ["shield", "speed", "gun", "cooldown", "light"]:

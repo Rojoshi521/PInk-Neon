@@ -7,6 +7,12 @@ func _run():
 	seed(4545)
 	var run = root.get_node("Run")
 	run.new_run("protagonist")
+	if "--mastery" in OS.get_cmdline_user_args():
+		assert(run.mastery.path.is_empty())
+		run.mastery.earn(run.character,43000)
+		for slot in run.mastery.TRACKS.size():
+			for id in run.mastery.TRACKS[slot]:
+				if id<=30: assert(run.mastery.equip(run.character,slot,id))
 	run.loadout_done = true
 	root.get_node("Settings").loading = true
 	# Do not persist benchmark choices to the player's configuration.
@@ -61,6 +67,8 @@ func _run():
 			d.life.set_process(true)
 			for b in d.life.blocks.values(): b.show()
 			await bench("play again",75)
+			if "--impacts" in OS.get_cmdline_user_args():
+				await impacts(d)
 		paused=true
 		await bench("frozen scene",45)
 		paused=false
@@ -88,3 +96,47 @@ func bench(label,count):
 		times.append((Time.get_ticks_usec()-start)*.001)
 	times.sort()
 	print(label," mean %.2f median %.2f p95 %.2f worst %.2f draws %d" % [times.reduce(func(a,b):return a+b)/times.size(),times[count/2],times[floori(count*.95)],times.back(),Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+
+
+# Four hits per frame across twelve fixed targets. Half the volley is out of view.
+# Keep AI out of this sample to isolate the combat cost on top of the same 50 cells.
+func impacts(d):
+	# Keep the simulated time of a barrage equal across builds by default.
+	if "--hitstop" not in OS.get_cmdline_user_args(): root.get_node("Settings").hitstop = 0
+	var player = d._player()
+	var targets := []
+	for foe in d.alive:
+		foe.set_physics_process(false)
+		if targets.size()==12: continue
+		var i := targets.size()
+		foe.global_position = player.global_position+Vector2.from_angle(i*TAU/6.)*Vector2(1,.55)*(475. if i<6 else 6200.)
+		foe.height = player.height
+		foe.max_health = 100000.
+		foe.health = foe.max_health
+		foe.shield = 0.
+		targets.append(foe)
+	assert(targets.size()==12)
+	var times := []
+	var peak := 0
+	var labels := 0
+	var bursts := 0
+	var before := get_node_count()
+	var hit := {"player":true,"weapon":"rifle","kind":"bullet"}
+	for frame in 222:
+		var start := Time.get_ticks_usec()
+		for j in 4:
+			var i := (frame*2+j%2)%6+6*(j/2)
+			var foe = targets[i]
+			hit.crit = (frame+j)%7==0
+			foe.hit(32. if hit.crit else 16.,foe.global_position-Vector2.DOWN*(90.+foe.height),player.global_position.direction_to(foe.global_position),hit)
+			foe._update_hit_feedback(1./60.)
+		await process_frame
+		if frame>=42:
+			times.append((Time.get_ticks_usec()-start)*.001)
+			peak = maxi(peak,get_node_count()-before)
+			if player.get("impacts"):
+				labels = maxi(labels,player.impacts.number_count)
+				bursts = maxi(bursts,player.impacts.active.size())
+	times.sort()
+	print("impacts mean %.2f median %.2f p95 %.2f worst %.2f draws %d peak added nodes %d" % [times.reduce(func(a,b):return a+b)/times.size(),times[90],times[171],times.back(),Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),peak])
+	print("Peak labels ",labels,", bursts ",bursts,", hitstop ",root.get_node("Settings").get("hitstop"))

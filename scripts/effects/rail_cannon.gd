@@ -60,7 +60,7 @@ func _fire() -> void:
 			continue
 		var closest := Geometry2D.get_closest_point_to_segment(n.global_position, a, b)
 		if closest.distance_to(n.global_position) < 40.0:
-			n.hit(damage, n.global_position - Vector2(0, 100), _target_dir, {"player": true, "kind": "rail"})
+			n.hit(damage, n.global_position - Vector2(0, 100+n.height), _target_dir, {"player": true, "kind": "rail"})
 	var cam := get_viewport().get_camera_2d()
 	if cam and cam.has_method("shake"):
 		cam.shake(6.0)

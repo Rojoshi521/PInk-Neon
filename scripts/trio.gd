@@ -267,6 +267,7 @@ func killed(foe: Node) -> void:
 					_pulse()
 		"highscore":
 			combo += 1
+			if build==Run: Run.mastery.session.record(0,combo)
 			p.sfx.cue("combo_counter",.16,1.0 + .04 * mini(combo,10))
 			restore_energy(15 if build.skill("bonus_hit") else 10)
 			if boost != "" and build.skill("time_bonus"):

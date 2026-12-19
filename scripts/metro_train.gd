@@ -34,6 +34,7 @@ func _ready() -> void:
 	add_child(car)
 	var sky := ShaderMaterial.new()
 	sky.shader = preload("res://scripts/metro_city.gdshader")
+	sky.set_shader_parameter("legend",Run.mastery.legend)
 	# Window openings follow the hanging grips, frame and passengers' shoulders.
 	_piece(Vector2.ZERO, [
 		87,274,97,254,109,249,113,262,156,262,162,254,161,247,218,247,218,255,225,262,264,262,
@@ -95,6 +96,15 @@ func _process(delta: float) -> void:
 
 func _draw_lights() -> void:
 	var t := clock
+	if Run.mastery.legend:
+		for i in 6:
+			var spot := Vector2(riders[i].position.x,438)
+			for j in 8:
+				var u := fposmod(t*.32+i*.49+j*.123,1.)
+				var p := spot+Vector2(sin(t*.83+j*9.+i)*81.,-u*178.)
+				var ink := Color.from_hsv(fposmod(t*.2+i*.17,1.),.56,1.,sin(PI*u))
+				lights.draw_line(p-Vector2(5,0),p+Vector2(5,0),ink,2.)
+				lights.draw_line(p-Vector2(0,7),p+Vector2(0,7),ink,2.)
 	var beat := t*TAU*140.0/60.0
 	var pulse := .5+.5*cos(beat)
 	# Camera focus lamp and lens glint.

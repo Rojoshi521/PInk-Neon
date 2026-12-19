@@ -79,11 +79,16 @@ func _choose(i: int):
 			leaving = true
 			MenuAudio.play("back")
 			Engine.time_scale = 1.
-			if get_parent().has_node("CellDirector"): Run.new_run()
+			if get_parent().has_node("CellDirector") and not Run.training.active:
+				Run.archives.finish(get_parent().get_node("CellDirector"),"Abandoned")
+				Run.training.remember_run()
+				Run.new_run()
 			get_tree().paused = false
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 		"QUIT":
 			leaving = true
+			if get_parent().has_node("CellDirector") and not Run.training.active:
+				Run.archives.finish(get_parent().get_node("CellDirector"),"Abandoned")
 			get_tree().quit()
 
 

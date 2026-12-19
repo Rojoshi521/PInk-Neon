@@ -67,14 +67,20 @@ func boss(n) -> bool:
 	return n.get("boss_id")!=null or n.get("is_boss")==true or n.get_meta("roster_id","")=="gridlock"
 
 
+const IMPACTS := {2:"crash",17:"dash",27:"gravity",30:"blast",32:"blast"}
+
+
 func effect(num: int) -> Dictionary:
-	return {"player":true,"kind":"chip","effect":Sets.ALL[num][0],"chip_set":num}
+	return {"player":true,"kind":"chip","effect":Sets.ALL[num][0],"chip_set":num,
+		"impact":IMPACTS.get(num,"")}
 
 
-func deal(n,amount: float,num: int,pos := Vector2.INF):
+func deal(n,amount: float,num: int,pos := Vector2.INF,element := ""):
 	if not is_instance_valid(n) or n.dead or p.dead: return
 	var origin: Vector2 = p.global_position if not pos.is_finite() else pos
-	n.hit(amount,n.global_position-Vector2.DOWN*(n.height+82.),origin.direction_to(n.global_position),effect(num))
+	var info := effect(num)
+	if element: info.impact = element
+	n.hit(amount,n.global_position-Vector2.DOWN*(n.height+82.),origin.direction_to(n.global_position),info)
 
 
 func launch(pos: Vector2,h: float,dir: Vector2,dmg: float,num: int,target = null,hue := ""):
@@ -240,7 +246,7 @@ func _tick_fields():
 				if key=="bleed": bleeding.erase(n)
 			elif time>=rec[1]:
 				rec[1] = time+.5
-				deal(n,rec[2],rec[3])
+				deal(n,rec[2],rec[3],Vector2.INF,"poison" if key=="venom" else key)
 		if not v: victims.erase(n)
 	for n in bleeding.keys():
 		if not is_instance_valid(n) or n.dead: bleeding.erase(n)
@@ -260,6 +266,7 @@ func _tick_fields():
 				break
 		if impact:
 			marked.erase(n)
+			if "_launched" in n: n._launched = false
 			pulse(2,n.global_position,n.height,146.)
 			deal(n,65.,2)
 

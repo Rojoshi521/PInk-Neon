@@ -21,6 +21,9 @@ func _ready() -> void:
 # Four open neon sights keep the exact cast point and the target underneath
 # readable against both black asphalt and a fully lit floor.
 func _draw_pointer():
+	if Run.mastery.worn(Run.character,Run.mastery.Slot.POINTER):
+		preload("res://scripts/effects/mastery_fx.gd").reticle(reticle,Run.character)
+		return
 	var ink := Color("0a0619")
 	for i in 4:
 		var dir := Vector2.RIGHT.rotated(i*PI*.5)

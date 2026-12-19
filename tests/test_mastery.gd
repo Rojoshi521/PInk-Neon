@@ -97,12 +97,11 @@ func _run():
 	_click(locker.board,locker._row(4).get_center())
 	_click(locker.board,locker.APPLY.get_center())
 	assert(player.hit_material.get_shader_parameter("outfit")==10)
-	_key(KEY_LEFT)
-	_key(KEY_UP)
-	_key(KEY_UP)
+	_click(locker.board,locker._tab_rect(2).get_center())
+	_click(locker.board,locker._row(3).get_center())
 	_key(KEY_ENTER)
 	assert(player.mastery_aura.style==9)
-	_key(KEY_RIGHT)
+	_click(locker.board,locker._tab_rect(0).get_center())
 	await _snap("max")
 	_key(KEY_ESCAPE)
 	await process_frame
@@ -116,6 +115,7 @@ func _run():
 		profile.earn(hero,5000)
 		for slot in 3:
 			for id in profile.TRACKS[slot]:
+				if id>10: continue
 				assert(profile.equip(hero,slot,id))
 				await process_frame
 		assert(player.hit_material.get_shader_parameter("outfit")==10)

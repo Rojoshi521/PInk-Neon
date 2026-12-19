@@ -83,6 +83,7 @@ func _hurt() -> void:
 		if city:
 			city.blast(global_position,radius)
 	var clean := info.duplicate()
+	clean.blast_fx = true
 	if not clean.get("electric",false): clean.incendiary = true
 	clean.erase("exclude")
 	if hurts_player:
@@ -97,7 +98,8 @@ func _hurt() -> void:
 			continue
 		var dir: Vector2 = (n.global_position - global_position).normalized()
 		if damage > 0.0:
-			n.hit(damage, n.global_position - Vector2(0, 100), dir, clean)
+			var lift: float = n.height if "height" in n else 0.
+			n.hit(damage,n.global_position-Vector2(0,100.+lift),dir,clean)
 		if n.has_method("stagger") and (stagger > 0.0 or knockback > 0.0):
 			n.stagger(stagger, dir * knockback)
 	# blasts break lights too

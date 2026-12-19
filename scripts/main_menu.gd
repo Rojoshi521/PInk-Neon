@@ -16,6 +16,8 @@ var selected := 0:
 var busy := false              # true while fading out, so clicks are ignored
 var guide: Control
 var roster := preload("res://scripts/metro_roster.gd").new()
+var archive_button := Button.new()
+static var legend_intro_seen := false
 
 @onready var train = $Train
 @onready var music: AudioStreamPlayer = $Music
@@ -27,9 +29,24 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	add_child(roster)
 	move_child(roster,options_panel.get_index())
+	if Run.mastery.legend and not legend_intro_seen:
+		legend_intro_seen = true
+		var intro := preload("res://scripts/effects/legend_intro.gd").new()
+		add_child(intro)
+		move_child(intro,options_panel.get_index())
 	roster.training_button.pressed.connect(choose.bind("training"))
 	roster.skill_button.pressed.connect(_skills)
 	roster.locker_button.pressed.connect(_locker)
+	archive_button.name = "Archives"
+	archive_button.text = "[H]   NEON ARCHIVES"
+	archive_button.position = Vector2(1425,684)
+	archive_button.size = Vector2(453,46)
+	archive_button.focus_mode = Control.FOCUS_NONE
+	preload("res://scripts/metro_ui.gd").button(archive_button,1,19)
+	MenuAudio.watch(archive_button)
+	add_child(archive_button)
+	move_child(archive_button,options_panel.get_index())
+	archive_button.pressed.connect(_archives)
 	options_panel.visible = false
 	options_panel.closed.connect(func(): busy = false)
 	Settings.menu_music_changed.connect(_sync_music)
@@ -61,6 +78,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key == KEY_T:
 			choose("training")
+			return
+		if key==KEY_H:
+			_archives()
 			return
 		if key == KEY_L:
 			_locker()
@@ -106,6 +126,16 @@ func item_at(point: Vector2) -> int:
 	return -1
 
 
+func _archives():
+	if busy: return
+	busy = true
+	MenuAudio.play("open")
+	var panel = load("res://scripts/archives/viewer.gd").new()
+	panel.closed.connect(func():
+		busy = false
+		MenuAudio.play("back"))
+	add_child(panel)
+
 func _locker():
 	if busy or not roster.chosen:
 		MenuAudio.play("denied")
@@ -146,7 +176,8 @@ func choose(item: String) -> void:
 			tween.parallel().tween_property(music, "volume_db", -60.0, 0.5)
 			tween.tween_callback(music.stop)
 			var focus: String = roster.focus_panel.selected if item=="start" else ""
-			tween.tween_callback(Run.new_run.bind(roster.chosen,focus))
+			if item=="training": tween.tween_callback(Run.training.enter.bind(roster.chosen))
+			else: tween.tween_callback(Run.new_run.bind(roster.chosen,focus))
 			var destination := "res://scenes/levels/training.tscn" if item=="training" else GAME_SCENE
 			tween.tween_callback(get_tree().change_scene_to_file.bind(destination))
 		"options":

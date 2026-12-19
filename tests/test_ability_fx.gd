@@ -83,6 +83,18 @@ func _setup() -> void:
 
 func _exercise(entry: Dictionary, gear: bool) -> void:
 	var id: String = entry.id
+	var variant_id := 0
+	if not gear and "--mastery" in OS.get_cmdline_user_args():
+		var run = root.get_node("Run")
+		assert(run.mastery.path.is_empty())
+		for hero in Augments.BY_RIDER:
+			var index: int = Augments.BY_RIDER[hero].find(id)
+			if index<0: continue
+			run.new_run(hero)
+			run.mastery.earn(hero,43000)
+			variant_id = run.mastery.TRACKS[15+index][1]
+			_check(run.mastery.equip(hero,15+index,variant_id),id+" failed to equip")
+		_check(variant_id!=0,id+" missing alternate")
 	await _setup()
 	if id == "execution":
 		foe.position = p.position + Vector2(119, 0)
@@ -132,6 +144,10 @@ func _exercise(entry: Dictionary, gear: bool) -> void:
 			_check(_effect("zone_device", "stasis"), "Missing stasis field")
 		if id == "nanite_canister":
 			_check(_effect("damage_field"), "Missing nanite swarm")
+	if variant_id:
+		_check(p.impacts.active.any(func(f): return f.reward==variant_id),id+" missed mastery cast")
+		if id=="ricochet_array":
+			_check(world.get_children().any(func(n): return n.get("pinball")==true),"No pinball projectile")
 	if id == "extraction_beacon":
 		ab._beacon_return()
 		_check(_has_cast("recall"), "Extraction missing recall")

@@ -179,6 +179,8 @@ const PASSIVE_UPGRADES := {
 	"shadow_walker": [1.5, 2.5, "Turn invisible for %ss → %ss when you leave colored light."],
 }
 
+var training = preload("res://scripts/practice/facility.gd").new()
+var archives = preload("res://scripts/archives/library.gd").new()
 var mastery := preload("res://scripts/run/mastery_profile.gd").new()
 var skills := preload("res://scripts/run/skill_profile.gd").new()
 var _skill_mods := {}
@@ -188,13 +190,15 @@ func _ready() -> void:
 	# Simulations and test scripts must never grant points to a real profile.
 	if DisplayServer.get_name() != "headless" and not "--script" in OS.get_cmdline_args():
 		skills.restore("user://rider_skills.cfg",CHARACTERS)
-		mastery.restore("user://rider_mastery.cfg")
+		training.restore("user://proving_grounds.cfg")
+		archives.restore("user://neon_archives")
 		var cfg := ConfigFile.new()
 		if cfg.load("user://rooms.cfg") == OK:
 			discovered_rooms = cfg.get_value("journal","rooms",[])
 			discovered_districts = cfg.get_value("journal","districts",[])
 			ghost_riders = cfg.get_value("journal","ghost",[])
 			ghost_off = cfg.get_value("journal","ghost_off",[])
+		mastery.restore("user://rider_mastery.cfg",ghost_riders)
 		if cfg.load("user://gold.cfg") == OK:
 			gold_unlocked = cfg.get_value("legendary","king",false)
 	_skill_mods = skills.modifiers(character,CHARACTERS[character].passives)
@@ -274,7 +278,12 @@ const DAMAGE_LABELS := {"echo":"Double Exposure","flash":"Flash Point","melee":"
 
 
 signal scrap_collected(amount: int)
-var scrap := 20
+var scrap := 20:
+	set(value):
+		if value>scrap and archives.live:
+			archives.live.values.scrap += value-scrap
+			archives.live.notice("scrap",archives.live.values.scrap)
+		scrap = value
 var equipment_level := 1
 var upgraded_augments := {}
 var dashes := 0
@@ -302,34 +311,40 @@ var loadout_done := false:
 func record_damage(amount: float, info: Dictionary) -> void:
 	if damage_closed or amount <= 0.: return
 	if not info.get("player",false) and not info.has("controlled_by"): return
+	mastery.session.dealt(amount,info)
 	var kind: String = info.get("kind","other")
 	var id: String = info.get("effect",info.get("controlled_by",info.get("source",kind)))
 	var category := "EFFECT"
-	var label: String = DAMAGE_LABELS.get(id,id.capitalize())
 	if info.get("environment",false) or kind=="barrel":
 		category = "TERRAIN"
-		label = info.get("source_name","Barrel" if kind=="barrel" else "Terrain")
-		id = label
+		id = info.get("source_name","Barrel" if kind=="barrel" else "Terrain")
 		environment_damage += amount
 	elif info.has("weapon"):
 		category = "WEAPON"
 		id = info.weapon
-		label = CHARACTERS[character].weapons.get(id,{}).get("label",id.capitalize())
 	elif info.has("effect") or id in ["satellite","overkill","gold_chain","mirror_universe"]:
 		category = "CHIP"
-		label = Gold.ITEMS[id][0] if Gold.ITEMS.has(id) else label
 	elif EQUIPMENT_DAMAGE.has(kind) or info.has("equipment"):
 		category = "EQUIPMENT"
 		id = info.get("equipment",EQUIPMENT_DAMAGE.get(kind,kind))
-		label = EqDB.get_eq(id).get("name",id.capitalize())
 	elif info.get("ability",false) or info.has("controlled_by") or id=="mirror_field":
 		category = "ABILITY"
-		label = AugDB.get_aug(id).get("name",id.capitalize())
 	var key := category+"/"+id
-	if not damage_rows.has(key):
-		damage_rows[key] = {"category":category,"label":label,"damage":0.}
-	damage_rows[key].damage += amount
+	var row = damage_rows.get(key)
+	if row==null:
+		# Formatting and database lookups happen once per source per run.
+		var label: String = DAMAGE_LABELS.get(id,id.capitalize())
+		match category:
+			"TERRAIN": label = id
+			"WEAPON": label = CHARACTERS[character].weapons.get(id,{}).get("label",id.capitalize())
+			"CHIP": label = Gold.ITEMS[id][0] if Gold.ITEMS.has(id) else label
+			"EQUIPMENT": label = EqDB.get_eq(id).get("name",id.capitalize())
+			"ABILITY": label = AugDB.get_aug(id).get("name",id.capitalize())
+		row = {"category":category,"label":label,"damage":0.}
+		damage_rows[key] = row
+	row.damage += amount
 	damage_total += amount
+	if archives.live: archives.live.dealt(amount,info)
 
 
 func equip_augment(slot: int, id: String) -> void:
@@ -342,6 +357,7 @@ func equip_augment(slot: int, id: String) -> void:
 
 
 func new_run(hero := "", focus := "") -> void:
+	mastery.session.active = false
 	set_run += 1
 	death_wish_used = false
 	hunt_due = 0
@@ -656,6 +672,7 @@ func _rebuild() -> void:
 			for k in m:
 				_mods[k] = _mods.get(k, 0.0) + float(m[k])
 	transcendent = prestige != "" and PrestigeDB.attuned(prestige,self)
+	if training.active and prestige!="" and training.kit.transcend: transcendent = true
 	if prestige != "":
 		var bonuses: Dictionary = PrestigeDB.FORMS[prestige][5]
 		for stat in bonuses:
@@ -690,6 +707,7 @@ func tier(color: String) -> int:
 
 
 func _count_tier(color: String) -> int:
+	if training.active and training.kit.tiers.has(color): return training.kit.tiers[color]
 	var n := synergy_points(color)
 	var t := 0
 	for need in Synergies.TIERS:

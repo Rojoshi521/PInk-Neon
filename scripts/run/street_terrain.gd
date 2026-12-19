@@ -318,6 +318,8 @@ func update_prompt(player, tile: Dictionary):
 	caption_at = player.global_position-Vector2(0,player.height+230)
 	if damage(tile)>0 or Tile.warning(tile,clock) or tile.get("reaction") in ["blight","contamination","corrosion","neuro"]:
 		prompt = "DANGER  /  MOVE"
+	elif tile.kind=="vent" and director.arena and Run.training.active:
+		prompt = "[V]  LAUNCH"
 	elif tile.kind=="vent" or (tile.kind=="hole" and holes.size()>=2):
 		prompt = LABELS[tile.kind]
 	elif tile.kind=="rail" and tile.has("ends"):

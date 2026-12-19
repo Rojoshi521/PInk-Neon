@@ -13,6 +13,13 @@ var theme := ""
 var stage := 0
 var fighting := false
 var finished := false
+var cut_left := 0.
+
+
+func impact_cut():
+	if silent_simulation or not is_instance_valid(boss): return
+	cut_left = .38
+	for voice in layers+[drive,boss]: voice.volume_db = -80.
 
 
 func _ready() -> void:
@@ -69,6 +76,9 @@ func clear(won := false) -> void:
 
 
 func _process(delta: float) -> void:
+	if cut_left>0.:
+		cut_left -= delta/maxf(.01,Engine.time_scale)
+		return
 	stage = Clock.stage(int(Run.combat_seconds),Run.round_num)
 	var player = get_tree().get_first_node_in_group("player")
 	var ended: bool = finished or (player != null and player.dead)

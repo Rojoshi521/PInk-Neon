@@ -13,10 +13,15 @@ const COLORS := {
 
 var player: Node2D
 var _t := 0.0
+var _painted := false
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	if not is_instance_valid(player): return
+	var active: bool = not player.dead and (not player.buffs.is_empty() or player.get("shield_flash") or player.get("overshield"))
+	if not active and not _painted: return
+	_painted = active
 	queue_redraw()
 
 

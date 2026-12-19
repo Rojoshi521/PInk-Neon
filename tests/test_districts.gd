@@ -24,8 +24,14 @@ func _near(mark):
 
 
 func _interact():
-	var e := InputEventAction.new()
-	e.action = "interact"
+	# Follow the prompt when the wave exit and a district door overlap.
+	var e
+	if d.stations._by_chest():
+		e = InputEventKey.new()
+		e.physical_keycode = KEY_B
+	else:
+		e = InputEventAction.new()
+		e.action = "interact"
 	e.pressed = true
 	root.push_input(e,true)
 	e.pressed = false
@@ -167,6 +173,8 @@ func _run():
 	while d.phase==d.Phase.STARTING: await process_frame
 	assert(not run.sky_bonus and not d.arena and d.chest==chest)
 	assert(h.offer(d.last_piece,"","growth").is_empty())
+	assert(run.mastery.stat(run.character,"districts")==7)
+	assert(run.mastery.feat(run.character,2) and not run.mastery.owns(run.character,36))
 	run.new_run()
 	assert(not run.sky_bonus and not run.growth_bonus and not run.grid_bonus and run.discovered_districts.size()==7)
 	level.queue_free()

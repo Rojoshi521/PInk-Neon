@@ -19,6 +19,12 @@ var _opened := false
 var _near := false
 var lift := 0.
 var _level_mismatch := 0.0
+var _from := Vector2.INF
+
+
+func from_wreckage(origin: Vector2,tint: Color):
+	_from = to_local(origin)
+	_light.color = tint
 
 
 func _ready() -> void:
@@ -57,7 +63,13 @@ func _process(delta: float) -> void:
 	_t += delta
 	if not exit_only:
 		_sprite.position.y = -lift - _drop * 600.0 - (0.0 if _opened else 3.0 * sin(_t * 2.5)) * (1.0 - _drop)
-		_light.position.y = -lift
+		if _from.is_finite() and not _opened:
+			var travel := smoothstep(.02,.60,_t)
+			var end := Vector2(0,-lift-3.*sin(_t*2.5))
+			_sprite.position = _from.lerp(end,travel)-Vector2.DOWN*225.*sin(PI*travel)
+			_sprite.modulate.a = smoothstep(.0,.13,_t)
+			_light.position.x = _sprite.position.x
+		_light.position.y = _sprite.position.y if _from.is_finite() else -lift
 		_light.energy = (1.0 + 0.3 * sin(_t * 3.0)) * (0.4 if _opened else 1.0)
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	_near = false

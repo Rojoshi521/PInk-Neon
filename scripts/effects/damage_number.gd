@@ -26,6 +26,11 @@ var _age := 0.
 var _drift := Vector2.ZERO
 var _digits := PackedInt32Array()
 var _width := 0.
+var target_id := 0
+var style := 0
+var rider := ""
+var hit_channel := ""
+var _since_hit := 0.
 
 
 # Bake the outlines separately so adjacent digits never cover one another.
@@ -50,6 +55,11 @@ func _reset_effect():
 	scale_up = 1.
 	critical = false
 	_age = 0.
+	target_id = 0
+	style = 0
+	rider = ""
+	hit_channel = ""
+	_since_hit = 0.
 	_digits.clear()
 
 
@@ -60,6 +70,21 @@ func _ready() -> void:
 	z_index = 22 if critical else 21
 	z_as_relative = false
 	_drift = Vector2(randf_range(-30,30),-138 if critical else -90)
+	_rebuild()
+
+
+func combine(value: int) -> bool:
+	# Limit the rolling window so a stream of bullets never creates an immortal label.
+	if _since_hit>.145 or _age>.42 or not is_inside_tree() or is_queued_for_deletion(): return false
+	_since_hit = 0.
+	amount += value
+	_rebuild()
+	queue_redraw()
+	return true
+
+
+func _rebuild():
+	_digits.clear()
 	for digit in str(maxi(0,amount)):
 		_digits.append(int(digit))
 	_width = _digits.size()*24.-3.
@@ -73,6 +98,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
+	_since_hit += delta
 	if _age>=life:
 		_retire()
 		return
@@ -80,11 +106,11 @@ func _process(delta: float) -> void:
 	_drift.y += 120.*delta
 	modulate.a = 1.-pow(_age/life,2.)
 	_update_pop()
-	if critical and _age-delta<.18: queue_redraw()
+	if style==37 or (critical and _age-delta<.18): queue_redraw()
 
 
 func _update_pop() -> void:
-	var pop := 1.-smoothstep(0.,.14 if critical else .1,_age)
+	var pop := 1.-smoothstep(0.,.14 if critical else .1,_since_hit)
 	scale = Vector2.ONE*scale_up*.77*(1.+pop*(.48 if critical else .32))
 
 
@@ -92,7 +118,7 @@ func _draw() -> void:
 	var ink := color
 	if critical:
 		var flash := 1.-smoothstep(0.,.13,_age)
-		ink = color.lerp(Color("ffe8f9"),flash*.78)
+		ink = color.lerp(Color("ffe8f9"),flash*.78*Settings.hit_flash*.01)
 		# Brief impact streaks frame the number without obscuring its digits.
 		var t := clampf(_age/.18,0.,1.)
 		if t<1. and Graphics.effects>0:
@@ -100,8 +126,12 @@ func _draw() -> void:
 				for rise in [-1.,1.]:
 					var start := Vector2(side*(_width*.5+8.+t*12.),-15.+rise*6.)
 					draw_line(start,start+Vector2(side*11.,rise*5.)*(1.-t),Color(PINK,1.-t),3.)
+	if style==23:
+		ink = ink.lerp(Run.CHARACTERS[rider].accent,.46) if critical else Color(Run.mastery.GOLD[rider])
+		preload("res://scripts/effects/mastery_fx.gd").icon(self,rider,Vector2(-_width*.5-15.,-13.),10.,ink)
 	for layer in 2:
 		for i in _digits.size():
+			if style==37: ink = Color.from_hsv(fposmod(_age*1.25+i*.15,1.),.65,1.)
 			var at := Vector2(i*24.-_width*.5-6.,-31.)
 			var uv := Vector2(_digits[i],layer)*CELL
 			draw_texture_rect_region(atlas,Rect2(at,CELL),Rect2(uv,CELL),Color.WHITE if layer==0 else ink)

@@ -119,6 +119,9 @@ static func rider_rows(id: String, player) -> Array:
 			line += "   ·   %d rounds   ·   %ss reload (R or empty)" % [player.get(key+"_mag"),player.get(key+"_reload")]
 		rows.append([w.label,line])
 	rows.append(["How to play",RIDER_TIPS[id]])
+	rows.append(["Mastery   /   "+Run.mastery.SIGNATURE[id],
+		"Press L after choosing a rider, or Tab then L during a run. Preview any reward by selecting its rank. Each challenge gives 300 XP and a cosmetic. Rank 30 unlocks your ultimate outfit and title."])
+	rows.append(["Mastery prestige","Complete round 50, finish all three challenges and defeat the Architect. The locker remembers early clears and grants the rewards at rank 30. Master all six riders to earn Neon Legend."])
 	var flow = preload("res://scripts/neon_flow.gd")
 	rows.append(["Neon Flow   /   All riders","Hold Space to sprint after dashing. Tap Alt during a sprint to slide. Use Ctrl to vault or drop, V for a marked route, C to change routes and F on a street rail or vent. Slides, dashes and traversal block light effects until you land."])
 	rows.append(["Chain moves within 3 seconds","Earn 1 point for a dash, vault, slide, drop or movement skill. Wall runs, grinds, ziplines and jump pads earn 2. Dodge an attack during a dash for 2 extra points. Get a kill within 1s of landing for 1 extra point."])

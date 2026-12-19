@@ -11,12 +11,13 @@ var explode_radius := 0.0      ## > 0: blows up on hitting (Seeker Drone) instea
 var _hit := []
 var _t := 0.0
 var _trail := []
+var pinball := false
 
 
 func _ready() -> void:
 	z_index = 27
 	z_as_relative = false
-	if explode_radius > 0:
+	if explode_radius > 0 or pinball:
 		return
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -47,7 +48,7 @@ func _process(delta: float) -> void:
 				{"player": true, "kind": "explosive", "stagger": 0.5, "knockback": 250.0})
 			queue_free()
 			return
-		target.hit(damage, aim, velocity.normalized(), {"player": true, "ability": true, "kind": "ability", "source": "ricochet_array"})
+		target.hit(damage, aim, velocity.normalized(), {"player":true,"ability":true,"kind":"ability","source":"ricochet_array","ricocheted":not _hit.is_empty()})
 		_hit.append(target)
 		bounces -= 1
 		damage *= 0.75
@@ -75,6 +76,12 @@ func _draw() -> void:
 	for i in range(1, _trail.size()):
 		var f := 1.0 - float(i) / _trail.size()
 		draw_line(_trail[i] - global_position, _trail[i - 1] - global_position, Color(SCARLET, f), 1 + f * 10, true)
+	if pinball:
+		draw_circle(Vector2.ZERO,16.,Color("170f23"))
+		draw_circle(Vector2.ZERO,13.,Color.from_hsv(fposmod(_t+_hit.size()*.19,1.),.7,1.))
+		draw_circle(Vector2(-4,-5),5.,Color.WHITE)
+		draw_string(preload("res://scripts/metro_ui.gd").font(),Vector2(-27,-21),str(_hit.size()+1)+"x",HORIZONTAL_ALIGNMENT_CENTER,54,18,Color("ffe25f"))
+		return
 	_glow(Vector2.ZERO, 32, SCARLET)
 	if explode_radius > 0.0:
 		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)

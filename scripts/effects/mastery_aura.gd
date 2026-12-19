@@ -7,6 +7,7 @@ var clock := 0.
 func configure(hero: String, id: int):
 	style = id
 	accent = Run.CHARACTERS[hero].accent
+	if id==33: accent = Color(Run.mastery.GOLD[hero])
 	visible = id!=0
 	set_process(visible)
 	queue_redraw()
@@ -17,6 +18,25 @@ func _process(delta: float):
 
 func _draw():
 	match style:
+		48:
+			for i in 5:
+				var u := fposmod(i*.2+clock*.45,1.)
+				draw_set_transform(Vector2(0,62-u*162.),0,Vector2(1,.38))
+				draw_arc(Vector2.ZERO,78.+u*32.,clock*2.+i,clock*2.+i+4.9,32,Color("51faff",sin(PI*u)*.78),4.)
+			draw_set_transform(Vector2.ZERO,0)
+		14,28,33:
+			var count := 5 if style==14 else 8
+			var prev := Vector2.ZERO
+			for i in count+1:
+				var a := clock*(1.45 if style==14 else .64)+TAU*i/count
+				var y := sin(a)*30.-6. if style!=28 else sin(a)*79.-89.
+				var pos := Vector2(cos(a)*82.,y)
+				if i>0 and style!=14: draw_line(prev,pos,Color(accent,.4),2.)
+				if style==33:
+					draw_line(pos,pos-Vector2.DOWN*(20.+14.*sin(clock*5.+i)),Color(accent,.68),4.)
+				draw_circle(pos,8.,Color(accent,.3))
+				draw_rect(Rect2(pos-Vector2.ONE*3.,Vector2.ONE*6.),accent)
+				prev = pos
 		3:
 			for i in 4:
 				var t := clock*2.+i*TAU/4.

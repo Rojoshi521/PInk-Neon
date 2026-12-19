@@ -297,11 +297,13 @@ func deal(actor, kind: String, power: float, chain: Dictionary, dir := Vector2.Z
 	if actor.dead or not actor.has_method("hit"): return
 	var player: bool = actor.is_in_group("player")
 	var boss: bool = actor.get("is_boss")==true or actor.get("boss_id")!=null
+	var crack := false
 	if not player:
 		if kind in ["current","neuro","freeze","frost"] and "frozen_time" in actor:
 			var hold := 1.65 if kind=="freeze" else (.46 if kind in ["neuro","frost"] else .22)
 			actor.frozen_time = maxf(actor.frozen_time,hold*(.2 if boss else (.55 if actor.get("is_elite")==true else 1.)))
 		if kind in ["corrosion","contamination","chemical"] and "armor_break_timer" in actor:
+			crack = actor.armor_break_timer<=0.
 			actor.armor_break_timer = maxf(actor.armor_break_timer,2.)
 			if "weak_timer" in actor: actor.weak_timer = maxf(actor.weak_timer,2.)
 		if kind in ["blight","toxic"] and "stasis_timer" in actor and not boss:
@@ -311,6 +313,8 @@ func deal(actor, kind: String, power: float, chain: Dictionary, dir := Vector2.Z
 	if power<=0.: return
 	var info := {"kind":"hazard","source_name":LABELS.get(kind,kind.capitalize()),"environment":true,
 		"player":not player and chain.get("credit",false),"chain":chain}
+	info.impact = kind
+	if crack: info.crack = true
 	if player and kind in ["toxic","blight","contamination","corrosion","chemical"] and actor.has_method("poison_immune") and actor.poison_immune(): return
 	if kind in ["current","neuro","overload","discharge","arc"]: info.electric = not player
 	if kind in ["inferno","fire","napalm","detonation","thermal","heat"]: info.incendiary = true

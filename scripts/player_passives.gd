@@ -97,6 +97,7 @@ func draw_weapon(w: String) -> void:
 	if last_weapon != "" and last_weapon != w:
 		p.motion.signature()
 		p.sfx.cue("quickdraw")
+		Run.mastery.session.quick = 2.
 		quickdraw = 3. if Run.skill("flash_draw") else 2.
 		primed = true
 	last_weapon = w
@@ -190,6 +191,7 @@ func _combo(foe: Node, w: String) -> void:
 		if last != w:
 			marks[key] = {"weapon": "", "remaining": 2. if Run.skill("chain_fuse") else COMBO_CD}
 			p.sfx.cue("hot_swap")
+			Run.mastery.session.progress("protagonist",1)
 			var radius := 240. if Run.skill("blast_zone") else 160.
 			var power := Run.passive_value("hot_swap") * Run.mult("dmg")
 			_blast(foe.global_position,radius,power,Color("#ff348a"))
@@ -243,6 +245,7 @@ func frame_targets(delta: float) -> void:
 	flash_cd = Run.flash_cooldown(Run.copies("passive_1"))
 	p.motion.signature()
 	p.sfx.cue("freeze_frame")
+	Run.mastery.session.record(0,ready.size())
 	FX.flash(p)
 	if Run.skill("ice_pack"):
 		p.restore_shield(10)
@@ -280,6 +283,7 @@ func dodge(incoming: Vector2) -> void:
 		return
 	p.motion.signature()
 	p.sfx.cue("perfect_step")
+	Run.mastery.session.progress("volt",0)
 	step_used = true
 	var dir := -incoming.normalized()
 	FX.crescent(p,dir)

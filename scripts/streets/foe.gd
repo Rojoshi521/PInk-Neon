@@ -197,8 +197,13 @@ func hit(damage: float, point: Vector2, direction: Vector2, info := {}):
 	if kind=="bouncer" and action=="" and stagger_timer<=0 and armor_break_timer<=0 and aim.dot(direction.normalized())<-.42 and info.get("kind","bullet") in ["bullet","melee"]:
 		damage *= .22
 		moves.block_flash = .16
+		info = info.duplicate()
+		info.blocked = true
 	if vulnerable>0: damage *= 1.55
-	if kind=="armadillo" and action=="active" and armor_break_timer<=0: damage *= .55
+	if kind=="armadillo" and action=="active" and armor_break_timer<=0:
+		damage *= .55
+		info = info.duplicate()
+		info.blocked = true
 	camouflage = 0.
 	super.hit(damage,point,direction,info)
 

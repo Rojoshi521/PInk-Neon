@@ -52,15 +52,15 @@ func _ready() -> void:
 
 func _build_graphics():
 	graphics.name = "Graphics"
-	graphics.position = Vector2(380,185)
-	graphics.size = Vector2(1160,710)
+	graphics.position = Vector2(380,97)
+	graphics.size = Vector2(1160,886)
 	graphics.add_theme_stylebox_override("panel",$Panel.get_theme_stylebox("panel"))
 	add_child(graphics)
 	Metro.panel(graphics,20)
 	graphics.hide()
 	var list := VBoxContainer.new()
 	list.alignment = BoxContainer.ALIGNMENT_CENTER
-	list.add_theme_constant_override("separation",24)
+	list.add_theme_constant_override("separation",17)
 	graphics.add_child(list)
 	var title := _label("GRAPHICS",46,Metro.PINK)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -87,6 +87,8 @@ func _build_graphics():
 			MenuAudio.watch(button)
 			quality_buttons[key].append(button)
 			row.add_child(button)
+	for key in Settings.FEEDBACK:
+		_feedback_row(list,key)
 	var hint := _label("SAVES AUTOMATICALLY    /    LIGHT HAZARDS STAY VISIBLE",18,Metro.WHITE)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	list.add_child(hint)
@@ -97,6 +99,42 @@ func _build_graphics():
 	MenuAudio.watch(back)
 	back.pressed.connect(_back_to_options)
 	list.add_child(back)
+
+
+func _feedback_row(list: VBoxContainer,key: String):
+	var row := HBoxContainer.new()
+	list.add_child(row)
+	var col: Color = Metro.ROUTE[Settings.FEEDBACK.keys().find(key)+1]
+	var label := _label(Settings.FEEDBACK[key],21,col)
+	label.custom_minimum_size = Vector2(452,46)
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.name = key
+	slider.scrollable = false
+	slider.step = 5.
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	var thumb := ImageTexture.create_from_image(Image.create(32,32,false,Image.FORMAT_RGBA8))
+	for icon in ["grabber","grabber_highlight"]: slider.add_theme_icon_override(icon,thumb)
+	for style in ["slider","grabber_area","grabber_area_highlight","focus"]:
+		slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+	slider.draw.connect(_rail.bind(slider,col))
+	row.add_child(slider)
+	var value := _label("",22,col)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.custom_minimum_size.x = 116
+	row.add_child(value)
+	var refresh := func():
+		slider.set_value_no_signal(Settings.get(key))
+		value.text = "%d%%" % slider.value if slider.value else "OFF"
+	graphics.visibility_changed.connect(refresh)
+	refresh.call()
+	slider.value_changed.connect(func(level):
+		Settings.set(key,int(level))
+		refresh.call()
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): Settings.save())
+	slider.drag_ended.connect(func(changed):
+		if changed: Settings.save())
 
 
 func open_graphics():

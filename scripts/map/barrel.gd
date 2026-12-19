@@ -53,6 +53,7 @@ func hit(amount: float, _point: Vector2, _dir: Vector2, info := {}) -> void:
 	remove_from_group("breakable_barrel")
 	$Sprite.self_modulate = Color(3.,2.,1.4)
 	var player: bool = info.get("player",false)
+	if player: Run.mastery.session.terrain()
 	var chain: Dictionary = info.get("chain",{})
 	if info.get("blast",false):
 		get_tree().create_timer(.09,false).timeout.connect(_burst.bind(player,chain))

@@ -10,9 +10,11 @@ func _run():
 	prefs.enemy_volume = 100
 	var clips: Dictionary = audio.BANK.clips
 	var hashes := {}
-	for id in clips:
-		var data = clips[id].data
-		assert(data.size() > 512 and not hashes.has(hash(data)),id)
+	var contacts: Dictionary = audio.IMPACTS.clips
+	assert(contacts.size()==21)
+	for clip in clips.values()+contacts.values():
+		var data = clip.data
+		assert(data.size() > 512 and not hashes.has(hash(data)))
 		hashes[hash(data)] = true
 	var bosses = load("res://scripts/run/arena_boss.gd")
 	# Arcade and encore attacks map moves to shared boss sounds.
@@ -55,12 +57,14 @@ func _run():
 		for i in 15:
 			audio.play(source,clips.keys()[lane*15+i],lane,0.)
 		assert(audio.pools[lane].size() == audio.LIMITS[lane])
+	for id in contacts: audio.play(source,id,audio.Lane.CONTACT,0.)
+	assert(audio.pools[audio.Lane.CONTACT].size() == audio.LIMITS[audio.Lane.CONTACT])
 	source.queue_free()
 	await create_timer(.42).timeout
 	var peak := 0.
 	for pair in meter.get_buffer(meter.get_frames_available()):
 		peak = maxf(peak,absf(pair.x))
-	print(scenes.size()," enemies, ",clips.size()," distinct cues, peak ",peak)
+	print(scenes.size()," enemies, ",clips.size()," cues and ",contacts.size()," impacts, peak ",peak)
 	assert(peak > .1 and peak < .52)
 	audio.clear()
 	await create_timer(.45).timeout

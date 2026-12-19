@@ -193,6 +193,11 @@ func _launch(i: int, angle: float, charged: bool):
 func hit(damage: float, point: Vector2, direction: Vector2, info := {}):
 	var absorbed := minf(damage,lock_shield)
 	lock_shield -= absorbed
+	if absorbed>0.:
+		var actor := get_tree().get_first_node_in_group("player")
+		if actor and actor.get("impacts"):
+			_impact_fx = actor.impacts
+			_impact_fx.shield(self,point,direction,absorbed,lock_shield<=0.)
 	if damage > absorbed:
 		super.hit((damage-absorbed)*(1.3 if action == "hot" else 1.),point,direction,info)
 

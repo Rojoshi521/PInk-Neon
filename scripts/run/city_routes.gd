@@ -520,11 +520,11 @@ static func point(place: Dictionary) -> Vector2:
 
 
 func _draw():
-	if director.arena:
+	if director.arena and not Run.training.active:
 		return
 	var view := get_viewport_rect().grow(140.)
 	var camera := get_global_transform_with_canvas()
-	for route in links:
+	for route in (arena_links if director.arena else links):
 		if route.kind in ["Jump pad","Elevator","Wall run"]: continue
 		var a := point(route.a)
 		var b := point(route.b)

@@ -72,7 +72,12 @@ func _run():
 	run.add_chips(["passive_1","passive_1","passive_1","passive_2"])
 	var inv = current_scene.find_child("RunInventory",true,false)
 	assert(inv)
-	await process_frame
+	# Loadout closes before the city has finished staging the first fight.
+	var director = get_first_node_in_group("run_director")
+	for frame in 600:
+		if director.phase==director.Phase.FIGHT: break
+		await process_frame
+	assert(director.phase==director.Phase.FIGHT and not paused)
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_TAB
@@ -88,7 +93,6 @@ func _run():
 		await create_timer(.6).timeout
 		await snap("hud")
 	# Finish background loads before tearing down the renderer.
-	var director = get_first_node_in_group("run_director")
 	if DisplayServer.get_name() != "headless":
 		for kind in director.ENEMY_SCENES:
 			assert(director._enemy_scene(kind))

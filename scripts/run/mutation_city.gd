@@ -312,6 +312,7 @@ func shot(bullet,from: Vector2,to: Vector2,height: float):
 
 func destroy(z: Dictionary,obj: Dictionary):
 	if obj.gone: return
+	Run.mastery.session.terrain()
 	obj.gone = true
 	var rx = d.terrain.reactions
 	var key: Vector2i = d.terrain.world_key(obj.pos)

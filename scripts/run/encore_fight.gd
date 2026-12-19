@@ -109,7 +109,7 @@ func tick(dt: float) -> void:
 	if boss.cooldown>0:
 		if boss.rig.action in ["idle","walk"]: _approach(dt)
 		return
-	var move := _next_move()
+	var move: String = boss.get_meta("rehearse") if boss.has_meta("rehearse") else _next_move()
 	if move!="": begin(move)
 	elif boss.rig.action=="walk": boss.rig.play_action("idle",boss.facing)
 

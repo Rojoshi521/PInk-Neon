@@ -219,6 +219,7 @@ func outgoing(n,amount: float,info: Dictionary) -> float:
 	if weak.has(n) and weak_point(n).distance_to(info.get("set_aim",Vector2.INF))<38.:
 		weak.erase(n)
 		amount *= 3.
+		info.weak_point = true
 		if n.has_method("stagger"): n.stagger(.12 if boss(n) else .6)
 		pulse(15,n.global_position,n.height,110.)
 	return amount

@@ -10,6 +10,8 @@ func check(ok: bool, note: String):
 		failed += 1
 
 func _run():
+	var impacts := "--impacts" in OS.get_cmdline_user_args()
+	var eliminated := 0
 	var run = root.get_node("Run")
 	run.new_run()
 	run.loadout_done = true
@@ -91,11 +93,13 @@ func _run():
 				check(not boss._lamps().is_empty() and boss._lamps().all(func(lamp): return not lamp.is_lit()), "Blackout lights")
 			var xp_before: int = run.mastery.points.get(run.character,0)
 			boss.hit(999999,boss.position,Vector2.ZERO,{"player":true})
-			check(run.mastery.points.get(run.character,0)==xp_before+run.mastery.BOSS+run.mastery.WAVE,"Boss mastery XP")
+			var expected := mini(run.mastery.XP.back(),xp_before+run.mastery.BOSS+run.mastery.WAVE)
+			check(run.mastery.points.get(run.character,0)==expected,"Boss mastery XP")
 		else:
 			check(d.arena == null and d.layout.all_connected(),"City return")
 			var count := 0
-			for foe in d.alive.duplicate():
+			var wave: Array = d.alive.duplicate()
+			for foe in wave:
 				if n <= 2:
 					d._focus_search(d.alive)
 					check(foe.patrol.searching == (d.alive.size() <= 3), "Search threshold")
@@ -104,8 +108,18 @@ func _run():
 					check(not foe.patrol.searching, "Crouching leaked location")
 					actor.state = "idle"
 				count += int(foe.is_elite)
-				d.on_enemy_down(foe)
-				foe.queue_free()
+				if impacts:
+					# Send the entire roster through the live damage path at once.
+					var dir: Vector2 = actor.global_position.direction_to(foe.global_position)
+					foe.hit(999999.,foe.global_position-Vector2(0,foe.height+90.),dir,{"player":true,"weapon":"rifle","crit":true})
+					eliminated += 1
+				else:
+					d.on_enemy_down(foe)
+					foe.queue_free()
+			if impacts:
+				await create_timer(.98).timeout
+				check(wave.all(func(npc):return not is_instance_valid(npc)),"Permanent wave actors survived round "+str(n))
+				check(actor.impacts.number_count==0 and actor.impacts.active.is_empty(),"Combat effects survived round "+str(n))
 			# Risk and reward adds two elites only for this piece.
 			if d.layout.pieces[d.newest].get("kind")=="Risk and reward":
 				check(count>=2, "Missing bonus elites on round "+str(n))
@@ -118,6 +132,9 @@ func _run():
 			check(run.gold_unlocked,"Final legendary unlock")
 			check(d.music.finished,"Victory music fade")
 			check(d.phase == d.Phase.WON and d.history.size()==50,"Victory")
+			check(run.mastery.stat(run.character,"wins")==1 and run.mastery.stat(run.character,"best")==50,"Mastery victory")
+			check(run.mastery.stat(run.character,"runs")==1 and run.mastery.stat(run.character,"rounds")==50,"One mastery session")
+			check(run.mastery.stat(run.character,"bosses")==5,"Five bosses credited to career")
 			check(chip_chests==24 and seen.size()==5,"Reward cadence")
 			print("Bosses ",seen," chip chests ",chip_chests)
 			break
@@ -159,6 +176,10 @@ func _run():
 		else:
 			check(not d.picker or d.picker.get_script()!=d.ChipPicker,"Unexpected odd chip chest")
 	var hp: float = run.enemy_health_mult()
+	check(run.archives.entries.size()==1,"Victory recorded exactly once")
+	var archived: Dictionary = run.archives.fetch(run.archives.serial)
+	check(archived.outcome=="Won" and archived.round==50 and archived.points.size()==50,"Complete campaign timeline")
+	check(archived.city.blocks.size()==d.order.size() and archived.city.arena,"Archive includes city and final boss room")
 	var dmg: float = run.enemy_damage_mult()
 	check(run.combat_seconds > 0,"Combat clock never started")
 	run.round_num = 1
@@ -169,6 +190,7 @@ func _run():
 	run.new_run()
 	check(run.combat_seconds == 0,"Clock reset")
 	print("Run failures ",failed)
+	if impacts: print("Wave enemies hit ",eliminated)
 	quit(1 if failed else 0)
 
 

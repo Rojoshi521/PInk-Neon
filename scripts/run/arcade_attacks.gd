@@ -91,6 +91,9 @@ func tick(dt: float) -> void:
 	var move: String = order[boss.sequence%order.size()]
 	var special: bool = boss._ultimate_ready() and not previous_ult
 	if special: move = "jackpot" if pit else "signal"
+	if boss.has_meta("rehearse"):
+		move = boss.get_meta("rehearse")
+		special = false
 	var close := move in ["snap","whip","grab","spill"]
 	var reach := 830. if move=="grab" else 415.
 	if offset.length() > (reach if close else 335.):
@@ -103,7 +106,7 @@ func tick(dt: float) -> void:
 	if boss.cooldown>0: return
 	if close and offset.length()>reach:
 		pressure += dt
-		if pressure<1.: return
+		if pressure<1. or boss.has_meta("rehearse"): return
 		move = "drop" if pit else "scan"
 	pressure = 0.
 	previous_ult = special

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+uniform bool legend = false;
 varying vec2 pos;
 void vertex(){
 	pos = VERTEX;
@@ -18,6 +19,17 @@ void fragment(){
 		city = mix(texture(TEXTURE,vec2(.92*(1.+x),y)).rgb,city,smoothstep(0.,.085,x));
 	}
 	city *= vec3(1.55,1.32,1.5);
+	if (legend) {
+		float wave = sin(p.x*.009+TIME*1.4)*26. + sin(p.x*.023-TIME)*14.;
+		float band = abs(p.y-318.-wave);
+		vec3 lights = .54 + .46*cos(p.x*.007+vec3(0.,2.1,4.2)+TIME*1.35);
+		city = mix(city, lights*dot(city,vec3(.58,1.1,.38)), .61);
+		city += lights*(.58*exp(-.023*band)+.09);
+		for (int i=0;i<4;i++) {
+			float offset = p.y-307.-wave+float(i)*8.;
+			city += lights*.38*exp(-.75*abs(offset));
+		}
+	}
 	float post = abs(mod(p.x+TIME*910.,785.)-392.);
 	city *= .26+.74*smoothstep(8.,25.,post);
 	vec2 near = vec2(mod(p.x+TIME*614.,914.)-457.,p.y);
